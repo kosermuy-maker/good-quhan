@@ -371,3 +371,37 @@ export function createBajiArtTexture() {
   tex.colorSpace = THREE.SRGBColorSpace
   return tex
 }
+
+export function createMilkTeaSleeveTexture() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 128
+  const ctx = canvas.getContext('2d')
+
+  ctx.fillStyle = '#ecd8b8'
+  ctx.fillRect(0, 0, 512, 128)
+  ctx.fillStyle = '#8c61402a'
+  for (let x = 0; x < 512; x += 4) ctx.fillRect(x, 0, 1, 128)
+
+  ctx.fillStyle = '#9c6b39'
+  ctx.fillRect(0, 12, 512, 2)
+  ctx.fillRect(0, 114, 512, 2)
+  ctx.textAlign = 'center'
+
+  for (const x of [128, 384]) {
+    ctx.strokeStyle = '#b17a47'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.ellipse(x, 64, 78, 37, 0, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.fillStyle = '#694326'
+    ctx.font = 'bold 27px Georgia'
+    ctx.fillText('QUHAN', x, 65)
+    ctx.font = '12px Georgia'
+    ctx.fillText('M I L K  T E A', x, 83)
+  }
+
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  return texture
+}

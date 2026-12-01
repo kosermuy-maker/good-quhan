@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
@@ -29,42 +29,39 @@ export default function StudyRoom3D({
   isFocusMode = false,
   homeworkLeft = 3,
   unlockedIds = [],
+  milkTeaProgress = 0,
   recentUnlock = null,
-  cameraPreset = 'overview', // 'overview' | 'desk' | 'showcase' | 'terrace'
+  cameraView,
   onInteractObject,
 }) {
   const containerRef = useRef(null)
   const [hoveredTip, setHoveredTip] = useState(null)
+  const [sceneUnavailable, setSceneUnavailable] = useState(false)
   const [lampOn, setLampOn] = useState(true)
   const [floorLampOn, setFloorLampOn] = useState(true)
   const [candleOn, setCandleOn] = useState(true)
   const [vinylSpinning, setVinylSpinning] = useState(true)
 
-  const stateRef = useRef({
-    goodScore,
-    isFocusMode,
-    homeworkLeft,
-    unlockedIds,
-    lampOn: true,
-    floorLampOn: true,
-    candleOn: true,
-    vinylSpinning: true,
-    cameraPreset,
-  })
-  stateRef.current = {
-    goodScore,
-    isFocusMode,
-    homeworkLeft,
-    unlockedIds,
-    lampOn,
-    floorLampOn,
-    candleOn,
-    vinylSpinning,
-    cameraPreset,
-  }
-
+  const stateRef = useRef(null)
   const onInteractRef = useRef(onInteractObject)
-  onInteractRef.current = onInteractObject
+  useLayoutEffect(() => {
+    stateRef.current = {
+      goodScore,
+      isFocusMode,
+      homeworkLeft,
+      unlockedIds,
+      milkTeaProgress,
+      lampOn,
+      floorLampOn,
+      candleOn,
+      vinylSpinning,
+      cameraView,
+    }
+    onInteractRef.current = onInteractObject
+  }, [
+    goodScore, isFocusMode, homeworkLeft, unlockedIds, milkTeaProgress, lampOn,
+    floorLampOn, candleOn, vinylSpinning, cameraView, onInteractObject,
+  ])
 
   const unlockAnimRef = useRef({ id: null, startTime: 0 })
   useEffect(() => {
@@ -77,8 +74,10 @@ export default function StudyRoom3D({
     const container = containerRef.current
     if (!container) return
 
-    const width = container.clientWidth
-    const height = container.clientHeight
+    const width = Math.max(1, container.clientWidth)
+    const height = Math.max(1, container.clientHeight)
+    const compact = window.matchMedia('(pointer: coarse), (max-width: 767px)').matches
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
     const scene = new THREE.Scene()
     scene.fog = new THREE.FogExp2(0x1f1d32, 0.014)
@@ -86,21 +85,33 @@ export default function StudyRoom3D({
     const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 160)
     camera.position.set(10.2, 7.6, 10.6)
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+    let renderer
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: compact ? 'default' : 'high-performance' })
+    } catch {
+      const reportUnavailable = requestAnimationFrame(() => setSceneUnavailable(true))
+      return () => cancelAnimationFrame(reportUnavailable)
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, compact ? 1.35 : 1.75))
     renderer.setSize(width, height)
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    renderer.transmissionResolutionScale = compact ? 0.5 : 0.8
     renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    renderer.shadowMap.type = THREE.PCFShadowMap
+    renderer.shadowMap.autoUpdate = !compact
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     renderer.toneMappingExposure = 1.12
     container.appendChild(renderer.domElement)
 
     // 真实环境反射 IBL（玻璃钟罩、大理石与黄铜质感的核心）
     const pmrem = new THREE.PMREMGenerator(renderer)
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    const environmentSource = new RoomEnvironment()
+    let environmentTarget = pmrem.fromScene(environmentSource, 0.04)
+    environmentSource.dispose()
+    scene.environment = environmentTarget.texture
     scene.environmentIntensity = 0.52
 
     const controls = new OrbitControls(camera, renderer.domElement)
+    if (compact) renderer.domElement.style.touchAction = 'pan-y'
     controls.enableDamping = true
     controls.dampingFactor = 0.06
     controls.maxPolarAngle = Math.PI / 2.08
@@ -123,7 +134,7 @@ export default function StudyRoom3D({
     const dirLight = new THREE.DirectionalLight(0xb8c8ff, 1.15)
     dirLight.position.set(-11, 11.5, 6.5)
     dirLight.castShadow = true
-    dirLight.shadow.mapSize.set(2048, 2048)
+    dirLight.shadow.mapSize.setScalar(compact ? 1024 : 2048)
     dirLight.shadow.camera.near = 2
     dirLight.shadow.camera.far = 36
     dirLight.shadow.camera.left = -9.5
@@ -136,7 +147,7 @@ export default function StudyRoom3D({
     // 书桌复古黄铜台灯暖光
     const deskLampLight = new THREE.PointLight(0xffbd74, 3.6, 8.5, 1.6)
     deskLampLight.position.set(-2.55, 1.98, -2.42)
-    deskLampLight.castShadow = true
+    deskLampLight.castShadow = !compact
     deskLampLight.shadow.bias = -0.001
     scene.add(deskLampLight)
 
@@ -972,11 +983,13 @@ export default function StudyRoom3D({
     cabinetGroup.add(cabBody)
 
     // 格栅竖条饰面 + 黄铜拉手
-    for (let i = 0; i < 18; i++) {
-      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.78, 0.06), darkWalnutMat)
-      slat.position.set(-0.685, 0.45, -2.18 + i * 0.256)
-      cabinetGroup.add(slat)
+    const slats = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 0.78, 0.06), darkWalnutMat, 18)
+    const slatTransform = new THREE.Matrix4()
+    for (let i = 0; i < slats.count; i++) {
+      slatTransform.makeTranslation(-0.685, 0.45, -2.18 + i * 0.256)
+      slats.setMatrixAt(i, slatTransform)
     }
+    cabinetGroup.add(slats)
     ;[-1.1, 0, 1.1].forEach((hz) => {
       const pull = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.2, 0.025), brassMat)
       pull.position.set(-0.71, 0.56, hz)
@@ -1041,19 +1054,42 @@ export default function StudyRoom3D({
         new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
       )
       hitMesh.position.y = 0.52
+      hitMesh.visible = false
       registerHitbox(hitMesh, `reward:${spec.id}`, spec.label)
       slot.add(hitMesh)
 
       cabinetGroup.add(slot)
-      rewardNodes[spec.id] = { slot, model, cloche }
+      rewardNodes[spec.id] = { slot, model, cloche, ring: cloche.getObjectByName('lockRing') }
     })
 
     room.add(cabinetGroup)
 
+    const teaSlot = rewardNodes['milk-tea'].slot
+    const progressSegments = 64
+    const progressGeo = new THREE.RingGeometry(0.34, 0.362, progressSegments)
+    const progressMat = new THREE.MeshBasicMaterial({
+      color: 0xffc47f,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.95,
+    })
+    const progressTrack = new THREE.Mesh(progressGeo.clone(), new THREE.MeshBasicMaterial({
+      color: 0x4b3329,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.7,
+    }))
+    const progressArc = new THREE.Mesh(progressGeo, progressMat)
+    progressTrack.rotation.x = progressArc.rotation.x = -Math.PI / 2
+    progressTrack.position.y = 0.047
+    progressArc.position.y = 0.049
+    progressArc.rotation.z = -Math.PI / 2
+    teaSlot.add(progressTrack, progressArc)
+
     // =========================================================================
     // 9. 氛围香槟金浮尘粒子 & 解锁爆发星尘粒子池
     // =========================================================================
-    const dustCount = 110
+    const dustCount = compact ? 45 : 95
     const dustPositions = new Float32Array(dustCount * 3)
     for (let i = 0; i < dustCount; i++) {
       dustPositions[i * 3] = (Math.random() - 0.5) * (ROOM_W + 3.5)
@@ -1073,7 +1109,7 @@ export default function StudyRoom3D({
     const dustPoints = new THREE.Points(dustGeo, dustMat)
     scene.add(dustPoints)
 
-    const burstCount = 60
+    const burstCount = compact ? 28 : 60
     const burstPos = new Float32Array(burstCount * 3)
     const burstVel = []
     for (let i = 0; i < burstCount; i++) {
@@ -1113,6 +1149,7 @@ export default function StudyRoom3D({
     }
 
     const handlePointerMove = (e) => {
+      if (e.pointerType === 'touch') return
       updatePointer(e)
       raycaster.setFromCamera(pointer, camera)
       const hits = raycaster.intersectObjects(interactables, false)
@@ -1146,6 +1183,8 @@ export default function StudyRoom3D({
     }
 
     renderer.domElement.addEventListener('pointermove', handlePointerMove)
+    const clearPointerTip = () => setHoveredTip(null)
+    renderer.domElement.addEventListener('pointerleave', clearPointerTip)
     renderer.domElement.addEventListener('pointerdown', handlePointerDown)
     renderer.domElement.addEventListener('pointerup', handlePointerUp)
 
@@ -1159,8 +1198,9 @@ export default function StudyRoom3D({
       userDragging = true
     })
 
-    let lastPreset = ''
+    let lastView
     let lastUnlockTs = 0
+    let cameraNeedsFit = true
 
     const nightFog = new THREE.Color(0x232036)
     const dawnFog = new THREE.Color(0xe6cfc2)
@@ -1169,44 +1209,62 @@ export default function StudyRoom3D({
     const nightHemiSky = new THREE.Color(0x8aa2db)
     const dawnHemiSky = new THREE.Color(0xffe9d8)
 
-    const clock = new THREE.Clock()
     let animFrame = 0
+    let lastFrame = 0
+    let elapsed = 0
+    let inViewport = true
+    let contextLost = false
+    let daylight = THREE.MathUtils.clamp(stateRef.current.goodScore / 100, 0, 1)
+    let drawnProgress = stateRef.current.milkTeaProgress / 100
+    let lastHomeworkLeft
+    const burstOrigin = new THREE.Vector3()
+    const showcaseEntries = Object.entries(rewardNodes)
 
-    const animate = () => {
+    const animate = (now) => {
       animFrame = requestAnimationFrame(animate)
-      const t = clock.getElapsedTime()
+      const reduced = motion.matches
+      const frameInterval = reduced ? 80 : compact ? 31 : 0
+      if (lastFrame && now - lastFrame < frameInterval) return
+      const delta = lastFrame ? Math.min((now - lastFrame) / 1000, 0.1) : 1 / 60
+      lastFrame = now
+      elapsed += delta
+      const t = elapsed
+      const ease = reduced ? 1 : 1 - Math.exp(-delta * 6)
       const {
         goodScore: score,
         isFocusMode: focusing,
         homeworkLeft: hwLeft,
         unlockedIds: unlocked,
+        milkTeaProgress: teaProgress,
         lampOn: isLampOn,
         floorLampOn: isFloorLampOn,
         candleOn: isCandleOn,
         vinylSpinning: isVinylSpinning,
-        cameraPreset: preset,
+        cameraView: view,
       } = stateRef.current
 
       // 1. 昼夜室外与室内全局光影过渡
-      const blend = Math.min(1, Math.max(0, score / 100))
-      outdoor.update(t, blend)
-      scene.fog.color.lerpColors(nightFog, dawnFog, blend)
-      dirLight.color.lerpColors(nightDir, dawnDir, blend)
-      dirLight.intensity = 0.95 + blend * 0.95
-      hemiLight.color.lerpColors(nightHemiSky, dawnHemiSky, blend)
-      hemiLight.intensity = 0.5 + blend * 0.4
+      const targetDaylight = THREE.MathUtils.clamp(score / 100, 0, 1)
+      daylight += (targetDaylight - daylight) * ease
+      outdoor.update(reduced ? 0 : t, daylight)
+      scene.fog.color.lerpColors(nightFog, dawnFog, daylight)
+      dirLight.color.lerpColors(nightDir, dawnDir, daylight)
+      dirLight.intensity = 0.6 + daylight * 1.1
+      hemiLight.color.lerpColors(nightHemiSky, dawnHemiSky, daylight)
+      hemiLight.intensity = 0.38 + daylight * 0.48
+      scene.environmentIntensity = 0.38 + daylight * 0.18
 
       // 2. 室内三大交互灯源平滑过渡
       const targetDeskLamp = isLampOn ? (focusing ? 4.8 : 3.5) : 0.0
-      deskLampLight.intensity += (targetDeskLamp - deskLampLight.intensity) * 0.1
-      lampShadeMat.emissiveIntensity += ((isLampOn ? 0.95 : 0.05) - lampShadeMat.emissiveIntensity) * 0.1
+      deskLampLight.intensity += (targetDeskLamp - deskLampLight.intensity) * ease
+      lampShadeMat.emissiveIntensity += ((isLampOn ? 0.95 : 0.05) - lampShadeMat.emissiveIntensity) * ease
 
       const targetFloorLamp = isFloorLampOn ? 2.5 : 0.0
-      floorLampLight.intensity += (targetFloorLamp - floorLampLight.intensity) * 0.1
-      flBulbMat.emissiveIntensity += ((isFloorLampOn ? 1.65 : 0.08) - flBulbMat.emissiveIntensity) * 0.1
+      floorLampLight.intensity += (targetFloorLamp - floorLampLight.intensity) * ease
+      flBulbMat.emissiveIntensity += ((isFloorLampOn ? 1.65 : 0.08) - flBulbMat.emissiveIntensity) * ease
 
       candleFlame.visible = isCandleOn
-      if (isCandleOn) {
+      if (isCandleOn && !reduced) {
         candleFlame.scale.set(
           1 + Math.sin(t * 14) * 0.08,
           1 + Math.sin(t * 19 + 1) * 0.14,
@@ -1214,51 +1272,53 @@ export default function StudyRoom3D({
         )
         candleLight.intensity = 1.15 + Math.sin(t * 11) * 0.15
       } else {
-        candleLight.intensity += (0 - candleLight.intensity) * 0.15
+        candleLight.intensity += ((isCandleOn ? 1.15 : 0) - candleLight.intensity) * ease
       }
 
       // 3. 黑胶唱片旋转 & 壁钟实时走时
-      if (isVinylSpinning) {
-        recordDisc.rotation.y -= 0.025
-      }
-      const now = new Date()
-      const sec = now.getSeconds() + now.getMilliseconds() / 1000
-      const min = now.getMinutes() + sec / 60
-      const hr = (now.getHours() % 12) + min / 60
+      if (isVinylSpinning && !reduced) recordDisc.rotation.y -= delta * 1.5
+      const wallTime = new Date()
+      const sec = wallTime.getSeconds() + (reduced ? 0 : wallTime.getMilliseconds() / 1000)
+      const min = wallTime.getMinutes() + sec / 60
+      const hr = (wallTime.getHours() % 12) + min / 60
       secHand.rotation.z = -(sec / 60) * Math.PI * 2
       minHand.rotation.z = -(min / 60) * Math.PI * 2
       hourHand.rotation.z = -(hr / 12) * Math.PI * 2
 
       // 4. 作业本堆随未完成数量动态整理
       bookMeshes.forEach((b, i) => {
-        const messy = i < Math.max(1, hwLeft)
+        const messy = i < hwLeft
         const targetRot = messy ? (i % 2 === 0 ? 0.2 : -0.24) : 0.015 * (i - 2.5)
         const targetX = messy ? (i % 2 === 0 ? 0.045 : -0.045) : 0
-        b.rotation.y += (targetRot - b.rotation.y) * 0.08
-        b.position.x += (targetX - b.position.x) * 0.08
+        b.rotation.y += (targetRot - b.rotation.y) * ease
+        b.position.x += (targetX - b.position.x) * ease
       })
 
       // 5. 黄铜沙漏专注流沙与悬浮特效
       sandStream.visible = focusing
-      if (focusing) {
+      if (focusing && !reduced) {
         hourglassGroup.rotation.y = t * 1.1
         hourglassGroup.position.y = 1.07 + Math.sin(t * 2.5) * 0.03
         sandMat.emissiveIntensity = 0.72 + Math.sin(t * 4) * 0.25
       } else {
-        hourglassGroup.position.y += (1.028 - hourglassGroup.position.y) * 0.08
-        sandMat.emissiveIntensity += (0.2 - sandMat.emissiveIntensity) * 0.08
+        hourglassGroup.position.y += (1.028 - hourglassGroup.position.y) * ease
+        sandMat.emissiveIntensity += ((focusing ? 0.72 : 0.2) - sandMat.emissiveIntensity) * ease
       }
 
       // 6. 右侧 4 座奖励展柜：锁定封印光环 & 解锁玻璃罩升起消散动画
+      drawnProgress += (teaProgress / 100 - drawnProgress) * ease
+      progressGeo.setDrawRange(0, Math.round(drawnProgress * progressSegments) * 6)
+      progressMat.opacity = teaProgress >= 100 && !reduced ? 0.82 + Math.sin(t * 2.7) * 0.17 : 0.9
+
       const activeUnlock = unlockAnimRef.current
-      const unlockElapsed = activeUnlock.id ? (performance.now() - activeUnlock.startTime) / 1000 : 99
+      const unlockElapsed = activeUnlock.id ? (now - activeUnlock.startTime) / 1000 : 99
+      const revealing = !reduced && unlockElapsed >= 0 && unlockElapsed < 2.5
 
-      Object.entries(rewardNodes).forEach(([id, node]) => {
+      showcaseEntries.forEach(([id, node]) => {
         const isUnlocked = unlocked.includes(id)
-        const isJustUnlocking = activeUnlock.id === id && unlockElapsed < 2.5
+        const isJustUnlocking = revealing && activeUnlock.id === id
 
-        const ring = node.cloche.getObjectByName('lockRing')
-        if (ring) ring.rotation.z = t * (isJustUnlocking ? 5.5 : 0.65)
+        if (node.ring && !reduced) node.ring.rotation.z = t * (isJustUnlocking ? 5.5 : 0.65)
 
         if (isJustUnlocking) {
           const p = Math.min(1, unlockElapsed / 1.4)
@@ -1269,8 +1329,8 @@ export default function StudyRoom3D({
           node.model.rotation.y = unlockElapsed * 2.8
         } else if (isUnlocked) {
           node.cloche.visible = false
-          node.model.position.y = 0.06 + Math.sin(t * 2.0 + node.slot.position.z) * 0.025
-          node.model.rotation.y = t * 0.52
+          node.model.position.y = reduced ? 0.06 : 0.06 + Math.sin(t * 2.0 + node.slot.position.z) * 0.025
+          node.model.rotation.y = reduced ? 0 : t * 0.52
         } else {
           node.cloche.visible = true
           node.cloche.position.y = 0.045
@@ -1281,19 +1341,19 @@ export default function StudyRoom3D({
       })
 
       // 7. 解锁爆发星尘粒子动画
-      if (activeUnlock.id && unlockElapsed < 2.3) {
+      burstPoints.visible = revealing && unlockElapsed < 2.3
+      if (burstPoints.visible) {
         const targetNode = rewardNodes[activeUnlock.id]
         if (targetNode) {
-          const worldOrigin = new THREE.Vector3()
-          targetNode.slot.getWorldPosition(worldOrigin)
+          targetNode.slot.getWorldPosition(burstOrigin)
           const posAttr = burstGeo.attributes.position
           for (let i = 0; i < burstCount; i++) {
             const v = burstVel[i]
             posAttr.setXYZ(
               i,
-              worldOrigin.x + v.vx * unlockElapsed * 0.7,
-              worldOrigin.y + 0.25 + v.vy * unlockElapsed * 0.9 - 0.38 * unlockElapsed * unlockElapsed,
-              worldOrigin.z + v.vz * unlockElapsed * 0.7
+              burstOrigin.x + v.vx * unlockElapsed * 0.7,
+              burstOrigin.y + 0.25 + v.vy * unlockElapsed * 0.9 - 0.38 * unlockElapsed * unlockElapsed,
+              burstOrigin.z + v.vz * unlockElapsed * 0.7
             )
           }
           posAttr.needsUpdate = true
@@ -1304,24 +1364,30 @@ export default function StudyRoom3D({
       }
 
       // 8. 室内氛围浮尘轻盈上升
-      const dAttr = dustGeo.attributes.position
-      for (let i = 0; i < dustCount; i++) {
-        let y = dAttr.getY(i) + 0.0024
-        if (y > 4.6) y = 0.3
-        dAttr.setY(i, y)
+      dustPoints.visible = !reduced
+      if (dustPoints.visible) {
+        const dAttr = dustGeo.attributes.position
+        for (let i = 0; i < dustCount; i++) {
+          const y = dAttr.getY(i) + delta * 0.144
+          dAttr.setY(i, y > 4.6 ? 0.3 : y)
+        }
+        dAttr.needsUpdate = true
       }
-      dAttr.needsUpdate = true
 
       // 9. 相机预设平滑过渡
-      if (preset !== lastPreset || (activeUnlock.startTime && activeUnlock.startTime !== lastUnlockTs)) {
-        lastPreset = preset
+      if (view !== lastView || activeUnlock.startTime !== lastUnlockTs || cameraNeedsFit) {
+        const preset = view.id
+        const newUnlock = activeUnlock.startTime !== lastUnlockTs
+        lastView = view
         lastUnlockTs = activeUnlock.startTime
+        cameraNeedsFit = false
         userDragging = false
 
-        if (activeUnlock.id && unlockElapsed < 2.5) {
-          desiredCamPos.set(-0.1, 3.0, 2.2)
-          desiredTarget.set(3.2, 1.5, -0.08)
-        } else if (focusing || preset === 'desk') {
+        if (newUnlock && revealing) {
+          const rewardZ = rewardNodes[activeUnlock.id].slot.position.z + cabinetGroup.position.z
+          desiredCamPos.set(0, 2.8, rewardZ + 2.1)
+          desiredTarget.set(3.25, 1.5, rewardZ)
+        } else if (preset === 'desk') {
           desiredCamPos.set(1.9, 3.25, 2.1)
           desiredTarget.set(-1.45, 1.35, -2.05)
         } else if (preset === 'showcase') {
@@ -1334,36 +1400,100 @@ export default function StudyRoom3D({
           desiredCamPos.set(10.2, 7.6, 10.6)
           desiredTarget.set(-0.2, 1.3, -0.3)
         }
+        const fitScale = THREE.MathUtils.clamp(1.15 / camera.aspect, 1, 1.35)
+        desiredCamPos.sub(desiredTarget).multiplyScalar(fitScale).add(desiredTarget)
       }
 
       if (!userDragging) {
-        camera.position.lerp(desiredCamPos, 0.045)
-        controls.target.lerp(desiredTarget, 0.05)
+        camera.position.lerp(desiredCamPos, ease)
+        controls.target.lerp(desiredTarget, ease)
+      }
+      if (lastHomeworkLeft !== hwLeft) {
+        renderer.shadowMap.needsUpdate = true
+        lastHomeworkLeft = hwLeft
       }
 
       controls.update()
       renderer.render(scene, camera)
     }
 
-    animate()
+    const updateLoop = () => {
+      const shouldRender = inViewport && !document.hidden && !contextLost
+      if (shouldRender && !animFrame) {
+        lastFrame = 0
+        animFrame = requestAnimationFrame(animate)
+      } else if (!shouldRender && animFrame) {
+        cancelAnimationFrame(animFrame)
+        animFrame = 0
+      }
+    }
 
     const handleResize = () => {
-      if (!container) return
-      const w = container.clientWidth
-      const h = container.clientHeight
+      const w = Math.max(1, container.clientWidth)
+      const h = Math.max(1, container.clientHeight)
       camera.aspect = w / h
       camera.updateProjectionMatrix()
+      cameraNeedsFit = true
       renderer.setSize(w, h)
     }
-    window.addEventListener('resize', handleResize)
+    const handleContextLost = (event) => {
+      event.preventDefault()
+      contextLost = true
+      updateLoop()
+      setSceneUnavailable(true)
+    }
+    const handleContextRestored = () => {
+      const restoredEnvironment = new RoomEnvironment()
+      environmentTarget.dispose()
+      environmentTarget = pmrem.fromScene(restoredEnvironment, 0.04)
+      scene.environment = environmentTarget.texture
+      restoredEnvironment.dispose()
+      contextLost = false
+      renderer.shadowMap.needsUpdate = true
+      updateLoop()
+      setSceneUnavailable(false)
+    }
+    const resizeObserver = new ResizeObserver(handleResize)
+    const visibilityObserver = new IntersectionObserver(([entry]) => {
+      inViewport = entry.isIntersecting
+      updateLoop()
+    })
+    resizeObserver.observe(container)
+    visibilityObserver.observe(container)
+    document.addEventListener('visibilitychange', updateLoop)
+    renderer.domElement.addEventListener('webglcontextlost', handleContextLost)
+    renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored)
+    renderer.shadowMap.needsUpdate = true
+    updateLoop()
 
     return () => {
       cancelAnimationFrame(animFrame)
-      window.removeEventListener('resize', handleResize)
+      resizeObserver.disconnect()
+      visibilityObserver.disconnect()
+      document.removeEventListener('visibilitychange', updateLoop)
+      renderer.domElement.removeEventListener('webglcontextlost', handleContextLost)
+      renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored)
       renderer.domElement.removeEventListener('pointermove', handlePointerMove)
+      renderer.domElement.removeEventListener('pointerleave', clearPointerTip)
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown)
       renderer.domElement.removeEventListener('pointerup', handlePointerUp)
       controls.dispose()
+
+      const resources = new Set()
+      scene.traverse((object) => {
+        if (object.geometry) resources.add(object.geometry)
+        if (object.shadow) resources.add(object.shadow)
+        if (object.isInstancedMesh) resources.add(object)
+        if (!object.material) return
+        for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+          resources.add(material)
+          for (const value of Object.values(material)) {
+            if (value?.isTexture) resources.add(value)
+          }
+        }
+      })
+      resources.forEach((resource) => resource.dispose())
+      environmentTarget.dispose()
       pmrem.dispose()
       renderer.dispose()
       if (container.contains(renderer.domElement)) {
@@ -1374,7 +1504,12 @@ export default function StudyRoom3D({
 
   return (
     <div className="relative w-full h-full select-none">
-      <div ref={containerRef} className="w-full h-full" />
+      <div ref={containerRef} className="w-full h-full" role="region" aria-label="互动 3D 书房" />
+      {sceneUnavailable && (
+        <div className="room-fallback absolute inset-0 grid place-items-center px-6 text-center text-sm text-[#F4DCC4]">
+          3D 场景暂不可用，手账、专注与兑换仍可使用。
+        </div>
+      )}
 
       {/* 3D 物体悬停优雅提示条 */}
       {hoveredTip && (

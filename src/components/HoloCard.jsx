@@ -94,14 +94,12 @@ export default function HoloCard({ tone = 'cream', className = '', children }) {
     <div
       className="relative"
       style={{ perspective: '1000px' }}
-      onMouseMove={(e) => updatePointer(e.clientX, e.clientY)}
-      onMouseLeave={resetTilt}
-      onTouchMove={(e) => {
-        if (e.touches?.[0]) {
-          updatePointer(e.touches[0].clientX, e.touches[0].clientY)
+      onPointerMove={(event) => {
+        if (event.pointerType === 'mouse' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          updatePointer(event.clientX, event.clientY)
         }
       }}
-      onTouchEnd={resetTilt}
+      onPointerLeave={resetTilt}
     >
       <div
         ref={cardRef}

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react'
+import React, { useCallback, useState, useRef, useEffect } from 'react'
 import { CupSoda, CakeSlice, Feather, Package, Gift, Utensils, Sparkles, RotateCw } from 'lucide-react'
 
 const ITEM_ICONS = {
@@ -75,78 +75,77 @@ const CARD_THEMES = {
 }
 
 export default function RotatableCard3D({ coupon, autoSpin = true }) {
-  const [rot, setRot] = useState({ x: 6, y: -14 })
-  const [isDragging, setIsDragging] = useState(false)
-  const [spinning, setSpinning] = useState(autoSpin)
-  const dragRef = useRef({ startX: 0, startY: 0, baseX: 0, baseY: 0 })
+  const cardRef = useRef(null)
+  const rotation = useRef({ x: 6, y: -14 })
+  const dragRef = useRef(null)
+  const [spinning, setSpinning] = useState(
+    () => autoSpin && !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  )
 
   const theme = CARD_THEMES[coupon.tone] || CARD_THEMES.cream
   const Icon = ITEM_ICONS[coupon.icon] || Gift
 
-  // 优雅慢速 3D 自转展示
-  useEffect(() => {
-    if (!spinning || isDragging) return
-    let raf = 0
-    let last = performance.now()
-    const loop = (now) => {
-      const dt = (now - last) / 1000
-      last = now
-      setRot((prev) => ({
-        x: Math.sin(now * 0.0009) * 8,
-        y: (prev.y + dt * 22) % 360,
-      }))
-      raf = requestAnimationFrame(loop)
-    }
-    raf = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(raf)
-  }, [spinning, isDragging])
+  const rotateCard = useCallback((x, y) => {
+    const card = cardRef.current
+    if (!card) return
+    rotation.current = { x, y }
+    card.style.transform = `rotateX(${x}deg) rotateY(${y}deg)`
+    card.style.setProperty('--foil-x', `${((y % 360 + 360) % 360) / 3.6}%`)
+  }, [])
 
-  const onPointerDown = (e) => {
-    e.currentTarget.setPointerCapture?.(e.pointerId)
-    setIsDragging(true)
+  useEffect(() => {
+    if (!spinning) return
+    let frame
+    let previous = performance.now()
+    const animate = (now) => {
+      const delta = Math.min(50, now - previous) / 1000
+      previous = now
+      rotateCard(Math.sin(now * 0.0009) * 8, (rotation.current.y + delta * 22) % 360)
+      frame = requestAnimationFrame(animate)
+    }
+    frame = requestAnimationFrame(animate)
+    return () => cancelAnimationFrame(frame)
+  }, [rotateCard, spinning])
+
+  const onPointerDown = (event) => {
+    if (event.button !== 0 || dragRef.current) return
+    event.currentTarget.setPointerCapture(event.pointerId)
     setSpinning(false)
     dragRef.current = {
-      startX: e.clientX,
-      startY: e.clientY,
-      baseX: rot.x,
-      baseY: rot.y,
+      id: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      baseX: rotation.current.x,
+      baseY: rotation.current.y,
     }
   }
 
-  const onPointerMove = (e) => {
-    if (!isDragging) return
-    const dx = e.clientX - dragRef.current.startX
-    const dy = e.clientY - dragRef.current.startY
-    setRot({
-      x: Math.max(-35, Math.min(35, dragRef.current.baseX - dy * 0.35)),
-      y: dragRef.current.baseY + dx * 0.65,
-    })
+  const onPointerMove = (event) => {
+    const drag = dragRef.current
+    if (drag?.id !== event.pointerId) return
+    const x = Math.max(-35, Math.min(35, drag.baseX - (event.clientY - drag.startY) * 0.35))
+    rotateCard(x, drag.baseY + (event.clientX - drag.startX) * 0.65)
   }
 
-  const onPointerUp = () => {
-    setIsDragging(false)
+  const onPointerUp = (event) => {
+    if (dragRef.current?.id === event.pointerId) dragRef.current = null
   }
-
-  // 根据旋转角度计算动态反光位置
-  const sheenPos = ((rot.y % 360) + 360) % 360
-  const gx = (sheenPos / 360) * 100
 
   return (
     <div className="flex flex-col items-center select-none">
       <div
-        className="relative w-full max-w-[310px] h-[188px] cursor-grab active:cursor-grabbing touch-none"
+        className="relative w-full max-w-[310px] h-[188px] cursor-grab active:cursor-grabbing touch-pan-y"
         style={{ perspective: '1100px' }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onLostPointerCapture={onPointerUp}
       >
         <div
-          className="relative w-full h-full transition-transform duration-75"
-          style={{
-            transformStyle: 'preserve-3d',
-            transform: `rotateX(${rot.x}deg) rotateY(${rot.y}deg)`,
-          }}
+          ref={cardRef}
+          className="relative h-full w-full"
+          style={{ transformStyle: 'preserve-3d', transform: 'rotateX(6deg) rotateY(-14deg)' }}
         >
           {/* 模拟金属卡片厚度夹层 */}
           {[-2, -1, 1, 2].map((z) => (
@@ -181,13 +180,13 @@ export default function RotatableCard3D({ coupon, autoSpin = true }) {
                 backgroundImage:
                   'linear-gradient(120deg, rgba(255,255,255,0) 15%, rgba(255,235,205,0.65) 36%, rgba(242,196,216,0.45) 50%, rgba(190,224,248,0.42) 64%, rgba(255,255,255,0) 85%)',
                 backgroundSize: '220% 220%',
-                backgroundPosition: `${gx}% 50%`,
+                backgroundPosition: 'var(--foil-x, 96%) 50%',
               }}
             />
             <div
               className="pointer-events-none absolute inset-0"
               style={{
-                background: `radial-gradient(circle 150px at ${gx}% 40%, ${theme.foil}, transparent 72%)`,
+                background: `radial-gradient(circle 150px at var(--foil-x, 96%) 40%, ${theme.foil}, transparent 72%)`,
               }}
             />
             {/* 烫金内双线框 */}
@@ -269,7 +268,9 @@ export default function RotatableCard3D({ coupon, autoSpin = true }) {
 
             <div className="relative z-10 text-center px-2">
               <p className="font-serif-cn text-xs leading-relaxed text-[#E7DFD3]">
-                “凭此卡可随时召唤男朋友安排兑现，永久有效，不限季节与心情。”
+                {coupon.redeemable === false || coupon.itemId === 'lucky-pts'
+                  ? '积分已随抽卡入账，这张闪卡可留作纪念。'
+                  : '凭此卡可随时召唤男朋友安排兑现。'}
               </p>
             </div>
 
@@ -282,7 +283,7 @@ export default function RotatableCard3D({ coupon, autoSpin = true }) {
       </div>
 
       {/* 底部旋转提示与一键翻转/自转控制 */}
-      <div className="flex items-center gap-3 mt-3.5 text-[11px] text-[#78716C]">
+      <div className="mt-3.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-[#78716C]">
         <span>按住卡片可 360° 自由旋转</span>
         <span className="text-[#D6CFC7]">·</span>
         <button
@@ -297,7 +298,7 @@ export default function RotatableCard3D({ coupon, autoSpin = true }) {
           type="button"
           onClick={() => {
             setSpinning(false)
-            setRot((prev) => ({ x: 4, y: prev.y + 180 }))
+            rotateCard(4, (rotation.current.y + 180) % 360)
           }}
           className="text-[#9C7A54] hover:text-[#1C1917] transition cursor-pointer"
         >

@@ -12,8 +12,9 @@ import {
   Flame,
   ArrowUpRight,
 } from 'lucide-react'
-import { DEFAULT_DAILY_TASKS, getLevelInfo } from '../data/presets'
-import { getTodayStr, getStreakCount } from '../utils/storage'
+import { CHECK_IN_POINTS, DEFAULT_DAILY_TASKS, getLevelInfo } from '../data/presets'
+import { getStreakCount } from '../utils/storage'
+import RewardTarget from './RewardTarget'
 
 const TASK_ICONS = {
   book: BookOpen,
@@ -25,18 +26,20 @@ const TASK_ICONS = {
 
 export default function HomeTab({
   state,
+  today,
   goodScore,
+  milkTea,
+  onOpenShop,
   onCheckIn,
   onToggleDailyTask,
   onAddHomework,
   onToggleHomework,
   onDeleteHomework,
-  onConfessSlacking,
+  onJumpToFocus,
 }) {
   const [hwInput, setHwInput] = useState('')
   const [showCalendar, setShowCalendar] = useState(false)
 
-  const today = getTodayStr()
   const checkedInToday = state.checkins.includes(today)
   const streak = getStreakCount(state.checkins)
   const completedToday = state.completedDailyTasks[today] || []
@@ -46,9 +49,8 @@ export default function HomeTab({
   const isEvil = goodScore < 40
   const { current: levelInfo, next: nextLevel, progress: levelProgress } = getLevelInfo(state.totalEarned)
 
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = now.getMonth()
+  const [year, monthNumber] = today.split('-').map(Number)
+  const month = monthNumber - 1
   const firstDayOfWeek = new Date(year, month, 1).getDay()
   const daysInMonth = new Date(year, month + 1, 0).getDate()
   const calendarDays = []
@@ -63,15 +65,15 @@ export default function HomeTab({
     })
   }
 
-  const handleHwSubmit = (e) => {
+  const handleHwSubmit = async (e) => {
     e.preventDefault()
     if (!hwInput.trim()) return
-    onAddHomework(hwInput.trim())
-    setHwInput('')
+    if (await onAddHomework(hwInput.trim())) setHwInput('')
   }
 
   return (
     <div className="space-y-5 pb-6">
+      {milkTea && <RewardTarget points={state.points} item={milkTea} onAction={onOpenShop} actionLabel="去兑换" />}
       {/* 精简高定状态卡（无2D小人，视觉重心留给3D书房） */}
       <section
         className={`rounded-[24px] p-5 transition-all duration-700 border ${
@@ -116,7 +118,7 @@ export default function HomeTab({
           <div className={`h-1.5 w-full rounded-full overflow-hidden ${isEvil ? 'bg-white/10' : 'bg-[#F1EDE7]'}`}>
             <div
               className="h-full rounded-full transition-all duration-700 ease-out bg-gradient-to-r from-[#C69C6D] to-[#D4A5A5]"
-              style={{ width: `${Math.max(goodScore, 4)}%` }}
+              style={{ width: `${goodScore}%` }}
             />
           </div>
           {nextLevel && (
@@ -139,7 +141,7 @@ export default function HomeTab({
                   : 'bg-[#1C1917] text-[#FAF8F5] hover:bg-[#292524]'
               }`}
             >
-              今日签到 · 领取 +10 积分{streak >= 2 ? '（含连签加成）' : ''}
+              今日签到 · 领取 +{CHECK_IN_POINTS} 积分
             </button>
           ) : (
             <div
@@ -254,7 +256,9 @@ export default function HomeTab({
               <button
                 key={task.id}
                 type="button"
-                onClick={() => onToggleDailyTask(task)}
+                onClick={task.automatic ? onJumpToFocus : () => onToggleDailyTask(task)}
+                aria-pressed={task.automatic ? undefined : done}
+                disabled={task.automatic && done}
                 className="w-full text-left py-3 first:pt-1 last:pb-1 flex items-center gap-3 group cursor-pointer"
               >
                 <div
@@ -275,7 +279,7 @@ export default function HomeTab({
                 </div>
 
                 <span className={`font-serif-display text-sm font-semibold tabular-nums shrink-0 ${done ? 'text-[#C69C6D]' : 'text-[#57534E]'}`}>
-                  +{task.points}
+                  {task.automatic ? (done ? '已完成' : '去专注') : `+${task.points}`}
                 </span>
               </button>
             )
@@ -290,13 +294,15 @@ export default function HomeTab({
             <p className="text-[9px] tracking-[0.18em] uppercase text-[#A8A29E]">DESK SYNC · 书桌联动</p>
             <h3 className="font-serif-cn text-base font-semibold text-[#1C1917]">今日作业清零清单</h3>
           </div>
-          <span className="text-[11px] text-[#9C7A54]">+15 PTS / 项</span>
+          <span className="text-[11px] text-[#9C7A54]">联动 3D 书桌</span>
         </div>
 
         <form onSubmit={handleHwSubmit} className="flex gap-2 mb-3">
           <input
             type="text"
             value={hwInput}
+            aria-label="作业名称"
+            maxLength={120}
             onChange={(e) => setHwInput(e.target.value)}
             placeholder="记录今晚的作业，完成后书桌会变整齐…"
             className="flex-1 rounded-xl bg-[#FAF8F5] border border-[#EAE4DC] px-3 py-2 text-xs text-[#1C1917] placeholder:text-[#B5AEA6] focus:outline-none focus:border-[#C69C6D]"
@@ -323,7 +329,8 @@ export default function HomeTab({
               >
                 <button
                   type="button"
-                  onClick={() => onToggleHomework(hw.id)}
+                  onClick={() => onToggleHomework(hw)}
+                  aria-pressed={hw.done}
                   className="flex items-center gap-2.5 flex-1 text-left cursor-pointer"
                 >
                   <span
@@ -340,6 +347,7 @@ export default function HomeTab({
                 <button
                   type="button"
                   onClick={() => onDeleteHomework(hw.id)}
+                  aria-label={`删除作业：${hw.text}`}
                   className="p-1 text-[#C4BCB4] hover:text-[#B95D66] cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5 stroke-[1.6]" />
@@ -358,7 +366,7 @@ export default function HomeTab({
         </div>
         <button
           type="button"
-          onClick={onConfessSlacking}
+          onClick={onJumpToFocus}
           className="px-3 py-1.5 rounded-xl bg-white border border-[#E2DBD1] text-xs font-medium text-[#1C1917] hover:border-[#C69C6D] transition flex items-center gap-1 shrink-0 cursor-pointer"
         >
           诚实自首

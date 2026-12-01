@@ -1,3 +1,14 @@
+export const CHECK_IN_POINTS = 4
+export const DAILY_POINTS_TARGET = 34
+export const GACHA_COST = 50
+
+export const FOCUS_MODES = [
+  { id: 'quick', label: '15 分钟', title: '轻度热身', minutes: 15, seconds: 15 * 60, reward: 5 },
+  { id: 'standard', label: '25 分钟', title: '标准封印', minutes: 25, seconds: 25 * 60, reward: 10 },
+  { id: 'deep', label: '45 分钟', title: '深度沉浸', minutes: 45, seconds: 45 * 60, reward: 14 },
+  { id: 'demo', label: '10 秒体验', title: '快速体验', minutes: 0, seconds: 10, reward: 0 },
+]
+
 export const LEVELS = [
   { level: 1, roman: 'I', title: '摸鱼大王', minPoints: 0, desc: '作业尚在排队，请先收回贪玩的心思。' },
   { level: 2, roman: 'II', title: '初见自律', minPoints: 60, desc: '开始远离深夜通宵，值得一点掌声。' },
@@ -11,7 +22,7 @@ export const DEFAULT_DAILY_TASKS = [
     id: 'homework-early',
     title: '晚十点前动笔写作业',
     desc: '拒绝拖延至深夜，从根源终结通宵',
-    points: 25,
+    points: 8,
     category: '防通宵',
     icon: 'book',
   },
@@ -19,15 +30,15 @@ export const DEFAULT_DAILY_TASKS = [
     id: 'sleep-early',
     title: '零点前乖乖入睡',
     desc: '熬夜会唤醒邪恶驱寒，早睡奖励最丰厚',
-    points: 30,
+    points: 12,
     category: '早睡契约',
     icon: 'moon',
   },
   {
     id: 'focus-session',
     title: '放下手机专注 25 分钟',
-    desc: '搭配「静心专注」完成一次完整封印',
-    points: 15,
+    desc: '完成一次 25 分钟以上的专注后自动打卡',
+    automatic: true,
     category: '戒断摸鱼',
     icon: 'sparkles',
   },
@@ -35,7 +46,7 @@ export const DEFAULT_DAILY_TASKS = [
     id: 'eat-well',
     title: '按时三餐与温水补给',
     desc: '认真照顾自己也是变乖的重要一环',
-    points: 10,
+    points: 2,
     category: '日常起居',
     icon: 'coffee',
   },
@@ -43,7 +54,7 @@ export const DEFAULT_DAILY_TASKS = [
     id: 'be-sweet',
     title: '今日份乖巧与温柔',
     desc: '主动分享一件开心的小事或夸夸男朋友',
-    points: 10,
+    points: 2,
     category: '心动时刻',
     icon: 'heart',
   },

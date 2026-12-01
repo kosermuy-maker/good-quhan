@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { GACHA_COST } from '../src/data/presets.js'
+import { applyJournalAction, canUseCoupon } from '../src/utils/journal.js'
+import { getInitialState, getTodayStr } from '../src/utils/storage.js'
+
+const morning = (day) => new Date(2026, 11, day, 9).getTime()
+
+function completeFocus(state, modeId, now) {
+  const started = applyJournalAction(state, { type: 'startFocus', modeId }, { now }).state
+  const { id, endsAt } = started.focusSession
+  assert.equal(applyJournalAction(started, { type: 'finishFocus', id }, { now: endsAt - 1 }), null)
+  const finished = applyJournalAction(started, { type: 'finishFocus', id }, { now: endsAt + 1 })
+  assert.equal(applyJournalAction(finished.state, { type: 'finishFocus', id }, { now: endsAt + 1 }), null)
+  return finished
+}
+
+test('three target days earn 102 points and only one 100-point reward can be redeemed', () => {
+  let state = getInitialState()
+  for (const day of [1, 2, 3]) {
+    const now = morning(day)
+    state = applyJournalAction(state, { type: 'checkIn' }, { now }).state
+    assert.equal(applyJournalAction(state, { type: 'checkIn' }, { now }), null)
+    for (const id of ['homework-early', 'sleep-early']) {
+      const action = { type: 'setDailyTask', id, done: true }
+      state = applyJournalAction(state, action, { now }).state
+      assert.equal(applyJournalAction(state, action, { now }), null)
+    }
+    state = completeFocus(state, 'standard', now).state
+    assert.equal(state.points, 34 * day)
+  }
+
+  const redeem = { type: 'redeem', id: 'milk-tea' }
+  const redeemed = applyJournalAction(state, redeem, { now: morning(3) })
+  assert.equal(redeemed.state.points, 2)
+  assert.equal(redeemed.state.coupons.length, 1)
+  assert.equal(redeemed.state.history[0].delta, -100)
+  assert.ok(applyJournalAction(redeemed.state, redeem).error)
+
+  const use = { type: 'useCoupon', id: redeemed.coupon.uid }
+  const used = applyJournalAction(redeemed.state, use, { now: morning(3) })
+  assert.equal(used.coupon.used, true)
+  assert.ok(applyJournalAction(used.state, use).error)
+})
+
+test('focus credits only the highest completed tier and the demo leaves activity totals unchanged', () => {
+  const now = morning(3)
+  const date = getTodayStr(new Date(now))
+  const initial = getInitialState()
+  const demo = completeFocus(initial, 'demo', now)
+  assert.equal(demo.demo, true)
+  assert.deepEqual(demo.state.focusStats, initial.focusStats)
+  assert.equal(demo.state.points, 0)
+  const day = ['quick', 'standard', 'deep', 'standard'].reduce((state, mode) => {
+    return completeFocus(state, mode, now).state
+  }, demo.state)
+  assert.equal(day.points, 14)
+  assert.equal(day.focusStats.todayMinutes, 110)
+  assert.equal(day.focusStats.totalSessions, 4)
+  assert.deepEqual(day.completedDailyTasks[date], ['focus-session'])
+  assert.equal(applyJournalAction(day, { type: 'setDailyTask', id: 'focus-session', done: false }, { now }), null)
+})
+
+test('old daily task awards reverse at the historical rate', () => {
+  const now = morning(2)
+  const date = getTodayStr(new Date(now))
+  const action = { type: 'setDailyTask', id: 'sleep-early', done: false }
+  const legacy = {
+    ...getInitialState(),
+    points: 40,
+    totalEarned: 40,
+    completedDailyTasks: { [date]: ['sleep-early'] },
+  }
+  const reversed = applyJournalAction(legacy, action, { now })
+  assert.equal(reversed.state.points, 10)
+  assert.equal(reversed.state.totalEarned, 10)
+  assert.equal(reversed.state.history[0].delta, -30)
+  assert.ok(applyJournalAction({ ...legacy, points: 10 }, action, { now }).error)
+  const redone = applyJournalAction(reversed.state, { ...action, done: true }, { now })
+  assert.equal(redone.state.history[0].delta, 12)
+})
+
+test('a draw charges once, applies a rebate, and records its card as a collectible', () => {
+  const initial = { ...getInitialState(), points: GACHA_COST, totalEarned: GACHA_COST }
+  const draw = { type: 'draw' }
+  const outcome = applyJournalAction(initial, draw, { random: () => 0.99 })
+  assert.equal(outcome.state.points, 30)
+  assert.equal(outcome.state.totalEarned, GACHA_COST)
+  assert.deepEqual(outcome.state.history.map((entry) => entry.delta), [30, -GACHA_COST])
+  assert.equal(canUseCoupon(outcome.coupon), false)
+  assert.ok(applyJournalAction(outcome.state, draw).error)
+  assert.ok(applyJournalAction(outcome.state, { type: 'useCoupon', id: outcome.coupon.uid }).error)
+})
