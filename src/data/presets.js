@@ -1,6 +1,7 @@
 export const CHECK_IN_POINTS = 4
 export const DAILY_POINTS_TARGET = 34
 export const GACHA_COST = 50
+export const BEDTIME_CUTOFF = '凌晨 2 点前'
 
 export const FOCUS_MODES = [
   { id: 'quick', label: '15 分钟', title: '轻度热身', minutes: 15, seconds: 15 * 60, reward: 5 },
@@ -28,7 +29,7 @@ export const DEFAULT_DAILY_TASKS = [
   },
   {
     id: 'sleep-early',
-    title: '零点前乖乖入睡',
+    title: `${BEDTIME_CUTOFF}乖乖入睡`,
     desc: '熬夜会唤醒邪恶驱寒，早睡奖励最丰厚',
     points: 12,
     category: '早睡契约',
@@ -154,7 +155,7 @@ export const DAILY_FORTUNES = [
   '今日宜早早落笔，忌深夜刷屏。把最难的作业先完成一半，夜晚便只剩轻松。',
   '邪恶驱寒提示：再多摸鱼五分钟，橱窗里的小蛋糕就要被别人端走啦。',
   '自律并不是束缚，而是为了理直气壮地早睡，以及心安理得地喝下一杯好奶茶。',
-  '认真翻开书页的那一刻，邪恶值便开始消散。今晚请务必在零点前钻进被窝。',
+  `认真翻开书页的那一刻，邪恶值便开始消散。今晚请务必在${BEDTIME_CUTOFF}钻进被窝。`,
   '慢慢来，但别停下。每完成一小步，离下一次甜蜜犒劳就更近一寸。',
   '今天的风很温柔，作业也没那么可怕。专注二十五分钟，剩下的交给好心情。',
 ]
