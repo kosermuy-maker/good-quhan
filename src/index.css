@@ -1,0 +1,105 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    background-color: #FAF8F5;
+    color: #1C1917;
+    min-height: 100dvh;
+    background-image:
+      radial-gradient(at 15% 5%, rgba(232, 213, 196, 0.28) 0px, transparent 48%),
+      radial-gradient(at 88% 12%, rgba(219, 196, 202, 0.22) 0px, transparent 42%);
+  }
+}
+
+.font-serif-display {
+  font-family: "Cormorant Garamond", "Noto Serif SC", "Songti SC", Georgia, serif;
+}
+
+.font-serif-cn {
+  font-family: "Noto Serif SC", "Songti SC", "STSong", serif;
+}
+
+@keyframes floatGentle {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes softPop {
+  0% { transform: scale(1); }
+  40% { transform: scale(0.95); }
+  75% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+
+@keyframes fadeSlideUp {
+  0% { opacity: 0; transform: translateY(6px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.animate-float-gentle {
+  animation: floatGentle 4.2s ease-in-out infinite;
+}
+
+.animate-soft-pop {
+  animation: softPop 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-fade-up {
+  animation: fadeSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes holoShimmer {
+  0% { background-position: -180% 0%; }
+  100% { background-position: 220% 0%; }
+}
+
+.holo-sheen-idle {
+  background-image: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.22) 38%,
+    rgba(232, 205, 165, 0.28) 45%,
+    rgba(255, 255, 255, 0.08) 54%,
+    transparent 72%
+  );
+  background-size: 240% 100%;
+  animation: holoShimmer 6.5s ease-in-out infinite;
+}
+
+.holo-grain {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.03) 0px,
+    rgba(255, 255, 255, 0.03) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+}
+
+/* 精品纸质礼券左右微缺口 */
+.boutique-ticket {
+  position: relative;
+}
+.boutique-ticket::before,
+.boutique-ticket::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background-color: #FAF8F5;
+  transform: translateY(-50%);
+  z-index: 10;
+  border: 1px solid #E7E2DA;
+}
+.boutique-ticket::before {
+  left: -8px;
+  clip-path: inset(0 0 0 50%);
+}
+.boutique-ticket::after {
+  right: -8px;
+  clip-path: inset(0 50% 0 0);
+}

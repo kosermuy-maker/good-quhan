@@ -1,0 +1,1389 @@
+import React, { useEffect, useRef, useState } from 'react'
+import * as THREE from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import {
+  createHerringboneWoodTexture,
+  createCalacattaMarbleTexture,
+  createRugTexture,
+  createPaintingTexture,
+  createLaptopScreenTexture,
+} from './room3d/textures'
+import {
+  createMilkTeaModel,
+  createCakeModel,
+  createBajiModel,
+  createMysteryBoxModel,
+  createGlassCloche,
+} from './room3d/rewards'
+import { createOutdoorWorld } from './room3d/environment'
+
+const ROOM_W = 8.6
+const ROOM_D = 7.2
+const WALL_H = 4.3
+const HALF_W = ROOM_W / 2
+const HALF_D = ROOM_D / 2
+
+export default function StudyRoom3D({
+  goodScore = 0,
+  isFocusMode = false,
+  homeworkLeft = 3,
+  unlockedIds = [],
+  recentUnlock = null,
+  cameraPreset = 'overview', // 'overview' | 'desk' | 'showcase' | 'terrace'
+  onInteractObject,
+}) {
+  const containerRef = useRef(null)
+  const [hoveredTip, setHoveredTip] = useState(null)
+  const [lampOn, setLampOn] = useState(true)
+  const [floorLampOn, setFloorLampOn] = useState(true)
+  const [candleOn, setCandleOn] = useState(true)
+  const [vinylSpinning, setVinylSpinning] = useState(true)
+
+  const stateRef = useRef({
+    goodScore,
+    isFocusMode,
+    homeworkLeft,
+    unlockedIds,
+    lampOn: true,
+    floorLampOn: true,
+    candleOn: true,
+    vinylSpinning: true,
+    cameraPreset,
+  })
+  stateRef.current = {
+    goodScore,
+    isFocusMode,
+    homeworkLeft,
+    unlockedIds,
+    lampOn,
+    floorLampOn,
+    candleOn,
+    vinylSpinning,
+    cameraPreset,
+  }
+
+  const onInteractRef = useRef(onInteractObject)
+  onInteractRef.current = onInteractObject
+
+  const unlockAnimRef = useRef({ id: null, startTime: 0 })
+  useEffect(() => {
+    if (recentUnlock?.id) {
+      unlockAnimRef.current = { id: recentUnlock.id, startTime: performance.now() }
+    }
+  }, [recentUnlock])
+
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+
+    const width = container.clientWidth
+    const height = container.clientHeight
+
+    const scene = new THREE.Scene()
+    scene.fog = new THREE.FogExp2(0x1f1d32, 0.014)
+
+    const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 160)
+    camera.position.set(10.2, 7.6, 10.6)
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+    renderer.setSize(width, height)
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    renderer.toneMapping = THREE.ACESFilmicToneMapping
+    renderer.toneMappingExposure = 1.12
+    container.appendChild(renderer.domElement)
+
+    // 真实环境反射 IBL（玻璃钟罩、大理石与黄铜质感的核心）
+    const pmrem = new THREE.PMREMGenerator(renderer)
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    scene.environmentIntensity = 0.52
+
+    const controls = new OrbitControls(camera, renderer.domElement)
+    controls.enableDamping = true
+    controls.dampingFactor = 0.06
+    controls.maxPolarAngle = Math.PI / 2.08
+    controls.minPolarAngle = Math.PI / 8
+    controls.minDistance = 4.2
+    controls.maxDistance = 20.5
+    controls.target.set(-0.2, 1.3, -0.3)
+
+    // =========================================================================
+    // 1. 室外沉浸式环境（360°天空、星月、云海、法式石栏露台、巴黎屋顶天际线）
+    // =========================================================================
+    const outdoor = createOutdoorWorld(scene, ROOM_W, ROOM_D)
+
+    // =========================================================================
+    // 2. 层次化电影灯光系统
+    // =========================================================================
+    const hemiLight = new THREE.HemisphereLight(0x9fb4e8, 0x3b2f28, 0.55)
+    scene.add(hemiLight)
+
+    const dirLight = new THREE.DirectionalLight(0xb8c8ff, 1.15)
+    dirLight.position.set(-11, 11.5, 6.5)
+    dirLight.castShadow = true
+    dirLight.shadow.mapSize.set(2048, 2048)
+    dirLight.shadow.camera.near = 2
+    dirLight.shadow.camera.far = 36
+    dirLight.shadow.camera.left = -9.5
+    dirLight.shadow.camera.right = 9.5
+    dirLight.shadow.camera.top = 9.5
+    dirLight.shadow.camera.bottom = -9.5
+    dirLight.shadow.bias = -0.0005
+    scene.add(dirLight)
+
+    // 书桌复古黄铜台灯暖光
+    const deskLampLight = new THREE.PointLight(0xffbd74, 3.6, 8.5, 1.6)
+    deskLampLight.position.set(-2.55, 1.98, -2.42)
+    deskLampLight.castShadow = true
+    deskLampLight.shadow.bias = -0.001
+    scene.add(deskLampLight)
+
+    // 休闲区弧形落地灯暖光
+    const floorLampLight = new THREE.PointLight(0xffcb8c, 2.4, 7.5, 1.6)
+    floorLampLight.position.set(-2.2, 2.55, 1.55)
+    scene.add(floorLampLight)
+
+    // 边几香薰蜡烛微弱摇曳暖光
+    const candleLight = new THREE.PointLight(0xffa654, 1.2, 4.2, 1.8)
+    candleLight.position.set(-1.12, 0.85, 2.1)
+    scene.add(candleLight)
+
+    // 右侧奖励展柜双暖金画廊射灯
+    const showcaseLightA = new THREE.PointLight(0xffe1b5, 2.4, 6.5, 1.5)
+    showcaseLightA.position.set(2.95, 2.95, -1.0)
+    scene.add(showcaseLightA)
+
+    const showcaseLightB = new THREE.PointLight(0xffe1b5, 2.4, 6.5, 1.5)
+    showcaseLightB.position.set(2.95, 2.95, 1.0)
+    scene.add(showcaseLightB)
+
+    // =========================================================================
+    // 3. 共享高定 PBR 材质库
+    // =========================================================================
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xf4efe8, roughness: 0.84 })
+    const wallTrimMat = new THREE.MeshStandardMaterial({ color: 0xe9e1d5, roughness: 0.68 })
+    const walnutMat = new THREE.MeshStandardMaterial({ color: 0x4b3528, roughness: 0.44, metalness: 0.08 })
+    const darkWalnutMat = new THREE.MeshStandardMaterial({ color: 0x34241b, roughness: 0.5, metalness: 0.08 })
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd6b07b, metalness: 0.88, roughness: 0.22 })
+    const marbleMat = new THREE.MeshStandardMaterial({
+      map: createCalacattaMarbleTexture(),
+      roughness: 0.22,
+      metalness: 0.06,
+    })
+    const boucleMat = new THREE.MeshStandardMaterial({ color: 0xf4ede3, roughness: 0.92 })
+    const curtainMat = new THREE.MeshStandardMaterial({
+      color: 0xfbf7f0,
+      roughness: 0.9,
+      transparent: true,
+      opacity: 0.84,
+      side: THREE.DoubleSide,
+    })
+
+    const room = new THREE.Group()
+    scene.add(room)
+
+    const interactables = []
+    const registerHitbox = (mesh, actionId, tip) => {
+      mesh.userData = { actionId, tip }
+      interactables.push(mesh)
+    }
+
+    // =========================================================================
+    // 4. 宽敞书房室内地板、地毯与法式护墙板建筑结构
+    // =========================================================================
+    // 室内黑胡桃木外框镶边 + 暖橡木人字拼花地板
+    const floorFrame = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W + 0.16, 0.12, ROOM_D + 0.16), darkWalnutMat)
+    floorFrame.position.y = 0.0
+    floorFrame.receiveShadow = true
+    room.add(floorFrame)
+
+    const floor = new THREE.Mesh(
+      new THREE.BoxGeometry(ROOM_W - 0.12, 0.06, ROOM_D - 0.12),
+      new THREE.MeshStandardMaterial({ map: createHerringboneWoodTexture(), roughness: 0.48, metalness: 0.04 })
+    )
+    floor.position.y = 0.05
+    floor.receiveShadow = true
+    room.add(floor)
+
+    // 宽大奶油编织羊绒地毯（串联书桌与休闲阅读角）
+    const rug = new THREE.Mesh(
+      new THREE.BoxGeometry(4.6, 0.024, 3.6),
+      new THREE.MeshStandardMaterial({ map: createRugTexture(), roughness: 0.92 })
+    )
+    rug.position.set(-1.35, 0.092, 0.95)
+    rug.receiveShadow = true
+    room.add(rug)
+
+    // --- 后墙 (z = -HALF_D = -3.6) ---
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W + 0.24, WALL_H, 0.24), wallMat)
+    backWall.position.set(0, WALL_H / 2, -HALF_D - 0.06)
+    backWall.receiveShadow = true
+    backWall.castShadow = true
+    room.add(backWall)
+
+    // 后墙踢脚线、护墙板腰线、石膏顶角线
+    const backBaseboard = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W, 0.18, 0.05), wallTrimMat)
+    backBaseboard.position.set(0, 0.16, -HALF_D + 0.07)
+    room.add(backBaseboard)
+
+    const backChairRail = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W, 0.07, 0.06), wallTrimMat)
+    backChairRail.position.set(0, 1.08, -HALF_D + 0.07)
+    room.add(backChairRail)
+
+    const backCrown = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W + 0.2, 0.18, 0.16), wallTrimMat)
+    backCrown.position.set(0, WALL_H - 0.09, -HALF_D + 0.1)
+    room.add(backCrown)
+
+    // 后墙法式凹框护墙板线脚
+    ;[-3.4, -2.0, -0.6].forEach((px) => {
+      const panelOuter = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.68, 0.03), wallTrimMat)
+      panelOuter.position.set(px, 0.62, -HALF_D + 0.07)
+      room.add(panelOuter)
+      const panelInner = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.56, 0.036), wallMat)
+      panelInner.position.set(px, 0.62, -HALF_D + 0.075)
+      room.add(panelInner)
+    })
+
+    // --- 左墙 (x = -HALF_W = -4.3)：真实掏空两扇落地法式拱形大窗（直通室外露台与星空天际线！）---
+    const wallThick = 0.26
+    const addLeftWallSeg = (zCenter, zLen, yCenter, yLen) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(wallThick, yLen, zLen), wallMat)
+      m.position.set(-HALF_W - 0.05, yCenter, zCenter)
+      m.castShadow = true
+      m.receiveShadow = true
+      room.add(m)
+      return m
+    }
+
+    // 窗洞范围：窗1 z ∈ [-2.25, -0.45]，窗2 z ∈ [+0.45, +2.25]，y ∈ [0.85, 3.55]
+    // 1) 三根实心墙柱（后柱、中柱、前柱）
+    addLeftWallSeg(-2.98, 1.46, WALL_H / 2, WALL_H) // z: -3.71 .. -2.25
+    addLeftWallSeg(0.0, 0.9, WALL_H / 2, WALL_H)    // z: -0.45 .. +0.45
+    addLeftWallSeg(2.98, 1.46, WALL_H / 2, WALL_H)  // z: +2.25 .. +3.71
+    // 2) 窗台下方墙裙 & 窗顶上方过梁
+    addLeftWallSeg(-1.35, 1.82, 0.425, 0.85)
+    addLeftWallSeg(1.35, 1.82, 0.425, 0.85)
+    addLeftWallSeg(-1.35, 1.82, 3.925, 0.75)
+    addLeftWallSeg(1.35, 1.82, 3.925, 0.75)
+
+    // 左墙踢脚线 & 顶角线
+    const leftBaseboard = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.18, ROOM_D), wallTrimMat)
+    leftBaseboard.position.set(-HALF_W + 0.09, 0.16, 0)
+    room.add(leftBaseboard)
+
+    const leftCrown = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, ROOM_D + 0.2), wallTrimMat)
+    leftCrown.position.set(-HALF_W + 0.12, WALL_H - 0.09, 0)
+    room.add(leftCrown)
+
+    // 顶部胡桃木建筑切面装饰梁（增加挑高建筑体量感）
+    const beamBack = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W + 0.24, 0.18, 0.28), darkWalnutMat)
+    beamBack.position.set(0, WALL_H + 0.08, -HALF_D - 0.05)
+    room.add(beamBack)
+    const beamLeft = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, ROOM_D + 0.24), darkWalnutMat)
+    beamLeft.position.set(-HALF_W - 0.05, WALL_H + 0.08, 0)
+    room.add(beamLeft)
+
+    // 两扇真·通透法式落地玻璃窗（大理石窗台 + 纤细胡桃木与黄铜窗棂 + 透光玻璃 + 飘逸纱帘）
+    const windowGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xeef5ff,
+      transmission: 0.88,
+      opacity: 0.22,
+      transparent: true,
+      roughness: 0.05,
+      ior: 1.45,
+      depthWrite: false,
+    })
+
+    ;[-1.35, 1.35].forEach((wz, idx) => {
+      const wg = new THREE.Group()
+      wg.position.set(-HALF_W - 0.05, 2.2, wz)
+      wg.rotation.y = Math.PI / 2
+
+      // 深卡拉卡塔大理石窗台
+      const sill = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.09, 0.42), marbleMat)
+      sill.position.set(0, -1.34, 0.05)
+      sill.castShadow = true
+      sill.receiveShadow = true
+      wg.add(sill)
+
+      // 窗外框与法式十字细窗格
+      const fL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.7, 0.14), walnutMat)
+      fL.position.set(-0.88, 0, 0)
+      const fR = fL.clone()
+      fR.position.x = 0.88
+      const fT = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.08, 0.14), walnutMat)
+      fT.position.set(0, 1.34, 0)
+      const mV = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.66, 0.06), walnutMat)
+      const mH1 = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.04, 0.06), walnutMat)
+      mH1.position.y = 0.52
+      const mH2 = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.04, 0.06), walnutMat)
+      mH2.position.y = -0.42
+      // 顶部法式拱形黄铜装饰线
+      const archTrim = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.022, 10, 32, Math.PI), brassMat)
+      archTrim.position.set(0, 0.52, 0.04)
+      wg.add(fL, fR, fT, mV, mH1, mH2, archTrim)
+
+      // 透光玻璃（直接看见外面真实露台和城市夜景！）
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.74, 2.64), windowGlassMat)
+      wg.add(pane)
+      registerHitbox(pane, 'window', '法式落地窗 · 透过窗棂欣赏露台与昼夜天际线')
+
+      // 窗台上的小陶瓷花瓶与干花
+      if (idx === 0) {
+        const vase = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.055, 0.085, 0.2, 16),
+          new THREE.MeshStandardMaterial({ color: 0xefe7dc, roughness: 0.45 })
+        )
+        vase.position.set(-0.62, -1.2, 0.12)
+        vase.castShadow = true
+        wg.add(vase)
+        const stem = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.008, 0.01, 0.34, 8),
+          new THREE.MeshStandardMaterial({ color: 0x5c7358, roughness: 0.7 })
+        )
+        stem.position.set(-0.62, -1.0, 0.12)
+        stem.rotation.z = 0.16
+        wg.add(stem)
+      } else {
+        // 第二扇窗台摆着几本精装诗集与香薰小瓶
+        const miniBook = new THREE.Mesh(
+          new THREE.BoxGeometry(0.28, 0.045, 0.2),
+          new THREE.MeshStandardMaterial({ color: 0xb98a7c, roughness: 0.75 })
+        )
+        miniBook.position.set(0.55, -1.27, 0.1)
+        miniBook.rotation.y = 0.25
+        wg.add(miniBook)
+      }
+
+      room.add(wg)
+    })
+
+    // 贯穿左墙两扇窗的黄铜窗帘杆 & 四片柔和垂坠亚麻纱帘
+    const curtainRod = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 5.4, 14), brassMat)
+    curtainRod.rotation.x = Math.PI / 2
+    curtainRod.position.set(-HALF_W + 0.18, 3.74, 0)
+    room.add(curtainRod)
+
+    ;[-2.35, -0.35, 0.35, 2.35].forEach((cz) => {
+      const drape = new THREE.Group()
+      drape.position.set(-HALF_W + 0.17, 1.98, cz)
+      for (let fold = 0; fold < 3; fold++) {
+        const pleat = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.085, 3.5, 12, 1, true), curtainMat)
+        pleat.position.z = (fold - 1) * 0.08
+        pleat.scale.set(0.55, 1, 1)
+        drape.add(pleat)
+      }
+      room.add(drape)
+    })
+
+    // =========================================================================
+    // 5. 区域一（中后方）：胡桃木主书桌区（笔记本电脑、台灯、作业堆、沙漏、书房椅）
+    // =========================================================================
+    const deskGroup = new THREE.Group()
+    deskGroup.position.set(-1.55, 0.08, -2.18)
+
+    // 宽大胡桃木桌面（带倒角感多层）
+    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.09, 1.32), walnutMat)
+    deskTop.position.y = 0.98
+    deskTop.castShadow = true
+    deskTop.receiveShadow = true
+    deskGroup.add(deskTop)
+
+    // 右侧抽屉柜 + 黄铜拉手
+    const drawerBank = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.72, 1.12), walnutMat)
+    drawerBank.position.set(1.16, 0.56, 0)
+    drawerBank.castShadow = true
+    drawerBank.receiveShadow = true
+    deskGroup.add(drawerBank)
+
+    ;[0.75, 0.52, 0.29].forEach((dy) => {
+      const face = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.19, 0.03), darkWalnutMat)
+      face.position.set(1.16, dy, 0.57)
+      deskGroup.add(face)
+      const pull = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.022, 0.035), brassMat)
+      pull.position.set(1.16, dy, 0.6)
+      deskGroup.add(pull)
+    })
+
+    // 桌腿 + 黄铜套脚
+    ;[
+      [-1.44, -0.52],
+      [-1.44, 0.52],
+      [1.44, -0.52],
+      [1.44, 0.52],
+    ].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.026, 0.94, 14), walnutMat)
+      leg.position.set(lx, 0.47, lz)
+      leg.castShadow = true
+      deskGroup.add(leg)
+      const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.029, 0.026, 0.12, 14), brassMat)
+      ferrule.position.set(lx, 0.06, lz)
+      deskGroup.add(ferrule)
+    })
+
+    // 意式深棕皮革桌垫
+    const deskPad = new THREE.Mesh(
+      new THREE.BoxGeometry(1.52, 0.012, 0.76),
+      new THREE.MeshStandardMaterial({ color: 0x2b2522, roughness: 0.72 })
+    )
+    deskPad.position.set(-0.1, 1.03, 0.12)
+    deskPad.receiveShadow = true
+    deskGroup.add(deskPad)
+
+    // 精致铝合金笔记本电脑（打开状态 + 柔和发光手账屏幕）
+    const laptopGroup = new THREE.Group()
+    laptopGroup.position.set(-0.08, 1.038, -0.02)
+    const aluMat = new THREE.MeshStandardMaterial({ color: 0xd8d4ce, metalness: 0.78, roughness: 0.25 })
+    const lapBase = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.02, 0.46), aluMat)
+    lapBase.position.y = 0.01
+    lapBase.castShadow = true
+    laptopGroup.add(lapBase)
+
+    const kbArea = new THREE.Mesh(
+      new THREE.BoxGeometry(0.58, 0.005, 0.22),
+      new THREE.MeshStandardMaterial({ color: 0x26242a, roughness: 0.65 })
+    )
+    kbArea.position.set(0, 0.021, -0.04)
+    laptopGroup.add(kbArea)
+
+    const lapScreenPivot = new THREE.Group()
+    lapScreenPivot.position.set(0, 0.02, -0.22)
+    lapScreenPivot.rotation.x = -0.22
+    const lapLid = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.44, 0.016), aluMat)
+    lapLid.position.set(0, 0.22, 0)
+    lapLid.castShadow = true
+    lapScreenPivot.add(lapLid)
+
+    const screenTex = createLaptopScreenTexture()
+    const lapScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.63, 0.39),
+      new THREE.MeshStandardMaterial({
+        map: screenTex,
+        emissiveMap: screenTex,
+        emissive: 0xffffff,
+        emissiveIntensity: 0.65,
+        roughness: 0.18,
+      })
+    )
+    lapScreen.position.set(0, 0.22, 0.01)
+    lapScreenPivot.add(lapScreen)
+    laptopGroup.add(lapScreenPivot)
+    registerHitbox(lapLid, 'homework', '学习工作台 · 点击管理今日任务与作业')
+    deskGroup.add(laptopGroup)
+
+    // 展开的精装笔记本 + 鎏金钢笔
+    const noteBook = new THREE.Group()
+    noteBook.position.set(0.55, 1.038, 0.22)
+    noteBook.rotation.y = -0.18
+    const nbCover = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, 0.018, 0.32),
+      new THREE.MeshStandardMaterial({ color: 0x3b312d, roughness: 0.7 })
+    )
+    nbCover.position.y = 0.009
+    const nbPages = new THREE.Mesh(
+      new THREE.BoxGeometry(0.43, 0.022, 0.29),
+      new THREE.MeshStandardMaterial({ color: 0xfbf6ee, roughness: 0.85 })
+    )
+    nbPages.position.y = 0.018
+    const goldPen = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.006, 0.24, 10), brassMat)
+    goldPen.rotation.set(0, 0.45, Math.PI / 2)
+    goldPen.position.set(0.03, 0.036, 0.02)
+    noteBook.add(nbCover, nbPages, goldPen)
+    deskGroup.add(noteBook)
+
+    // 复古黄铜百褶台灯（可点击开关！）
+    const lampGroup = new THREE.Group()
+    lampGroup.position.set(-1.12, 1.028, -0.26)
+    const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 0.045, 28), brassMat)
+    lampBase.position.y = 0.022
+    const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.68, 16), brassMat)
+    lampStem.position.y = 0.36
+    const lampShadeMat = new THREE.MeshStandardMaterial({
+      color: 0xfff3de,
+      emissive: 0xffb86c,
+      emissiveIntensity: 0.9,
+      roughness: 0.45,
+      side: THREE.DoubleSide,
+    })
+    const lampShade = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.27, 28, 1, true), lampShadeMat)
+    lampShade.position.y = 0.74
+    lampShade.castShadow = true
+    const lampFinial = new THREE.Mesh(new THREE.SphereGeometry(0.032, 14, 14), brassMat)
+    lampFinial.position.y = 0.89
+    lampGroup.add(lampBase, lampStem, lampShade, lampFinial)
+    registerHitbox(lampShade, 'lamp', '复古黄铜台灯 · 点击开关书桌暖光')
+    registerHitbox(lampBase, 'lamp', '复古黄铜台灯 · 点击开关书桌暖光')
+    deskGroup.add(lampGroup)
+
+    // 桌上动态作业本堆（带白色书页夹层与金边书脊，随未完成作业自动整理！）
+    const booksGroup = new THREE.Group()
+    booksGroup.position.set(-0.78, 1.028, 0.24)
+    const bookColors = [0xd6c3b1, 0xb88477, 0x627080, 0x879175, 0xcfa0a5, 0x4b4252]
+    const bookMeshes = []
+    for (let i = 0; i < 6; i++) {
+      const bWrap = new THREE.Group()
+      bWrap.position.y = 0.032 + i * 0.064
+      const cover = new THREE.Mesh(
+        new THREE.BoxGeometry(0.48, 0.056, 0.35),
+        new THREE.MeshStandardMaterial({ color: bookColors[i], roughness: 0.72 })
+      )
+      cover.castShadow = true
+      cover.receiveShadow = true
+      const pages = new THREE.Mesh(
+        new THREE.BoxGeometry(0.44, 0.044, 0.32),
+        new THREE.MeshStandardMaterial({ color: 0xf8f3ea, roughness: 0.9 })
+      )
+      pages.position.x = 0.025
+      bWrap.add(cover, pages)
+      registerHitbox(cover, 'homework', '作业本堆 · 点击前往勾选，完成即自动整理')
+      booksGroup.add(bWrap)
+      bookMeshes.push(bWrap)
+    }
+    deskGroup.add(booksGroup)
+
+    // 精密黄铜沙漏（带三根细支柱与专注流沙动画）
+    const hourglassGroup = new THREE.Group()
+    hourglassGroup.position.set(1.06, 1.028, -0.22)
+    const hgTop = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.026, 24), brassMat)
+    hgTop.position.y = 0.42
+    const hgBot = hgTop.clone()
+    hgBot.position.y = 0.015
+    for (let p = 0; p < 3; p++) {
+      const ang = (p / 3) * Math.PI * 2
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.4, 8), brassMat)
+      rod.position.set(Math.cos(ang) * 0.105, 0.215, Math.sin(ang) * 0.105)
+      hourglassGroup.add(rod)
+    }
+    const hgGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xfff9ef,
+      transmission: 0.76,
+      roughness: 0.08,
+      transparent: true,
+      opacity: 0.58,
+    })
+    const hgCone1 = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.19, 20), hgGlassMat)
+    hgCone1.position.y = 0.31
+    hgCone1.rotation.x = Math.PI
+    const hgCone2 = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.19, 20), hgGlassMat)
+    hgCone2.position.y = 0.12
+    const sandMat = new THREE.MeshStandardMaterial({
+      color: 0xd6b07b,
+      emissive: 0xc69c6d,
+      emissiveIntensity: 0.35,
+      roughness: 0.4,
+    })
+    const sandBot = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.11, 16), sandMat)
+    sandBot.position.y = 0.08
+    const sandStream = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.16, 8), sandMat)
+    sandStream.position.y = 0.18
+    hourglassGroup.add(hgTop, hgBot, hgCone1, hgCone2, sandBot, sandStream)
+    registerHitbox(hgCone1, 'focus', '精密黄铜沙漏 · 点击进入静心专注结界')
+    registerHitbox(hgCone2, 'focus', '精密黄铜沙漏 · 点击进入静心专注结界')
+    deskGroup.add(hourglassGroup)
+
+    // 陶瓷马克杯 + 黄铜笔筒
+    const mug = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.068, 0.062, 0.13, 20),
+      new THREE.MeshStandardMaterial({ color: 0xf4ece2, roughness: 0.35 })
+    )
+    mug.position.set(1.18, 1.095, 0.26)
+    mug.castShadow = true
+    deskGroup.add(mug)
+    const mugHandle = new THREE.Mesh(
+      new THREE.TorusGeometry(0.04, 0.01, 8, 16),
+      new THREE.MeshStandardMaterial({ color: 0xf4ece2, roughness: 0.35 })
+    )
+    mugHandle.position.set(1.245, 1.095, 0.26)
+    deskGroup.add(mugHandle)
+
+    // 书桌前：奶油弧背书房旋转椅
+    const chairGroup = new THREE.Group()
+    chairGroup.position.set(-0.1, 0, 0.96)
+    chairGroup.rotation.y = Math.PI + 0.18
+    const chairSeat = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.34, 0.1, 24), boucleMat)
+    chairSeat.position.y = 0.56
+    chairSeat.castShadow = true
+    chairGroup.add(chairSeat)
+
+    const chairBack = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.37, 0.37, 0.42, 24, 1, true, Math.PI * 0.2, Math.PI * 0.6),
+      boucleMat
+    )
+    chairBack.position.y = 0.84
+    chairBack.rotation.y = Math.PI
+    chairBack.castShadow = true
+    chairGroup.add(chairBack)
+
+    const chairStem = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.42, 12), brassMat)
+    chairStem.position.y = 0.3
+    chairGroup.add(chairStem)
+    for (let i = 0; i < 4; i++) {
+      const ang = (i / 4) * Math.PI * 2 + Math.PI / 4
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.028, 0.032), brassMat)
+      spoke.position.set(Math.cos(ang) * 0.16, 0.08, Math.sin(ang) * 0.16)
+      spoke.rotation.y = -ang
+      chairGroup.add(spoke)
+    }
+    deskGroup.add(chairGroup)
+
+    room.add(deskGroup)
+
+    // =========================================================================
+    // 6. 区域二（后墙右侧）：通顶胡桃木法式书柜 + 黑胶唱片机 + 艺术挂画 + 实时走动黄铜挂钟
+    // =========================================================================
+    // 后墙挂画（书桌正上方双联画 + 黄铜壁钟）
+    const addFramedArt = (x, y, w, h, variant) => {
+      const f = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, h + 0.08, 0.05), brassMat)
+      f.position.set(x, y, -HALF_D + 0.09)
+      f.castShadow = true
+      const canvas = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, h),
+        new THREE.MeshStandardMaterial({ map: createPaintingTexture(variant), roughness: 0.85 })
+      )
+      canvas.position.set(x, y, -HALF_D + 0.12)
+      room.add(f, canvas)
+    }
+    addFramedArt(-2.15, 2.55, 1.05, 1.32, 'arch')
+    addFramedArt(-0.85, 2.55, 0.92, 1.16, 'botanical')
+
+    // 实时走动的黄铜极简壁钟
+    const clockGroup = new THREE.Group()
+    clockGroup.position.set(-3.45, 2.75, -HALF_D + 0.1)
+    const clockRim = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.025, 12, 36), brassMat)
+    const clockFace = new THREE.Mesh(
+      new THREE.CircleGeometry(0.33, 36),
+      new THREE.MeshStandardMaterial({ color: 0xfbf7f0, roughness: 0.6 })
+    )
+    clockFace.position.z = -0.005
+    const hourHand = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.16, 0.01), darkWalnutMat)
+    hourHand.geometry.translate(0, 0.07, 0)
+    hourHand.position.z = 0.012
+    const minHand = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.24, 0.01), darkWalnutMat)
+    minHand.geometry.translate(0, 0.1, 0)
+    minHand.position.z = 0.016
+    const secHand = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.26, 0.008), brassMat)
+    secHand.geometry.translate(0, 0.1, 0)
+    secHand.position.z = 0.02
+    clockGroup.add(clockRim, clockFace, hourHand, minHand, secHand)
+    room.add(clockGroup)
+
+    // 通顶胡桃木内嵌书柜（x = 1.25, z = -3.22）
+    const bookcase = new THREE.Group()
+    bookcase.position.set(1.25, 0.08, -3.22)
+    const bcW = 2.4
+    const bcH = 3.72
+    const bcD = 0.56
+
+    // 书柜背板、左右侧板、顶板与 5 层层板
+    const bcBack = new THREE.Mesh(new THREE.BoxGeometry(bcW, bcH, 0.05), darkWalnutMat)
+    bcBack.position.set(0, bcH / 2, -bcD / 2 + 0.02)
+    bookcase.add(bcBack)
+
+    ;[-bcW / 2, bcW / 2].forEach((sx) => {
+      const side = new THREE.Mesh(new THREE.BoxGeometry(0.08, bcH, bcD), walnutMat)
+      side.position.set(sx, bcH / 2, 0)
+      side.castShadow = true
+      bookcase.add(side)
+    })
+
+    const shelfYs = [0.05, 0.92, 1.66, 2.34, 3.02, 3.68]
+    shelfYs.forEach((sy) => {
+      const shelf = new THREE.Mesh(new THREE.BoxGeometry(bcW + 0.06, 0.06, bcD + 0.04), walnutMat)
+      shelf.position.set(0, sy, 0)
+      shelf.castShadow = true
+      shelf.receiveShadow = true
+      bookcase.add(shelf)
+    })
+
+    // 书柜下部柜门 + 黄铜拉手
+    const lowerCab = new THREE.Mesh(new THREE.BoxGeometry(bcW - 0.1, 0.84, bcD - 0.06), walnutMat)
+    lowerCab.position.set(0, 0.48, 0.01)
+    bookcase.add(lowerCab)
+    ;[-0.12, 0.12].forEach((hx) => {
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.22, 0.03), brassMat)
+      handle.position.set(hx, 0.55, bcD / 2)
+      bookcase.add(handle)
+    })
+
+    // 书架精装书群（上三层，莫兰迪柔和配色）
+    const shelfBookPalette = [0xe8dfd4, 0xc99c8c, 0x5c6876, 0x869178, 0x3b3640, 0xd8b88c, 0xb87e89, 0xf2ece3]
+    ;[1.69, 2.37, 3.05].forEach((sy, rowIdx) => {
+      let cursorX = -bcW / 2 + 0.16
+      for (let b = 0; b < 14; b++) {
+        if (cursorX > bcW / 2 - 0.24) break
+        if ((rowIdx === 1 && b === 6) || (rowIdx === 0 && b === 10)) {
+          // 留空放置艺术陶瓷花瓶
+          const vase = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.06, 0.11, 0.34, 16),
+            new THREE.MeshStandardMaterial({ color: rowIdx === 1 ? 0xefe7dc : 0xc69c6d, roughness: 0.45 })
+          )
+          vase.position.set(cursorX + 0.14, sy + 0.17, 0.02)
+          bookcase.add(vase)
+          cursorX += 0.34
+          continue
+        }
+        const bw = 0.065 + ((b * 7 + rowIdx * 3) % 4) * 0.016
+        const bh = 0.34 + ((b * 11 + rowIdx * 5) % 5) * 0.038
+        const bd = 0.28 + ((b + rowIdx) % 3) * 0.03
+        const book = new THREE.Mesh(
+          new THREE.BoxGeometry(bw, bh, bd),
+          new THREE.MeshStandardMaterial({
+            color: shelfBookPalette[(b + rowIdx * 3) % shelfBookPalette.length],
+            roughness: 0.72,
+          })
+        )
+        book.position.set(cursorX + bw / 2, sy + bh / 2, 0.02)
+        book.castShadow = true
+        bookcase.add(book)
+        cursorX += bw + 0.012
+      }
+    })
+
+    // 书柜中台（y = 0.95）：复古胡桃木黑胶唱片机（可点击开关旋转！）
+    const vinylGroup = new THREE.Group()
+    vinylGroup.position.set(-0.35, 0.96, 0.04)
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.08, 0.48), walnutMat)
+    plinth.position.y = 0.04
+    plinth.castShadow = true
+    vinylGroup.add(plinth)
+
+    const recordDisc = new THREE.Group()
+    recordDisc.position.set(-0.08, 0.088, 0)
+    const disc = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.2, 0.2, 0.012, 32),
+      new THREE.MeshStandardMaterial({ color: 0x16151a, roughness: 0.22, metalness: 0.35 })
+    )
+    const label = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.068, 0.068, 0.015, 24),
+      new THREE.MeshStandardMaterial({ color: 0xc9828d, roughness: 0.5 })
+    )
+    const grooveMark = new THREE.Mesh(
+      new THREE.BoxGeometry(0.015, 0.016, 0.14),
+      new THREE.MeshStandardMaterial({ color: 0xd6b07b, metalness: 0.85, roughness: 0.2 })
+    )
+    grooveMark.position.z = 0.08
+    recordDisc.add(disc, label, grooveMark)
+    vinylGroup.add(recordDisc)
+
+    // 唱臂
+    const tonearm = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.28, 10), brassMat)
+    tonearm.rotation.x = Math.PI / 2
+    tonearm.rotation.z = 0.35
+    tonearm.position.set(0.22, 0.12, -0.02)
+    vinylGroup.add(tonearm)
+    registerHitbox(plinth, 'vinyl', '复古黑胶唱片机 · 点击切换旋转/暂停')
+    registerHitbox(disc, 'vinyl', '复古黑胶唱片机 · 点击切换旋转/暂停')
+    bookcase.add(vinylGroup)
+
+    // 唱片机旁放一个雕塑感黄铜球摆件
+    const orbSculpt = new THREE.Mesh(new THREE.TorusKnotGeometry(0.11, 0.022, 48, 8), brassMat)
+    orbSculpt.position.set(0.68, 1.14, 0.04)
+    bookcase.add(orbSculpt)
+
+    room.add(bookcase)
+
+    // =========================================================================
+    // 7. 区域三（左前角）：奶油羊羔绒阅读休闲角 + 洞石边几香薰蜡烛 + 弧形落地灯 + 室内橄榄树
+    // =========================================================================
+    // 室内大盆栽橄榄树（后左角）
+    const indoorTree = new THREE.Group()
+    indoorTree.position.set(-3.55, 0.08, -2.75)
+    const planter = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.36, 0.28, 0.56, 24),
+      new THREE.MeshStandardMaterial({ color: 0xece5da, roughness: 0.72 })
+    )
+    planter.position.y = 0.28
+    planter.castShadow = true
+    indoorTree.add(planter)
+    const iTrunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.038, 0.055, 1.55, 10),
+      new THREE.MeshStandardMaterial({ color: 0x5c4636, roughness: 0.85 })
+    )
+    iTrunk.position.y = 1.2
+    iTrunk.rotation.z = -0.08
+    iTrunk.castShadow = true
+    indoorTree.add(iTrunk)
+    const iLeafMat = new THREE.MeshStandardMaterial({ color: 0x567058, roughness: 0.68 })
+    const iLeafMat2 = new THREE.MeshStandardMaterial({ color: 0x708a6c, roughness: 0.66 })
+    ;[
+      [0.05, 2.08, 0, 0.44],
+      [-0.3, 1.82, 0.22, 0.34],
+      [0.32, 1.88, -0.18, 0.35],
+      [0.12, 2.38, 0.12, 0.3],
+      [-0.22, 2.2, -0.2, 0.28],
+    ].forEach(([lx, ly, lz, r], idx) => {
+      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), idx % 2 === 0 ? iLeafMat : iLeafMat2)
+      puff.position.set(lx, ly, lz)
+      puff.castShadow = true
+      indoorTree.add(puff)
+    })
+    room.add(indoorTree)
+
+    // 奶油圆润软包单人沙发 + 玫瑰绒抱枕 + 搭毯 + 配套圆脚凳
+    const loungeGroup = new THREE.Group()
+    loungeGroup.position.set(-2.45, 0.08, 1.48)
+    loungeGroup.rotation.y = 0.58
+
+    const seatBase = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.64, 0.38, 28), boucleMat)
+    seatBase.position.y = 0.24
+    seatBase.castShadow = true
+    seatBase.receiveShadow = true
+    loungeGroup.add(seatBase)
+
+    const seatCushion = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.66, 0.14, 28), boucleMat)
+    seatCushion.position.y = 0.48
+    seatCushion.castShadow = true
+    loungeGroup.add(seatCushion)
+
+    // 环抱式弧形靠背
+    const curvedBack = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.68, 0.68, 0.68, 28, 1, false, Math.PI * 0.72, Math.PI * 1.15),
+      boucleMat
+    )
+    curvedBack.position.y = 0.68
+    curvedBack.castShadow = true
+    loungeGroup.add(curvedBack)
+
+    // 玫瑰干枯粉丝绒抱枕
+    const pillow = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, 0.36, 0.16),
+      new THREE.MeshStandardMaterial({ color: 0xc98a92, roughness: 0.86 })
+    )
+    pillow.position.set(-0.14, 0.72, -0.26)
+    pillow.rotation.set(-0.24, 0.28, 0.08)
+    pillow.castShadow = true
+    loungeGroup.add(pillow)
+
+    // 配套奶油圆形脚凳
+    const ottoman = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.34, 0.34, 24), boucleMat)
+    ottoman.position.set(0.3, 0.19, 1.05)
+    ottoman.castShadow = true
+    ottoman.receiveShadow = true
+    loungeGroup.add(ottoman)
+
+    room.add(loungeGroup)
+
+    // 洞石圆柱边几 + 杂志 + 可交互香薰蜡烛（点击吹灭/点燃！）
+    const sideTable = new THREE.Group()
+    sideTable.position.set(-1.12, 0.08, 2.1)
+
+    const stBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.22, 0.56, 20),
+      new THREE.MeshStandardMaterial({ color: 0xe6ded2, roughness: 0.72 })
+    )
+    stBase.position.y = 0.28
+    stBase.castShadow = true
+    sideTable.add(stBase)
+
+    const stTop = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.045, 28), marbleMat)
+    stTop.position.y = 0.58
+    stTop.castShadow = true
+    stTop.receiveShadow = true
+    sideTable.add(stTop)
+
+    // 边几杂志
+    const mag = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.025, 0.24),
+      new THREE.MeshStandardMaterial({ color: 0xf4ece1, roughness: 0.7 })
+    )
+    mag.position.set(-0.1, 0.615, 0.08)
+    mag.rotation.y = 0.4
+    sideTable.add(mag)
+
+    // Diptyque 风格透明杯香薰蜡烛
+    const candleJar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.068, 0.062, 0.13, 20),
+      new THREE.MeshPhysicalMaterial({
+        color: 0xfffaf2,
+        transmission: 0.4,
+        roughness: 0.2,
+        transparent: true,
+        opacity: 0.88,
+      })
+    )
+    candleJar.position.set(0.16, 0.665, -0.08)
+    candleJar.castShadow = true
+    sideTable.add(candleJar)
+
+    const candleFlameMat = new THREE.MeshBasicMaterial({ color: 0xffc266 })
+    const candleFlame = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.065, 12), candleFlameMat)
+    candleFlame.position.set(0.16, 0.76, -0.08)
+    sideTable.add(candleFlame)
+    registerHitbox(candleJar, 'candle', '法式香薰蜡烛 · 点击点燃/熄灭烛光')
+    room.add(sideTable)
+
+    // 优雅弧形拉丝黄铜落地灯（可点击开关！）
+    const floorLamp = new THREE.Group()
+    floorLamp.position.set(-3.45, 0.08, 2.45)
+    floorLamp.rotation.y = -0.68
+
+    const flBase = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.28, 0.08, 28), marbleMat)
+    flBase.position.y = 0.04
+    flBase.castShadow = true
+    floorLamp.add(flBase)
+
+    const flCurve = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(0, 0.08, 0),
+      new THREE.Vector3(0.05, 3.0, 0),
+      new THREE.Vector3(1.45, 2.55, 0)
+    )
+    const flPole = new THREE.Mesh(new THREE.TubeGeometry(flCurve, 28, 0.022, 10, false), brassMat)
+    flPole.castShadow = true
+    floorLamp.add(flPole)
+
+    const flDomeMat = new THREE.MeshStandardMaterial({
+      color: 0xd6b07b,
+      metalness: 0.85,
+      roughness: 0.25,
+      side: THREE.DoubleSide,
+    })
+    const flDome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.28, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      flDomeMat
+    )
+    flDome.position.set(1.45, 2.45, 0)
+    flDome.castShadow = true
+    floorLamp.add(flDome)
+
+    const flBulbMat = new THREE.MeshStandardMaterial({
+      color: 0xfff4dd,
+      emissive: 0xffc67c,
+      emissiveIntensity: 1.6,
+    })
+    const flBulb = new THREE.Mesh(new THREE.SphereGeometry(0.085, 16, 16), flBulbMat)
+    flBulb.position.set(1.45, 2.38, 0)
+    floorLamp.add(flBulb)
+    registerHitbox(flDome, 'floorLamp', '弧形黄铜落地灯 · 点击开关休闲角氛围光')
+    room.add(floorLamp)
+
+    // =========================================================================
+    // 8. 区域四（右侧）：高定大理石「4 座奖励玻璃罩展柜」
+    // =========================================================================
+    const cabinetGroup = new THREE.Group()
+    cabinetGroup.position.set(3.32, 0.08, -0.08)
+
+    // 竖条格栅胡桃木柜体
+    const cabBody = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.9, 4.7), walnutMat)
+    cabBody.position.y = 0.45
+    cabBody.castShadow = true
+    cabBody.receiveShadow = true
+    cabinetGroup.add(cabBody)
+
+    // 格栅竖条饰面 + 黄铜拉手
+    for (let i = 0; i < 18; i++) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.78, 0.06), darkWalnutMat)
+      slat.position.set(-0.685, 0.45, -2.18 + i * 0.256)
+      cabinetGroup.add(slat)
+    }
+    ;[-1.1, 0, 1.1].forEach((hz) => {
+      const pull = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.2, 0.025), brassMat)
+      pull.position.set(-0.71, 0.56, hz)
+      cabinetGroup.add(pull)
+    })
+
+    // 卡拉卡塔白金大理石台面
+    const marbleTop = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.08, 4.82), marbleMat)
+    marbleTop.position.y = 0.94
+    marbleTop.castShadow = true
+    marbleTop.receiveShadow = true
+    cabinetGroup.add(marbleTop)
+
+    // 展柜后缘极简黄铜拱形画廊灯架（3 盏暖光画廊射灯）
+    const railL = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.85, 12), brassMat)
+    railL.position.set(0.55, 1.88, -2.15)
+    const railR = railL.clone()
+    railR.position.z = 2.15
+    const railTop = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 4.34, 12), brassMat)
+    railTop.rotation.x = Math.PI / 2
+    railTop.position.set(0.55, 2.8, 0)
+    cabinetGroup.add(railL, railR, railTop)
+
+    ;[-1.4, 0, 1.4].forEach((lz) => {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.02, 0.02), brassMat)
+      arm.position.set(0.32, 2.78, lz)
+      const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.07, 0.14, 16), brassMat)
+      hood.position.set(0.1, 2.72, lz)
+      hood.rotation.z = 0.15
+      cabinetGroup.add(arm, hood)
+    })
+
+    // 4 个可解锁 3D 珍藏奖励展位（奶茶、小蛋糕、吧唧徽章、盲盒礼盒）
+    const rewardSpecs = [
+      { id: 'milk-tea', z: -1.68, label: '任意手摇奶茶礼券 · 点击查看/解锁', build: createMilkTeaModel },
+      { id: 'little-cake', z: -0.56, label: '法式切片小蛋糕券 · 点击查看/解锁', build: createCakeModel },
+      { id: 'baji-card', z: 0.56, label: '专属心愿吧唧 / 谷子券 · 点击查看/解锁', build: createBajiModel },
+      { id: 'mystery-box', z: 1.68, label: '神秘盲盒礼遇券 · 点击查看/解锁', build: createMysteryBoxModel },
+    ]
+
+    const rewardNodes = {}
+    rewardSpecs.forEach((spec) => {
+      const slot = new THREE.Group()
+      slot.position.set(0, 0.98, spec.z)
+
+      // 黄铜圆形展托
+      const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.44, 0.045, 36), brassMat)
+      pedestal.position.y = 0.022
+      pedestal.receiveShadow = true
+      slot.add(pedestal)
+
+      const model = spec.build()
+      model.position.y = 0.05
+      slot.add(model)
+
+      const cloche = createGlassCloche()
+      cloche.position.y = 0.045
+      slot.add(cloche)
+
+      const hitMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.44, 0.44, 1.05, 16),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+      )
+      hitMesh.position.y = 0.52
+      registerHitbox(hitMesh, `reward:${spec.id}`, spec.label)
+      slot.add(hitMesh)
+
+      cabinetGroup.add(slot)
+      rewardNodes[spec.id] = { slot, model, cloche }
+    })
+
+    room.add(cabinetGroup)
+
+    // =========================================================================
+    // 9. 氛围香槟金浮尘粒子 & 解锁爆发星尘粒子池
+    // =========================================================================
+    const dustCount = 110
+    const dustPositions = new Float32Array(dustCount * 3)
+    for (let i = 0; i < dustCount; i++) {
+      dustPositions[i * 3] = (Math.random() - 0.5) * (ROOM_W + 3.5)
+      dustPositions[i * 3 + 1] = Math.random() * 4.5 + 0.3
+      dustPositions[i * 3 + 2] = (Math.random() - 0.5) * (ROOM_D + 3.0)
+    }
+    const dustGeo = new THREE.BufferGeometry()
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3))
+    const dustMat = new THREE.PointsMaterial({
+      color: 0xf0d7b0,
+      size: 0.05,
+      transparent: true,
+      opacity: 0.5,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+    const dustPoints = new THREE.Points(dustGeo, dustMat)
+    scene.add(dustPoints)
+
+    const burstCount = 60
+    const burstPos = new Float32Array(burstCount * 3)
+    const burstVel = []
+    for (let i = 0; i < burstCount; i++) {
+      burstPos[i * 3 + 1] = -99
+      const angle = Math.random() * Math.PI * 2
+      const speed = 0.45 + Math.random() * 1.05
+      burstVel.push({
+        vx: Math.cos(angle) * speed,
+        vy: 1.1 + Math.random() * 1.5,
+        vz: Math.sin(angle) * speed,
+      })
+    }
+    const burstGeo = new THREE.BufferGeometry()
+    burstGeo.setAttribute('position', new THREE.BufferAttribute(burstPos, 3))
+    const burstMat = new THREE.PointsMaterial({
+      color: 0xffe0a3,
+      size: 0.1,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+    const burstPoints = new THREE.Points(burstGeo, burstMat)
+    scene.add(burstPoints)
+
+    // =========================================================================
+    // 10. 鼠标交互 Raycaster
+    // =========================================================================
+    const raycaster = new THREE.Raycaster()
+    const pointer = new THREE.Vector2()
+    let downPos = { x: 0, y: 0 }
+
+    const updatePointer = (e) => {
+      const rect = renderer.domElement.getBoundingClientRect()
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1
+    }
+
+    const handlePointerMove = (e) => {
+      updatePointer(e)
+      raycaster.setFromCamera(pointer, camera)
+      const hits = raycaster.intersectObjects(interactables, false)
+      if (hits.length > 0) {
+        renderer.domElement.style.cursor = 'pointer'
+        setHoveredTip(hits[0].object.userData.tip)
+      } else {
+        renderer.domElement.style.cursor = 'grab'
+        setHoveredTip(null)
+      }
+    }
+
+    const handlePointerDown = (e) => {
+      downPos = { x: e.clientX, y: e.clientY }
+    }
+
+    const handlePointerUp = (e) => {
+      const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y)
+      if (dist > 6) return
+      updatePointer(e)
+      raycaster.setFromCamera(pointer, camera)
+      const hits = raycaster.intersectObjects(interactables, false)
+      if (hits.length > 0) {
+        const { actionId } = hits[0].object.userData
+        if (actionId === 'lamp') setLampOn((p) => !p)
+        else if (actionId === 'floorLamp') setFloorLampOn((p) => !p)
+        else if (actionId === 'candle') setCandleOn((p) => !p)
+        else if (actionId === 'vinyl') setVinylSpinning((p) => !p)
+        if (onInteractRef.current) onInteractRef.current(actionId)
+      }
+    }
+
+    renderer.domElement.addEventListener('pointermove', handlePointerMove)
+    renderer.domElement.addEventListener('pointerdown', handlePointerDown)
+    renderer.domElement.addEventListener('pointerup', handlePointerUp)
+
+    // =========================================================================
+    // 11. 相机预设与主动画循环
+    // =========================================================================
+    const desiredCamPos = new THREE.Vector3(10.2, 7.6, 10.6)
+    const desiredTarget = new THREE.Vector3(-0.2, 1.3, -0.3)
+    let userDragging = false
+    controls.addEventListener('start', () => {
+      userDragging = true
+    })
+
+    let lastPreset = ''
+    let lastUnlockTs = 0
+
+    const nightFog = new THREE.Color(0x232036)
+    const dawnFog = new THREE.Color(0xe6cfc2)
+    const nightDir = new THREE.Color(0xa6bcff)
+    const dawnDir = new THREE.Color(0xffe1bc)
+    const nightHemiSky = new THREE.Color(0x8aa2db)
+    const dawnHemiSky = new THREE.Color(0xffe9d8)
+
+    const clock = new THREE.Clock()
+    let animFrame = 0
+
+    const animate = () => {
+      animFrame = requestAnimationFrame(animate)
+      const t = clock.getElapsedTime()
+      const {
+        goodScore: score,
+        isFocusMode: focusing,
+        homeworkLeft: hwLeft,
+        unlockedIds: unlocked,
+        lampOn: isLampOn,
+        floorLampOn: isFloorLampOn,
+        candleOn: isCandleOn,
+        vinylSpinning: isVinylSpinning,
+        cameraPreset: preset,
+      } = stateRef.current
+
+      // 1. 昼夜室外与室内全局光影过渡
+      const blend = Math.min(1, Math.max(0, score / 100))
+      outdoor.update(t, blend)
+      scene.fog.color.lerpColors(nightFog, dawnFog, blend)
+      dirLight.color.lerpColors(nightDir, dawnDir, blend)
+      dirLight.intensity = 0.95 + blend * 0.95
+      hemiLight.color.lerpColors(nightHemiSky, dawnHemiSky, blend)
+      hemiLight.intensity = 0.5 + blend * 0.4
+
+      // 2. 室内三大交互灯源平滑过渡
+      const targetDeskLamp = isLampOn ? (focusing ? 4.8 : 3.5) : 0.0
+      deskLampLight.intensity += (targetDeskLamp - deskLampLight.intensity) * 0.1
+      lampShadeMat.emissiveIntensity += ((isLampOn ? 0.95 : 0.05) - lampShadeMat.emissiveIntensity) * 0.1
+
+      const targetFloorLamp = isFloorLampOn ? 2.5 : 0.0
+      floorLampLight.intensity += (targetFloorLamp - floorLampLight.intensity) * 0.1
+      flBulbMat.emissiveIntensity += ((isFloorLampOn ? 1.65 : 0.08) - flBulbMat.emissiveIntensity) * 0.1
+
+      candleFlame.visible = isCandleOn
+      if (isCandleOn) {
+        candleFlame.scale.set(
+          1 + Math.sin(t * 14) * 0.08,
+          1 + Math.sin(t * 19 + 1) * 0.14,
+          1 + Math.cos(t * 12) * 0.08
+        )
+        candleLight.intensity = 1.15 + Math.sin(t * 11) * 0.15
+      } else {
+        candleLight.intensity += (0 - candleLight.intensity) * 0.15
+      }
+
+      // 3. 黑胶唱片旋转 & 壁钟实时走时
+      if (isVinylSpinning) {
+        recordDisc.rotation.y -= 0.025
+      }
+      const now = new Date()
+      const sec = now.getSeconds() + now.getMilliseconds() / 1000
+      const min = now.getMinutes() + sec / 60
+      const hr = (now.getHours() % 12) + min / 60
+      secHand.rotation.z = -(sec / 60) * Math.PI * 2
+      minHand.rotation.z = -(min / 60) * Math.PI * 2
+      hourHand.rotation.z = -(hr / 12) * Math.PI * 2
+
+      // 4. 作业本堆随未完成数量动态整理
+      bookMeshes.forEach((b, i) => {
+        const messy = i < Math.max(1, hwLeft)
+        const targetRot = messy ? (i % 2 === 0 ? 0.2 : -0.24) : 0.015 * (i - 2.5)
+        const targetX = messy ? (i % 2 === 0 ? 0.045 : -0.045) : 0
+        b.rotation.y += (targetRot - b.rotation.y) * 0.08
+        b.position.x += (targetX - b.position.x) * 0.08
+      })
+
+      // 5. 黄铜沙漏专注流沙与悬浮特效
+      sandStream.visible = focusing
+      if (focusing) {
+        hourglassGroup.rotation.y = t * 1.1
+        hourglassGroup.position.y = 1.07 + Math.sin(t * 2.5) * 0.03
+        sandMat.emissiveIntensity = 0.72 + Math.sin(t * 4) * 0.25
+      } else {
+        hourglassGroup.position.y += (1.028 - hourglassGroup.position.y) * 0.08
+        sandMat.emissiveIntensity += (0.2 - sandMat.emissiveIntensity) * 0.08
+      }
+
+      // 6. 右侧 4 座奖励展柜：锁定封印光环 & 解锁玻璃罩升起消散动画
+      const activeUnlock = unlockAnimRef.current
+      const unlockElapsed = activeUnlock.id ? (performance.now() - activeUnlock.startTime) / 1000 : 99
+
+      Object.entries(rewardNodes).forEach(([id, node]) => {
+        const isUnlocked = unlocked.includes(id)
+        const isJustUnlocking = activeUnlock.id === id && unlockElapsed < 2.5
+
+        const ring = node.cloche.getObjectByName('lockRing')
+        if (ring) ring.rotation.z = t * (isJustUnlocking ? 5.5 : 0.65)
+
+        if (isJustUnlocking) {
+          const p = Math.min(1, unlockElapsed / 1.4)
+          node.cloche.visible = p < 0.98
+          node.cloche.position.y = 0.045 + p * 1.45
+          node.cloche.scale.setScalar(1 + p * 0.16)
+          node.model.position.y = 0.05 + Math.sin(Math.min(1, unlockElapsed / 2.3) * Math.PI) * 0.38
+          node.model.rotation.y = unlockElapsed * 2.8
+        } else if (isUnlocked) {
+          node.cloche.visible = false
+          node.model.position.y = 0.06 + Math.sin(t * 2.0 + node.slot.position.z) * 0.025
+          node.model.rotation.y = t * 0.52
+        } else {
+          node.cloche.visible = true
+          node.cloche.position.y = 0.045
+          node.cloche.scale.setScalar(1)
+          node.model.position.y = 0.05
+          node.model.rotation.y = 0
+        }
+      })
+
+      // 7. 解锁爆发星尘粒子动画
+      if (activeUnlock.id && unlockElapsed < 2.3) {
+        const targetNode = rewardNodes[activeUnlock.id]
+        if (targetNode) {
+          const worldOrigin = new THREE.Vector3()
+          targetNode.slot.getWorldPosition(worldOrigin)
+          const posAttr = burstGeo.attributes.position
+          for (let i = 0; i < burstCount; i++) {
+            const v = burstVel[i]
+            posAttr.setXYZ(
+              i,
+              worldOrigin.x + v.vx * unlockElapsed * 0.7,
+              worldOrigin.y + 0.25 + v.vy * unlockElapsed * 0.9 - 0.38 * unlockElapsed * unlockElapsed,
+              worldOrigin.z + v.vz * unlockElapsed * 0.7
+            )
+          }
+          posAttr.needsUpdate = true
+          burstMat.opacity = Math.max(0, 1 - unlockElapsed / 2.2)
+        }
+      } else {
+        burstMat.opacity = 0
+      }
+
+      // 8. 室内氛围浮尘轻盈上升
+      const dAttr = dustGeo.attributes.position
+      for (let i = 0; i < dustCount; i++) {
+        let y = dAttr.getY(i) + 0.0024
+        if (y > 4.6) y = 0.3
+        dAttr.setY(i, y)
+      }
+      dAttr.needsUpdate = true
+
+      // 9. 相机预设平滑过渡
+      if (preset !== lastPreset || (activeUnlock.startTime && activeUnlock.startTime !== lastUnlockTs)) {
+        lastPreset = preset
+        lastUnlockTs = activeUnlock.startTime
+        userDragging = false
+
+        if (activeUnlock.id && unlockElapsed < 2.5) {
+          desiredCamPos.set(-0.1, 3.0, 2.2)
+          desiredTarget.set(3.2, 1.5, -0.08)
+        } else if (focusing || preset === 'desk') {
+          desiredCamPos.set(1.9, 3.25, 2.1)
+          desiredTarget.set(-1.45, 1.35, -2.05)
+        } else if (preset === 'showcase') {
+          desiredCamPos.set(-0.35, 3.15, 2.6)
+          desiredTarget.set(3.2, 1.5, -0.08)
+        } else if (preset === 'terrace') {
+          desiredCamPos.set(3.8, 3.1, 4.9)
+          desiredTarget.set(-4.2, 1.55, -0.25)
+        } else {
+          desiredCamPos.set(10.2, 7.6, 10.6)
+          desiredTarget.set(-0.2, 1.3, -0.3)
+        }
+      }
+
+      if (!userDragging) {
+        camera.position.lerp(desiredCamPos, 0.045)
+        controls.target.lerp(desiredTarget, 0.05)
+      }
+
+      controls.update()
+      renderer.render(scene, camera)
+    }
+
+    animate()
+
+    const handleResize = () => {
+      if (!container) return
+      const w = container.clientWidth
+      const h = container.clientHeight
+      camera.aspect = w / h
+      camera.updateProjectionMatrix()
+      renderer.setSize(w, h)
+    }
+    window.addEventListener('resize', handleResize)
+
+    return () => {
+      cancelAnimationFrame(animFrame)
+      window.removeEventListener('resize', handleResize)
+      renderer.domElement.removeEventListener('pointermove', handlePointerMove)
+      renderer.domElement.removeEventListener('pointerdown', handlePointerDown)
+      renderer.domElement.removeEventListener('pointerup', handlePointerUp)
+      controls.dispose()
+      pmrem.dispose()
+      renderer.dispose()
+      if (container.contains(renderer.domElement)) {
+        container.removeChild(renderer.domElement)
+      }
+    }
+  }, [])
+
+  return (
+    <div className="relative w-full h-full select-none">
+      <div ref={containerRef} className="w-full h-full" />
+
+      {/* 3D 物体悬停优雅提示条 */}
+      {hoveredTip && (
+        <div className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 z-20 animate-fade-up">
+          <div className="px-4 py-2 rounded-full bg-[#18161F]/85 backdrop-blur-md border border-[#D6B07B]/40 text-[#F5EFE6] text-xs tracking-wide shadow-lg whitespace-nowrap">
+            {hoveredTip}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

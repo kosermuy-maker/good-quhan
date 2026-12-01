@@ -1,0 +1,307 @@
+import React, { useState } from 'react'
+import { CupSoda, CakeSlice, Feather, Package, Gift, Utensils, Lock, ArrowRight, Sparkles, X } from 'lucide-react'
+import HoloCard from './HoloCard'
+import RotatableCard3D from './RotatableCard3D'
+
+const ITEM_ICONS = {
+  cup: CupSoda,
+  cake: CakeSlice,
+  feather: Feather,
+  package: Package,
+  gift: Gift,
+  utensils: Utensils,
+  badge: Sparkles,
+}
+
+const GACHA_COST = 50
+
+export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw }) {
+  const [confirmItem, setConfirmItem] = useState(null)
+  const [gachaStage, setGachaStage] = useState('idle') // 'idle' | 'drawing' | 'reveal'
+  const [gachaResult, setGachaResult] = useState(null)
+
+  const handleConfirm = () => {
+    if (!confirmItem) return
+    onRedeem(confirmItem)
+    setConfirmItem(null)
+  }
+
+  const handleStartGacha = () => {
+    if (points < GACHA_COST || gachaStage === 'drawing') return
+    setGachaStage('drawing')
+    setGachaResult(null)
+    const result = onGachaDraw(GACHA_COST)
+    setTimeout(() => {
+      setGachaResult(result)
+      setGachaStage('reveal')
+    }, 950)
+  }
+
+  const milkTea = shopItems.find((i) => i.id === 'milk-tea') || shopItems[0]
+  const diffToTarget = milkTea ? Math.max(0, milkTea.cost - points) : 0
+
+  return (
+    <div className="space-y-5 pb-6">
+      {/* 黑金高定积分抽卡祈愿机 */}
+      <HoloCard tone="obsidian" className="p-5">
+        <div className="flex items-start justify-between">
+          <div>
+            <p className="text-[10px] tracking-[0.24em] uppercase text-[#D6B07B]">STARLIGHT GACHA · 积分抽卡</p>
+            <h3 className="font-serif-cn text-lg font-semibold text-[#F6F0E6] mt-1">星芒闪卡祈愿池</h3>
+          </div>
+          <div className="text-right">
+            <span className="font-serif-display text-2xl font-medium text-[#F6F0E6] tabular-nums">{points}</span>
+            <span className="block text-[9px] tracking-[0.18em] uppercase text-[#A8A0B8]">可用积分</span>
+          </div>
+        </div>
+
+        <p className="text-xs text-[#BEB6CC] mt-2 leading-relaxed">
+          消耗 <span className="text-[#E3BD82] font-semibold">{GACHA_COST} 积分</span> 抽取一张高定立体闪卡，随机解锁
+          SSR 大餐 / 双倍奶茶、SR 奶茶 / 小蛋糕 / 吧唧券，抽中即刻存入 360° 珍藏卡册！
+        </p>
+
+        <div className="mt-4 flex items-center gap-2.5">
+          <button
+            type="button"
+            disabled={points < GACHA_COST}
+            onClick={handleStartGacha}
+            className={`flex-1 py-3 px-4 rounded-xl text-xs font-semibold tracking-wide transition flex items-center justify-center gap-1.5 cursor-pointer ${
+              points >= GACHA_COST
+                ? 'bg-gradient-to-r from-[#D6B07B] via-[#E8C996] to-[#C69C6D] text-[#14121A] shadow-md active:scale-[0.98]'
+                : 'bg-white/10 text-[#7A738A] cursor-not-allowed'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            {points >= GACHA_COST ? `消耗 ${GACHA_COST} 积分 · 抽取立体闪卡` : `还差 ${GACHA_COST - points} 积分即可抽卡`}
+          </button>
+        </div>
+
+        <div className="mt-3 pt-2.5 border-t border-white/10 flex items-center justify-between text-[10px] text-[#9A92A8]">
+          <span>SSR 15% · SR 35% · R 50%</span>
+          <span>{diffToTarget === 0 ? '直兑奶茶积分已够' : `距直兑奶茶差 ${diffToTarget} 分`}</span>
+        </div>
+      </HoloCard>
+
+      {/* 直接兑换：3D 立体闪卡阁 */}
+      <div className="space-y-3.5">
+        <div className="flex items-end justify-between px-1">
+          <div>
+            <p className="text-[9px] tracking-[0.18em] uppercase text-[#A8A29E]">DIRECT EXCHANGE</p>
+            <h3 className="font-serif-cn text-base font-semibold text-[#1C1917] mt-0.5">直兑甜品与特权闪卡</h3>
+          </div>
+          <span className="text-[11px] text-[#9C7A54]">滑动卡面看全息闪光</span>
+        </div>
+
+        {shopItems.map((item, idx) => {
+          const canAfford = points >= item.cost
+          const pct = Math.min(100, Math.round((points / item.cost) * 100))
+          const Icon = ITEM_ICONS[item.icon] || Gift
+          const isDark = item.tone === 'obsidian' || item.tone === 'gold'
+
+          return (
+            <HoloCard key={item.id} tone={item.tone || 'cream'} className="p-4.5">
+              {(theme) => (
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className={`font-serif-display text-xs tracking-[0.16em] font-semibold ${theme.accent}`}>
+                        {item.codePrefix || `NO.0${idx + 1}`}
+                      </span>
+                      <span className={`h-2.5 w-[1px] ${isDark ? 'bg-white/20' : 'bg-black/15'}`} />
+                      <span className={`text-[9px] tracking-[0.14em] uppercase truncate ${theme.subtext}`}>
+                        {item.enName || 'EXCLUSIVE PASS'}
+                      </span>
+                    </div>
+                    {item.tag && (
+                      <span
+                        className={`text-[9px] tracking-widest px-2 py-0.5 rounded-full border shrink-0 ${
+                          isDark
+                            ? 'border-[#D6B07B]/40 text-[#D6B07B] bg-white/[0.04]'
+                            : 'border-[#C69C6D]/40 text-[#8F6A3F] bg-white/55'
+                        }`}
+                      >
+                        {item.tag}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-3.5">
+                    <div
+                      className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 border ${
+                        isDark
+                          ? 'bg-white/[0.06] border-[#D6B07B]/35 text-[#E3BD82]'
+                          : 'bg-white/75 border-white text-[#9A7449]'
+                      }`}
+                    >
+                      <Icon className="w-5 h-5 stroke-[1.4]" />
+                    </div>
+
+                    <div className="flex-1 min-w-0">
+                      <h4 className="font-serif-cn text-[15px] font-semibold tracking-wide truncate">{item.name}</h4>
+                      <p className={`text-[11px] mt-0.5 leading-relaxed line-clamp-2 ${theme.subtext}`}>
+                        {item.subtitle}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div
+                    className={`mt-3.5 pt-3 border-t border-dashed flex items-center justify-between gap-3 ${
+                      isDark ? 'border-white/15' : 'border-black/10'
+                    }`}
+                  >
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-baseline gap-1.5 mb-1">
+                        <span className={`font-serif-display text-base font-semibold leading-none tabular-nums ${theme.accent}`}>
+                          {item.cost}
+                        </span>
+                        <span className={`text-[9px] tracking-[0.14em] uppercase ${theme.subtext}`}>PTS</span>
+                        {!canAfford && (
+                          <span className={`text-[10px] ml-1 ${theme.subtext}`}>· 差 {item.cost - points}</span>
+                        )}
+                      </div>
+                      <div className={`h-1 w-full rounded-full overflow-hidden ${isDark ? 'bg-white/10' : 'bg-black/8'}`}>
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{
+                            width: `${pct}%`,
+                            backgroundColor: isDark ? '#D6B07B' : '#9A7449',
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={!canAfford}
+                      onClick={() => setConfirmItem(item)}
+                      className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-medium transition cursor-pointer flex items-center gap-1 ${
+                        canAfford
+                          ? isDark
+                            ? 'bg-[#D6B07B] text-[#14121A] hover:bg-[#e2be8b] active:scale-95'
+                            : 'bg-[#1C1917] text-[#FAF8F5] hover:bg-[#292524] active:scale-95'
+                          : isDark
+                          ? 'bg-white/8 text-[#7B748B] cursor-not-allowed'
+                          : 'bg-white/60 text-[#A8A29E] cursor-not-allowed'
+                      }`}
+                    >
+                      {canAfford ? (
+                        <>
+                          解锁兑换
+                          <ArrowRight className="w-3 h-3" />
+                        </>
+                      ) : (
+                        <>
+                          <Lock className="w-3 h-3 stroke-[1.6]" />
+                          锁定中
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </HoloCard>
+          )
+        })}
+      </div>
+
+      {/* 直兑确认弹窗 */}
+      {confirmItem && (
+        <div className="fixed inset-0 z-50 bg-[#1C1917]/55 backdrop-blur-xs flex items-center justify-center p-5">
+          <div className="bg-white rounded-[24px] p-6 max-w-xs w-full text-center shadow-2xl border border-[#EAE4DC] animate-fade-up">
+            <p className="text-[10px] tracking-[0.2em] uppercase text-[#C69C6D]">UNLOCK REWARD</p>
+            <h4 className="font-serif-cn text-lg font-semibold text-[#1C1917] mt-1.5">{confirmItem.name}</h4>
+            <p className="text-xs text-[#78716C] mt-2 leading-relaxed">
+              确认消耗 <span className="font-semibold text-[#1C1917]">{confirmItem.cost} 积分</span> 解锁这张立体闪卡并触发 3D 书房展柜解锁动画？
+            </p>
+            <div className="flex gap-2.5 mt-5">
+              <button
+                type="button"
+                onClick={() => setConfirmItem(null)}
+                className="flex-1 py-2.5 rounded-xl bg-[#F5F1EB] text-[#78716C] text-xs font-medium cursor-pointer"
+              >
+                再想想
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirm}
+                className="flex-1 py-2.5 rounded-xl bg-[#1C1917] text-[#FAF8F5] text-xs font-medium cursor-pointer"
+              >
+                立即解锁
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 全屏高定 3D 抽卡揭晓舞台 */}
+      {gachaStage !== 'idle' && (
+        <div className="fixed inset-0 z-50 bg-[#110F17]/88 backdrop-blur-md flex items-center justify-center p-5">
+          {gachaStage === 'drawing' ? (
+            <div className="text-center animate-fade-up">
+              <div className="w-40 h-56 mx-auto rounded-[22px] bg-gradient-to-br from-[#2C2538] via-[#181521] to-[#0D0B12] border border-[#D6B07B] shadow-[0_0_60px_rgba(214,176,123,0.38)] flex flex-col items-center justify-center animate-pulse">
+                <Sparkles className="w-8 h-8 text-[#E3BD82] animate-spin" style={{ animationDuration: '2.5s' }} />
+                <p className="font-serif-display text-xs tracking-[0.28em] uppercase text-[#D6B07B] mt-4">
+                  SUMMONING...
+                </p>
+              </div>
+              <p className="font-serif-cn text-sm text-[#E7DFD3] mt-5 tracking-wider">正在开启星芒闪卡…</p>
+            </div>
+          ) : (
+            gachaResult && (
+              <div className="relative bg-[#FAF8F5] rounded-[28px] p-6 max-w-sm w-full text-center shadow-2xl border border-[#DFCEB8] animate-fade-up">
+                <button
+                  type="button"
+                  onClick={() => setGachaStage('idle')}
+                  className="absolute top-4 right-4 p-1.5 rounded-full text-[#A8A29E] hover:text-[#1C1917] cursor-pointer"
+                >
+                  <X className="w-4 h-4 stroke-[1.6]" />
+                </button>
+
+                <span
+                  className={`inline-block text-[10px] tracking-[0.26em] uppercase px-3 py-1 rounded-full font-semibold mb-3 ${
+                    gachaResult.rarity === 'SSR'
+                      ? 'bg-[#18161F] text-[#E3BD82] border border-[#E3BD82]/60'
+                      : gachaResult.rarity === 'SR'
+                      ? 'bg-[#F5DDE3] text-[#A35E6D]'
+                      : 'bg-[#EFECE6] text-[#78716C]'
+                  }`}
+                >
+                  {gachaResult.rarity} · {gachaResult.rarityLabel}
+                </span>
+
+                <div className="my-2">
+                  <RotatableCard3D coupon={gachaResult.coupon} autoSpin />
+                </div>
+
+                {gachaResult.bonusPoints > 0 && (
+                  <p className="text-xs font-medium text-[#9C7A54] mt-3">
+                    额外触发欧气彩蛋：已返还 +{gachaResult.bonusPoints} 积分！
+                  </p>
+                )}
+
+                <div className="flex gap-2.5 mt-5">
+                  <button
+                    type="button"
+                    onClick={() => setGachaStage('idle')}
+                    className="flex-1 py-2.5 rounded-xl bg-[#F2EEE8] text-[#57534E] text-xs font-medium cursor-pointer"
+                  >
+                    收入珍藏卡册
+                  </button>
+                  {points >= GACHA_COST && (
+                    <button
+                      type="button"
+                      onClick={handleStartGacha}
+                      className="flex-1 py-2.5 rounded-xl bg-[#1C1917] text-[#FAF8F5] text-xs font-medium cursor-pointer"
+                    >
+                      再抽一次 ({GACHA_COST})
+                    </button>
+                  )}
+                </div>
+              </div>
+            )
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
