@@ -12,7 +12,7 @@ import {
   Flame,
   ArrowUpRight,
 } from 'lucide-react'
-import { CHECK_IN_POINTS, DEFAULT_DAILY_TASKS, getLevelInfo } from '../data/presets'
+import { BEDTIME_CUTOFF, CHECK_IN_POINTS, DEFAULT_DAILY_TASKS, getLevelInfo } from '../data/presets'
 import { getStreakCount } from '../utils/storage'
 import RewardTarget from './RewardTarget'
 
@@ -43,7 +43,7 @@ export default function HomeTab({
   const checkedInToday = state.checkins.includes(today)
   const streak = getStreakCount(state.checkins)
   const completedToday = state.completedDailyTasks[today] || []
-  const todayFortune = state.todayFortune[today]
+  const todayFortune = state.todayFortune[today]?.replace('零点前钻进被窝', `${BEDTIME_CUTOFF}钻进被窝`)
 
   const evilScore = 100 - goodScore
   const isEvil = goodScore < 40
@@ -100,7 +100,7 @@ export default function HomeTab({
             <p className={`text-xs mt-1 ${isEvil ? 'text-[#A69EB3]' : 'text-[#78716C]'}`}>
               {isEvil
                 ? '完成签到或作业，把左侧书房从暗夜点亮为暖光。'
-                : '书房已亮起温柔暖光，今晚请保持零点前入睡。'}
+                : `书房已亮起温柔暖光，今晚记得在${BEDTIME_CUTOFF}入睡。`}
             </p>
           </div>
         </div>
