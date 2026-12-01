@@ -1,7 +1,11 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { CupSoda, CakeSlice, Feather, Package, Gift, Utensils, Lock, ArrowRight, Sparkles, X } from 'lucide-react'
 import HoloCard from './HoloCard'
 import RotatableCard3D from './RotatableCard3D'
+import Modal from './Modal'
+import RewardTarget from './RewardTarget'
+import { GACHA_COST } from '../data/presets'
+import { GACHA_MILK_TEA_PERCENT } from '../utils/journal'
 
 const ITEM_ICONS = {
   cup: CupSoda,
@@ -13,35 +17,58 @@ const ITEM_ICONS = {
   badge: Sparkles,
 }
 
-const GACHA_COST = 50
-
-export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw }) {
+export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw, onGachaReveal }) {
   const [confirmItem, setConfirmItem] = useState(null)
-  const [gachaStage, setGachaStage] = useState('idle') // 'idle' | 'drawing' | 'reveal'
+  const [redeeming, setRedeeming] = useState(false)
+  const [gachaStage, setGachaStage] = useState('idle')
   const [gachaResult, setGachaResult] = useState(null)
+  const drawTimer = useRef(null)
+  const drawing = useRef(false)
+  const milkTea = shopItems.find((item) => item.id === 'milk-tea')
 
-  const handleConfirm = () => {
-    if (!confirmItem) return
-    onRedeem(confirmItem)
+  useEffect(() => () => clearTimeout(drawTimer.current), [])
+
+  const handleConfirm = async () => {
+    if (!confirmItem || redeeming) return
+    setRedeeming(true)
+    await onRedeem(confirmItem.id)
     setConfirmItem(null)
+    setRedeeming(false)
   }
 
-  const handleStartGacha = () => {
-    if (points < GACHA_COST || gachaStage === 'drawing') return
+  const handleStartGacha = async () => {
+    if (points < GACHA_COST || drawing.current) return
+    drawing.current = true
     setGachaStage('drawing')
-    setGachaResult(null)
-    const result = onGachaDraw(GACHA_COST)
-    setTimeout(() => {
+    const result = await onGachaDraw()
+    if (!result) {
+      drawing.current = false
+      setGachaStage('idle')
+      return
+    }
+
+    const reveal = () => {
+      drawing.current = false
       setGachaResult(result)
       setGachaStage('reveal')
-    }, 950)
+      onGachaReveal(result)
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) reveal()
+    else drawTimer.current = setTimeout(reveal, 820)
   }
-
-  const milkTea = shopItems.find((i) => i.id === 'milk-tea') || shopItems[0]
-  const diffToTarget = milkTea ? Math.max(0, milkTea.cost - points) : 0
 
   return (
     <div className="space-y-5 pb-6">
+      {milkTea && (
+        <RewardTarget
+          points={points}
+          item={milkTea}
+          onAction={() => setConfirmItem(milkTea)}
+          actionLabel={points >= milkTea.cost ? '兑换奶茶券' : '攒分中'}
+          disabled={points < milkTea.cost}
+        />
+      )}
+
       {/* 黑金高定积分抽卡祈愿机 */}
       <HoloCard tone="obsidian" className="p-5">
         <div className="flex items-start justify-between">
@@ -56,8 +83,7 @@ export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw }) {
         </div>
 
         <p className="text-xs text-[#BEB6CC] mt-2 leading-relaxed">
-          消耗 <span className="text-[#E3BD82] font-semibold">{GACHA_COST} 积分</span> 抽取一张高定立体闪卡，随机解锁
-          SSR 大餐 / 双倍奶茶、SR 奶茶 / 小蛋糕 / 吧唧券，抽中即刻存入 360° 珍藏卡册！
+          每抽 {GACHA_COST} 分，随机获得一张闪卡。抽中单杯或双杯奶茶卡的概率合计 {GACHA_MILK_TEA_PERCENT}%。
         </p>
 
         <div className="mt-4 flex items-center gap-2.5">
@@ -78,7 +104,7 @@ export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw }) {
 
         <div className="mt-3 pt-2.5 border-t border-white/10 flex items-center justify-between text-[10px] text-[#9A92A8]">
           <span>SSR 15% · SR 35% · R 50%</span>
-          <span>{diffToTarget === 0 ? '直兑奶茶积分已够' : `距直兑奶茶差 ${diffToTarget} 分`}</span>
+
         </div>
       </HoloCard>
 
@@ -89,10 +115,10 @@ export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw }) {
             <p className="text-[9px] tracking-[0.18em] uppercase text-[#A8A29E]">DIRECT EXCHANGE</p>
             <h3 className="font-serif-cn text-base font-semibold text-[#1C1917] mt-0.5">直兑甜品与特权闪卡</h3>
           </div>
-          <span className="text-[11px] text-[#9C7A54]">滑动卡面看全息闪光</span>
+
         </div>
 
-        {shopItems.map((item, idx) => {
+        {shopItems.filter((item) => item.id !== milkTea?.id).map((item) => {
           const canAfford = points >= item.cost
           const pct = Math.min(100, Math.round((points / item.cost) * 100))
           const Icon = ITEM_ICONS[item.icon] || Gift
@@ -105,7 +131,7 @@ export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw }) {
                   <div className="flex items-center justify-between gap-2 mb-3">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className={`font-serif-display text-xs tracking-[0.16em] font-semibold ${theme.accent}`}>
-                        {item.codePrefix || `NO.0${idx + 1}`}
+                        {item.codePrefix || '礼券'}
                       </span>
                       <span className={`h-2.5 w-[1px] ${isDark ? 'bg-white/20' : 'bg-black/15'}`} />
                       <span className={`text-[9px] tracking-[0.14em] uppercase truncate ${theme.subtext}`}>
@@ -206,17 +232,17 @@ export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw }) {
 
       {/* 直兑确认弹窗 */}
       {confirmItem && (
-        <div className="fixed inset-0 z-50 bg-[#1C1917]/55 backdrop-blur-xs flex items-center justify-center p-5">
-          <div className="bg-white rounded-[24px] p-6 max-w-xs w-full text-center shadow-2xl border border-[#EAE4DC] animate-fade-up">
-            <p className="text-[10px] tracking-[0.2em] uppercase text-[#C69C6D]">UNLOCK REWARD</p>
+        <Modal label="确认兑换礼券" onClose={() => setConfirmItem(null)} dismissible={!redeeming} className="max-w-xs bg-white p-6 text-center">
             <h4 className="font-serif-cn text-lg font-semibold text-[#1C1917] mt-1.5">{confirmItem.name}</h4>
             <p className="text-xs text-[#78716C] mt-2 leading-relaxed">
-              确认消耗 <span className="font-semibold text-[#1C1917]">{confirmItem.cost} 积分</span> 解锁这张立体闪卡并触发 3D 书房展柜解锁动画？
+              消耗 <span className="font-semibold text-[#1C1917]">{confirmItem.cost} 积分</span>，礼券将收入珍藏卡册。
             </p>
+            {points < confirmItem.cost && <p role="status" className="mt-2 text-xs text-[#9F4655]">余额已更新，还差 {confirmItem.cost - points} 分。</p>}
             <div className="flex gap-2.5 mt-5">
               <button
                 type="button"
                 onClick={() => setConfirmItem(null)}
+                disabled={redeeming}
                 className="flex-1 py-2.5 rounded-xl bg-[#F5F1EB] text-[#78716C] text-xs font-medium cursor-pointer"
               >
                 再想想
@@ -224,34 +250,37 @@ export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw }) {
               <button
                 type="button"
                 onClick={handleConfirm}
+                disabled={redeeming || points < confirmItem.cost}
                 className="flex-1 py-2.5 rounded-xl bg-[#1C1917] text-[#FAF8F5] text-xs font-medium cursor-pointer"
               >
                 立即解锁
               </button>
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* 全屏高定 3D 抽卡揭晓舞台 */}
       {gachaStage !== 'idle' && (
-        <div className="fixed inset-0 z-50 bg-[#110F17]/88 backdrop-blur-md flex items-center justify-center p-5">
+        <Modal
+          label={gachaStage === 'drawing' ? '正在揭晓闪卡' : '抽卡结果'}
+          onClose={() => setGachaStage('idle')}
+          dismissible={gachaStage !== 'drawing'}
+          className="draw-dialog max-w-sm border-0 bg-transparent"
+        >
           {gachaStage === 'drawing' ? (
-            <div className="text-center animate-fade-up">
-              <div className="w-40 h-56 mx-auto rounded-[22px] bg-gradient-to-br from-[#2C2538] via-[#181521] to-[#0D0B12] border border-[#D6B07B] shadow-[0_0_60px_rgba(214,176,123,0.38)] flex flex-col items-center justify-center animate-pulse">
-                <Sparkles className="w-8 h-8 text-[#E3BD82] animate-spin" style={{ animationDuration: '2.5s' }} />
-                <p className="font-serif-display text-xs tracking-[0.28em] uppercase text-[#D6B07B] mt-4">
-                  SUMMONING...
-                </p>
+            <div className="draw-stage py-12 text-center" role="status">
+              <div className="draw-sealed-card mx-auto flex h-52 w-36 items-center justify-center rounded-2xl">
+                <Sparkles className="size-9 text-[#F5D398]" aria-hidden="true" />
               </div>
-              <p className="font-serif-cn text-sm text-[#E7DFD3] mt-5 tracking-wider">正在开启星芒闪卡…</p>
+              <p className="font-serif-cn text-sm text-[#E7DFD3] mt-6 tracking-wider">正在揭晓闪卡…</p>
             </div>
           ) : (
             gachaResult && (
-              <div className="relative bg-[#FAF8F5] rounded-[28px] p-6 max-w-sm w-full text-center shadow-2xl border border-[#DFCEB8] animate-fade-up">
+              <div className="draw-reveal relative bg-[#FAF8F5] rounded-[28px] p-5 sm:p-6 w-full text-center border border-[#DFCEB8]" data-rarity={gachaResult.rarity}>
                 <button
                   type="button"
                   onClick={() => setGachaStage('idle')}
+                  aria-label="关闭抽卡结果"
                   className="absolute top-4 right-4 p-1.5 rounded-full text-[#A8A29E] hover:text-[#1C1917] cursor-pointer"
                 >
                   <X className="w-4 h-4 stroke-[1.6]" />
@@ -285,7 +314,7 @@ export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw }) {
                     onClick={() => setGachaStage('idle')}
                     className="flex-1 py-2.5 rounded-xl bg-[#F2EEE8] text-[#57534E] text-xs font-medium cursor-pointer"
                   >
-                    收入珍藏卡册
+                    收下闪卡
                   </button>
                   {points >= GACHA_COST && (
                     <button
@@ -300,7 +329,7 @@ export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw }) {
               </div>
             )
           )}
-        </div>
+        </Modal>
       )}
     </div>
   )

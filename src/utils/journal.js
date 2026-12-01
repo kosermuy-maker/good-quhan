@@ -1,0 +1,230 @@
+import { CHECK_IN_POINTS, DAILY_FORTUNES, DEFAULT_DAILY_TASKS, FOCUS_MODES, GACHA_COST, MYSTERY_REWARDS } from '../data/presets.js'
+import { generateCouponCode, getTodayStr } from './storage.js'
+
+const LEGACY_TASK_AWARDS = { 'homework-early': 25, 'sleep-early': 30, 'eat-well': 10, 'be-sweet': 10 }
+const FOCUS_TASK_ID = 'focus-session'
+
+export function formatJournalTime(timestamp) {
+  return new Date(timestamp).toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+const GACHA_POOL = [
+  // SSR 15%
+  { rarity: 'SSR', weight: 5, rarityLabel: 'LEGENDARY', itemId: 'big-meal', name: '心动大餐指定权', enName: 'SSR · CHEF INVITE', subtitle: '日料、火锅、烤肉或西餐，今晚的菜单全听你的', icon: 'utensils', tone: 'gold' },
+  { rarity: 'SSR', weight: 5, rarityLabel: 'LEGENDARY', itemId: 'milk-tea', name: '双倍奶茶暴击卡', enName: 'SSR · DOUBLE TEA', subtitle: '任意手摇奶茶两杯！今天一杯，明天再来一杯', icon: 'cup', tone: 'gold' },
+  { rarity: 'SSR', weight: 5, rarityLabel: 'LEGENDARY', itemId: 'mystery-box', name: '全日绝对听话特权卡', enName: 'SSR · ROYAL PASS', subtitle: '今日所有决定权归驱寒所有，男朋友无条件执行', icon: 'gift', tone: 'obsidian' },
+  // SR 35%
+  { rarity: 'SR', weight: 12, rarityLabel: 'SUPER RARE', itemId: 'milk-tea', name: '任意手摇奶茶礼券', enName: 'SR · MILK TEA', subtitle: '品牌、甜度、加料全由你指定，凭券即刻安排', icon: 'cup', tone: 'cream' },
+  { rarity: 'SR', weight: 12, rarityLabel: 'SUPER RARE', itemId: 'little-cake', name: '法式切片小蛋糕券', enName: 'SR · PATISSERIE', subtitle: '草莓奶油、提拉米苏或巴斯克，甜品续命必备', icon: 'cake', tone: 'rose' },
+  { rarity: 'SR', weight: 11, rarityLabel: 'SUPER RARE', itemId: 'baji-card', name: '心愿吧唧 / 谷子券', enName: 'SR · BADGE PASS', subtitle: '自选一枚心仪吧唧或周边谷子，凭券即刻安排入手', icon: 'badge', tone: 'rose' },
+  // R 50%
+  { rarity: 'R', weight: 18, rarityLabel: 'COLLECTIBLE', itemId: 'hug-massage', name: '肩颈舒缓与专属顺毛券', enName: 'R · RELAXATION', subtitle: '15 分钟专属肩颈按摩，附赠全程温柔夸夸', icon: 'feather', tone: 'stone' },
+  { rarity: 'R', weight: 17, rarityLabel: 'COLLECTIBLE', itemId: 'snack-pack', name: '小零食即时投喂券', enName: 'R · SNACK TREAT', subtitle: '任选一款心仪小零食，写作业时专属补给', icon: 'package', tone: 'amber' },
+  { rarity: 'R', weight: 15, rarityLabel: 'LUCKY BONUS', itemId: 'lucky-pts', name: '星芒幸运返利卡', enName: 'R · LUCKY REBATE', subtitle: '欧气爆发！凭此纪念卡额外返还 +30 乖巧积分', icon: 'badge', tone: 'amber', bonusPoints: 30 },
+]
+
+function pickGachaCard(random) {
+  const total = GACHA_POOL.reduce((s, x) => s + x.weight, 0)
+  let r = random() * total
+  for (const card of GACHA_POOL) {
+    r -= card.weight
+    if (r < 0) return card
+  }
+  return GACHA_POOL[0]
+}
+
+export const GACHA_MILK_TEA_PERCENT = Math.round(
+  100 * GACHA_POOL.filter((card) => card.itemId === 'milk-tea').reduce((sum, card) => sum + card.weight, 0)
+  / GACHA_POOL.reduce((sum, card) => sum + card.weight, 0)
+)
+
+export function canUseCoupon(coupon) {
+  return !coupon.used && coupon.redeemable !== false && coupon.itemId !== 'lucky-pts'
+}
+
+export function getRewardProgress(points, item) {
+  if (!item) return null
+  return {
+    missing: Math.max(0, item.cost - points),
+    percent: Math.min(100, Math.max(0, (points / item.cost) * 100)),
+  }
+}
+
+function changePoints(state, delta, reason, entry, earnedDelta = Math.max(0, delta)) {
+  if (!delta) return state
+  return {
+    ...state,
+    points: state.points + delta,
+    totalEarned: Math.max(0, state.totalEarned + earnedDelta),
+    history: [{ ...entry, delta, reason }, ...state.history].slice(0, 50),
+  }
+}
+
+function makeCoupon(state, item, entry, source) {
+  let code = generateCouponCode()
+  while (state.coupons.some((coupon) => coupon.code === code)) code = generateCouponCode()
+  return {
+    uid: entry.id,
+    itemId: item.itemId ?? item.id,
+    name: item.name,
+    enName: item.enName || 'EXCLUSIVE CARD',
+    subtitle: item.subtitle,
+    icon: item.icon || 'gift',
+    tone: item.tone || 'cream',
+    source,
+    redeemable: item.redeemable !== false,
+    code,
+    obtainedAt: entry.time,
+    used: false,
+    usedAt: null,
+  }
+}
+
+export function applyJournalAction(state, action, {
+  now = Date.now(),
+  id = crypto.randomUUID(),
+  random = Math.random,
+} = {}) {
+  const today = getTodayStr(new Date(now))
+  const entry = { id, time: formatJournalTime(now), timestamp: now }
+  const result = (next, details) => ({ state: next, ...details })
+
+  switch (action.type) {
+    case 'checkIn': {
+      if (state.checkins.includes(today)) return null
+      const fortune = DAILY_FORTUNES[Math.floor(random() * DAILY_FORTUNES.length)]
+      return result({
+        ...changePoints(state, CHECK_IN_POINTS, '每日乖巧签到', entry),
+        checkins: [...state.checkins, today],
+        todayFortune: { ...state.todayFortune, [today]: fortune },
+      }, { delta: CHECK_IN_POINTS })
+    }
+    case 'setDailyTask': {
+      const task = DEFAULT_DAILY_TASKS.find((item) => item.id === action.id)
+      if (!task || task.automatic) return null
+      const completed = state.completedDailyTasks[today] ?? []
+      if (completed.includes(task.id) === action.done) return null
+      const awards = state.dailyTaskAwards[today] ?? {}
+      const delta = action.done ? task.points : -(awards[task.id] ?? LEGACY_TASK_AWARDS[task.id])
+      if (state.points + delta < 0) return { error: '余额不足，暂时无法撤回这条已入账的契约。' }
+      return result({
+        ...changePoints(state, delta, `${action.done ? '完成契约' : '撤回契约'}：${task.title}`, entry, delta),
+        completedDailyTasks: {
+          ...state.completedDailyTasks,
+          [today]: action.done ? [...completed, task.id] : completed.filter((taskId) => taskId !== task.id),
+        },
+        dailyTaskAwards: { ...state.dailyTaskAwards, [today]: { ...awards, [task.id]: action.done ? delta : 0 } },
+      }, { delta })
+    }
+    case 'addHomework':
+      return result({
+        ...state,
+        homeworkList: [{ id, text: action.text, done: false, createdAt: today }, ...state.homeworkList],
+      })
+    case 'setHomework': {
+      const task = state.homeworkList.find((item) => item.id === action.id)
+      if (!task || task.done === action.done) return null
+      return result({
+        ...state,
+        homeworkList: state.homeworkList.map((item) => item.id === task.id
+          ? { ...item, done: action.done, completedAt: action.done ? today : null }
+          : item),
+      })
+    }
+    case 'deleteHomework':
+      return result({ ...state, homeworkList: state.homeworkList.filter((item) => item.id !== action.id) })
+    case 'startFocus': {
+      const mode = FOCUS_MODES.find((item) => item.id === action.modeId)
+      if (!mode || state.focusSession) return null
+      return result({ ...state, focusSession: { id, modeId: mode.id, endsAt: now + mode.seconds * 1000 } })
+    }
+    case 'cancelFocus':
+      if (state.focusSession?.id !== action.id || state.focusSession.endsAt <= now) return null
+      return result({ ...state, focusSession: null })
+    case 'finishFocus': {
+      const session = state.focusSession
+      if (!session || session.id !== action.id || session.endsAt > now) return null
+      const mode = FOCUS_MODES.find((item) => item.id === session.modeId)
+      const cleared = { ...state, focusSession: null }
+      if (!mode?.minutes) return result(cleared, { demo: true })
+
+      const date = getTodayStr(new Date(session.endsAt))
+      const previousAward = state.focusAwards[date] ?? 0
+      const reward = Math.max(0, mode.reward - previousAward)
+      const completed = state.completedDailyTasks[date] ?? []
+      const earnsTask = mode.minutes >= 25 && !completed.includes(FOCUS_TASK_ID)
+      const stats = state.focusStats
+      const updateToday = date >= stats.todayDate
+      return result({
+        ...changePoints(cleared, reward, `静心专注（${mode.title}）`, entry),
+        focusAwards: { ...state.focusAwards, [date]: Math.max(previousAward, mode.reward) },
+        focusStats: {
+          totalMinutes: stats.totalMinutes + mode.minutes,
+          totalSessions: stats.totalSessions + 1,
+          todayDate: updateToday ? date : stats.todayDate,
+          todayMinutes: updateToday
+            ? (stats.todayDate === date ? stats.todayMinutes : 0) + mode.minutes
+            : stats.todayMinutes,
+        },
+        completedDailyTasks: earnsTask
+          ? { ...state.completedDailyTasks, [date]: [...completed, FOCUS_TASK_ID] }
+          : state.completedDailyTasks,
+      }, { delta: reward })
+    }
+    case 'redeem': {
+      const item = state.shopItems.find((product) => product.id === action.id)
+      if (!item || state.points < item.cost) return { error: '当前积分不足，或这张礼券已下架。' }
+      const reward = item.isMystery
+        ? { ...item, name: '神秘盲盒 · 已揭晓', subtitle: MYSTERY_REWARDS[Math.floor(random() * MYSTERY_REWARDS.length)] }
+        : item
+      const coupon = makeCoupon(state, reward, entry, 'shop')
+      return result({
+        ...changePoints(state, -item.cost, `兑换礼券：${item.name}`, entry),
+        coupons: [coupon, ...state.coupons],
+      }, { coupon })
+    }
+    case 'draw': {
+      if (state.points < GACHA_COST) return { error: '当前积分不足，攒够 50 分就能抽卡。' }
+      const picked = pickGachaCard(random)
+      const rebate = picked.bonusPoints ?? 0
+      const reward = { ...picked, redeemable: !rebate }
+      const coupon = makeCoupon(state, reward, entry, 'draw')
+      const afterCost = changePoints(state, -GACHA_COST, '星芒闪卡祈愿抽卡', entry)
+      const afterRebate = changePoints(afterCost, rebate, '抽卡彩蛋返利', { ...entry, id: `${id}-rebate` }, 0)
+      return result({
+        ...afterRebate,
+        coupons: [coupon, ...state.coupons],
+      }, { coupon, bonusPoints: rebate, rarity: picked.rarity, rarityLabel: picked.rarityLabel })
+    }
+    case 'useCoupon': {
+      const owned = state.coupons.find((coupon) => coupon.uid === action.id)
+      if (!owned || !canUseCoupon(owned)) return { error: '这张礼券当前无法核销。' }
+      const coupon = { ...owned, used: true, usedAt: entry.time }
+      return result({
+        ...state,
+        coupons: state.coupons.map((item) => item.uid === owned.uid ? coupon : item),
+      }, { coupon })
+    }
+    case 'adjustPoints': {
+      if (!Number.isSafeInteger(action.delta) || !action.delta || !Number.isSafeInteger(state.points + action.delta)) {
+        return { error: '请输入有效的整数积分。' }
+      }
+      if (state.points + action.delta < 0) return { error: '当前余额不足以扣除这笔积分。' }
+      return result(changePoints(state, action.delta, `特批记录 · ${action.reason}`, entry), { delta: action.delta })
+    }
+    case 'addShopItem':
+      if (!Number.isSafeInteger(action.item.cost) || action.item.cost <= 0) {
+        return { error: '礼券价格需为正整数。' }
+      }
+      return result({ ...state, shopItems: [{ ...action.item, id }, ...state.shopItems] })
+    case 'toggleSound':
+      return result({ ...state, soundEnabled: !state.soundEnabled })
+    default:
+      return null
+  }
+}

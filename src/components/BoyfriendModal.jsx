@@ -1,10 +1,12 @@
 import React, { useState } from 'react'
 import { KeyRound, X, Plus, Minus, Lock } from 'lucide-react'
+import Modal from './Modal'
 
-export default function BoyfriendModal({ isOpen, onClose, adminPin, onAdjustPoints, onAddShopItem }) {
+export default function BoyfriendModal({ onClose, adminPin, onAdjustPoints, onAddShopItem }) {
   const [pinInput, setPinInput] = useState('')
   const [unlocked, setUnlocked] = useState(false)
   const [pinError, setPinError] = useState(false)
+  const [notice, setNotice] = useState('')
 
   const [deltaAmount, setDeltaAmount] = useState('50')
   const [deltaReason, setDeltaReason] = useState('今日表现极佳 · 男朋友特批嘉奖')
@@ -12,8 +14,6 @@ export default function BoyfriendModal({ isOpen, onClose, adminPin, onAdjustPoin
   const [newName, setNewName] = useState('')
   const [newSub, setNewSub] = useState('')
   const [newCost, setNewCost] = useState('120')
-
-  if (!isOpen) return null
 
   const handleUnlock = (e) => {
     e.preventDefault()
@@ -25,18 +25,24 @@ export default function BoyfriendModal({ isOpen, onClose, adminPin, onAdjustPoin
     }
   }
 
-  const handleGrant = (sign) => {
+  const handleGrant = async (sign) => {
     const num = Math.abs(parseInt(deltaAmount, 10) || 0)
-    if (!num) return
-    onAdjustPoints(sign * num, deltaReason.trim() || (sign > 0 ? '男朋友特批嘉奖' : '摸鱼抓包小扣分'))
-    setDeltaReason('')
+    if (!num) {
+      setNotice('请输入要调整的积分。')
+      return
+    }
+    if (await onAdjustPoints(sign * num, deltaReason.trim() || (sign > 0 ? '男朋友特批嘉奖' : '摸鱼抓包小扣分'))) {
+      setDeltaReason('')
+      setNotice(`已调整 ${sign > 0 ? '+' : '−'}${num} 分。`)
+    } else {
+      setNotice('积分调整未保存，请检查积分值和可用余额。')
+    }
   }
 
-  const handleAddItem = (e) => {
+  const handleAddItem = async (e) => {
     e.preventDefault()
     if (!newName.trim()) return
-    onAddShopItem({
-      id: `custom-${Date.now()}`,
+    const added = await onAddShopItem({
       codePrefix: 'BESPOKE',
       name: newName.trim(),
       enName: 'CUSTOM PRIVILEGE',
@@ -45,13 +51,17 @@ export default function BoyfriendModal({ isOpen, onClose, adminPin, onAdjustPoin
       icon: 'gift',
       tone: 'cream',
     })
-    setNewName('')
-    setNewSub('')
+    if (added) {
+      setNewName('')
+      setNewSub('')
+      setNotice('定制礼券已上架。')
+    } else {
+      setNotice('礼券未保存，请检查价格。')
+    }
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#1C1917]/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-[26px] p-6 max-w-sm w-full shadow-2xl border border-[#EAE4DC] animate-fade-up max-h-[88dvh] overflow-y-auto">
+    <Modal label="手账控制台" onClose={onClose} className="max-w-sm bg-white p-6">
         <div className="flex items-center justify-between mb-5">
           <div>
             <p className="text-[10px] tracking-[0.2em] uppercase text-[#C69C6D]">PRIVATE ACCESS</p>
@@ -62,6 +72,7 @@ export default function BoyfriendModal({ isOpen, onClose, adminPin, onAdjustPoin
           </div>
           <button
             type="button"
+            aria-label="关闭控制台"
             onClick={onClose}
             className="p-1.5 rounded-full bg-[#FAF8F5] text-[#A8A29E] hover:text-[#1C1917] cursor-pointer"
           >
@@ -69,6 +80,7 @@ export default function BoyfriendModal({ isOpen, onClose, adminPin, onAdjustPoin
           </button>
         </div>
 
+        {notice && <p role="status" className="mb-4 rounded-lg bg-[#F8EFE4] px-3 py-2 text-xs text-[#704B32]">{notice}</p>}
         {!unlocked ? (
           <form onSubmit={handleUnlock} className="space-y-4 text-center py-2">
             <div className="w-11 h-11 rounded-full bg-[#FAF8F5] border border-[#EAE4DC] text-[#9C7A54] flex items-center justify-center mx-auto">
@@ -79,6 +91,8 @@ export default function BoyfriendModal({ isOpen, onClose, adminPin, onAdjustPoin
             </p>
             <input
               type="password"
+              aria-label="控制台暗号"
+              inputMode="numeric"
               value={pinInput}
               onChange={(e) => {
                 setPinInput(e.target.value)
@@ -170,7 +184,6 @@ export default function BoyfriendModal({ isOpen, onClose, adminPin, onAdjustPoin
             </form>
           </div>
         )}
-      </div>
-    </div>
+    </Modal>
   )
 }

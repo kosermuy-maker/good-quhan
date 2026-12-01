@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState } from 'react'
 import { Check, Copy, X, CupSoda, CakeSlice, Feather, Package, Gift, Utensils, Sparkles } from 'lucide-react'
 import RotatableCard3D from './RotatableCard3D'
+import Modal from './Modal'
+import { canUseCoupon } from '../utils/journal'
 
 const ITEM_ICONS = {
   cup: CupSoda,
@@ -16,48 +18,62 @@ export default function WalletTab({ coupons, history, onUseCoupon }) {
   const [subTab, setSubTab] = useState('unused')
   const [selectedUid, setSelectedUid] = useState(coupons[0]?.uid || null)
   const [activeVoucher, setActiveVoucher] = useState(null)
-  const [copied, setCopied] = useState(false)
+  const [copyStatus, setCopyStatus] = useState('idle')
+  const [confirmCoupon, setConfirmCoupon] = useState(null)
+  const [usingCoupon, setUsingCoupon] = useState(false)
 
-  const unusedCoupons = coupons.filter((c) => !c.used)
-  const usedCoupons = coupons.filter((c) => c.used)
+  const unusedCoupons = coupons.filter(canUseCoupon)
+  const usedCoupons = coupons.filter((coupon) => coupon.used)
+  const collectibles = coupons.filter((coupon) => !coupon.used && !canUseCoupon(coupon))
+  const archive = subTab === 'used' ? usedCoupons : collectibles
+  const featuredCoupon = unusedCoupons.find((coupon) => coupon.uid === selectedUid) ?? unusedCoupons[0]
+  const voucherText = activeVoucher?.used
+    ? [
+        '【QUHAN · 闪卡核销凭证】',
+        `礼券名称：${activeVoucher.name}`,
+        `礼遇说明：${activeVoucher.subtitle}`,
+        `礼券编号：${activeVoucher.code}`,
+        `核销时间：${activeVoucher.usedAt}`,
+      ].join('\n')
+    : ''
 
-  useEffect(() => {
-    if (unusedCoupons.length > 0 && !unusedCoupons.some((c) => c.uid === selectedUid)) {
-      setSelectedUid(unusedCoupons[0].uid)
-    }
-  }, [unusedCoupons, selectedUid])
-
-  const featuredCoupon = unusedCoupons.find((c) => c.uid === selectedUid) || unusedCoupons[0] || null
-
-  const handleUse = (coupon) => {
-    const updated = onUseCoupon(coupon.uid)
-    setActiveVoucher(updated || { ...coupon, used: true, usedAt: new Date().toLocaleString('zh-CN') })
-    setCopied(false)
+  const showVoucher = (coupon) => {
+    setActiveVoucher(coupon)
+    setCopyStatus('idle')
   }
 
-  const handleCopyVoucher = async (voucher) => {
-    const text = `【QUHAN · 专属立体闪卡核销凭证】\n礼券名称：${voucher.name}\n礼遇说明：${voucher.subtitle}\n防伪编号：${voucher.code}\n核销时间：${voucher.usedAt}\n—— 凭此凭证召唤男朋友火速安排兑现。`
+  const handleUse = async () => {
+    if (!confirmCoupon || usingCoupon) return
+    setUsingCoupon(true)
+    const updated = await onUseCoupon(confirmCoupon.uid)
+    setUsingCoupon(false)
+    setConfirmCoupon(null)
+    if (updated) showVoucher(updated)
+  }
+
+  const handleCopyVoucher = async () => {
     try {
-      await navigator.clipboard.writeText(text)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2200)
+      await navigator.clipboard.writeText(voucherText)
+      setCopyStatus('copied')
     } catch {
-      setCopied(true)
+      setCopyStatus('manual')
     }
   }
 
   return (
     <div className="space-y-5 pb-6">
       {/* 分段切换 */}
-      <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#F2EEE8]/90 border border-[#E7E2DA]">
+      <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[#F2EEE8]/90 border border-[#E7E2DA]">
         {[
-          { id: 'unused', label: `珍藏卡册 (${unusedCoupons.length})` },
-          { id: 'used', label: `已核销 (${usedCoupons.length})` },
+          { id: 'unused', label: `可用 (${unusedCoupons.length})` },
+          { id: 'used', label: `已用 (${usedCoupons.length})` },
+          { id: 'collectibles', label: `收藏 (${collectibles.length})` },
           { id: 'history', label: '积分明细' },
         ].map((tab) => (
           <button
             key={tab.id}
             type="button"
+            aria-pressed={subTab === tab.id}
             onClick={() => setSubTab(tab.id)}
             className={`py-2 rounded-xl text-xs font-medium transition cursor-pointer ${
               subTab === tab.id ? 'bg-white text-[#1C1917] shadow-xs' : 'text-[#78716C] hover:text-[#1C1917]'
@@ -96,7 +112,7 @@ export default function WalletTab({ coupons, history, onUseCoupon }) {
                   </div>
                   <button
                     type="button"
-                    onClick={() => handleUse(featuredCoupon)}
+                    onClick={() => setConfirmCoupon(featuredCoupon)}
                     className="shrink-0 px-4 py-2.5 rounded-xl bg-[#1C1917] hover:bg-[#292524] text-[#FAF8F5] text-xs font-medium active:scale-95 transition cursor-pointer"
                   >
                     核销兑现此卡
@@ -160,16 +176,16 @@ export default function WalletTab({ coupons, history, onUseCoupon }) {
       )}
 
       {/* 已核销 */}
-      {subTab === 'used' && (
+      {(subTab === 'used' || subTab === 'collectibles') && (
         <div className="space-y-2.5">
-          {usedCoupons.length === 0 ? (
+          {archive.length === 0 ? (
             <div className="rounded-[24px] bg-white border border-[#EAE4DC] p-10 text-center">
               <p className="text-[10px] tracking-[0.2em] uppercase text-[#A8A29E]">ARCHIVE</p>
-              <p className="font-serif-cn text-base font-medium text-[#1C1917] mt-1.5">暂无已核销记录</p>
-              <p className="text-xs text-[#A8A29E] mt-1">核销过的闪卡会永久归档于此，随时可查看凭证。</p>
+              <p className="font-serif-cn text-base font-medium text-[#1C1917] mt-1.5">{subTab === 'used' ? '暂无已核销礼券' : '暂无纪念闪卡'}</p>
+              <p className="text-xs text-[#A8A29E] mt-1">{subTab === 'used' ? '核销后可在这里查看凭证。' : '抽到的积分返利纪念卡会收入这里。'}</p>
             </div>
           ) : (
-            usedCoupons.map((c) => {
+            archive.map((c) => {
               const Icon = ITEM_ICONS[c.icon] || Gift
               return (
                 <div
@@ -182,21 +198,18 @@ export default function WalletTab({ coupons, history, onUseCoupon }) {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <h4 className="font-serif-cn text-sm font-medium text-[#78716C] truncate">{c.name}</h4>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#F2EEE8] text-[#9C7A54]">已兑现</span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#F2EEE8] text-[#9C7A54]">{c.used ? '已核销' : '纪念卡'}</span>
                     </div>
                     <p className="text-[10px] text-[#A8A29E] mt-0.5 font-mono">
-                      {c.code} · {c.usedAt}
+                      {c.code} · {c.usedAt ?? c.obtainedAt}
                     </p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => {
-                      setActiveVoucher(c)
-                      setCopied(false)
-                    }}
+                    onClick={() => showVoucher(c)}
                     className="text-xs font-medium text-[#1C1917] hover:underline shrink-0 cursor-pointer"
                   >
-                    看凭证
+                    {c.used ? '看凭证' : '查看闪卡'}
                   </button>
                 </div>
               )
@@ -236,43 +249,80 @@ export default function WalletTab({ coupons, history, onUseCoupon }) {
         </div>
       )}
 
-      {/* 核销凭证弹窗（内嵌 360° 立体闪卡） */}
-      {activeVoucher && (
-        <div className="fixed inset-0 z-50 bg-[#1C1917]/65 backdrop-blur-sm flex items-center justify-center p-5">
-          <div className="relative bg-[#FAF8F5] rounded-[28px] p-6 max-w-sm w-full shadow-2xl border border-[#DFCEB8] animate-fade-up text-center">
+      {confirmCoupon && (
+        <Modal
+          label="确认核销礼券"
+          onClose={() => setConfirmCoupon(null)}
+          dismissible={!usingCoupon}
+          className="max-w-xs bg-white p-6 text-center"
+        >
+          <h4 className="font-serif-cn text-lg font-semibold text-[#1C1917]">核销「{confirmCoupon.name}」？</h4>
+          <p className="mt-2 text-xs leading-relaxed text-[#78716C]">确认后会生成核销凭证，礼券会移到已用卡册。</p>
+          <div className="mt-5 flex gap-2.5">
             <button
               type="button"
-              onClick={() => setActiveVoucher(null)}
-              className="absolute top-4 right-4 p-1.5 rounded-full text-[#A8A29E] hover:text-[#1C1917] cursor-pointer"
+              onClick={() => setConfirmCoupon(null)}
+              disabled={usingCoupon}
+              className="flex-1 rounded-xl bg-[#F2EEE8] py-2.5 text-xs font-medium text-[#57534E]"
             >
-              <X className="w-4 h-4 stroke-[1.6]" />
+              暂不核销
             </button>
-
-            <p className="text-[10px] tracking-[0.24em] uppercase text-[#9C7A54] mb-4">
-              REDEEMED CERTIFICATE · 核销成功
-            </p>
-
-            <RotatableCard3D coupon={activeVoucher} autoSpin={false} />
-
             <button
               type="button"
-              onClick={() => handleCopyVoucher(activeVoucher)}
-              className="mt-5 w-full py-3 rounded-xl bg-[#1C1917] hover:bg-[#292524] text-[#FAF8F5] text-xs font-medium tracking-wide active:scale-[0.98] transition flex items-center justify-center gap-1.5 cursor-pointer"
+              onClick={handleUse}
+              disabled={usingCoupon}
+              className="flex-1 rounded-xl bg-[#1C1917] py-2.5 text-xs font-medium text-[#FAF8F5]"
             >
-              {copied ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-[#C69C6D]" />
-                  已复制核销凭证，快发微信给男朋友
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5 stroke-[1.6]" />
-                  复制核销凭证发微信
-                </>
-              )}
+              确认核销
             </button>
           </div>
-        </div>
+        </Modal>
+      )}
+
+      {activeVoucher && (
+        <Modal
+          label={activeVoucher.used ? '礼券核销凭证' : '纪念闪卡'}
+          onClose={() => setActiveVoucher(null)}
+          className="max-w-sm bg-[#FAF8F5] p-5 text-center sm:p-6"
+        >
+          <button
+            type="button"
+            aria-label="关闭闪卡"
+            onClick={() => setActiveVoucher(null)}
+            className="absolute right-4 top-4 rounded-full p-1.5 text-[#78716C] hover:text-[#1C1917]"
+          >
+            <X className="size-4" />
+          </button>
+
+          <h4 className="mb-4 font-serif-cn text-base font-semibold text-[#6C4E33]">
+            {activeVoucher.used ? '礼券核销凭证' : '纪念闪卡'}
+          </h4>
+          <RotatableCard3D coupon={activeVoucher} autoSpin={false} />
+
+          {activeVoucher.used && (
+            <button
+              type="button"
+              onClick={handleCopyVoucher}
+              className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1C1917] py-3 text-xs font-medium text-[#FAF8F5] transition hover:bg-[#292524]"
+            >
+              {copyStatus === 'copied'
+                ? <><Check className="size-4 text-[#C69C6D]" /> 已复制核销凭证</>
+                : <><Copy className="size-4" /> 复制核销凭证</>}
+            </button>
+          )}
+          {copyStatus === 'manual' && (
+            <label className="mt-3 block text-left text-xs text-[#57534E]">
+              自动复制不可用，请手动复制下方凭证
+              <textarea
+                readOnly
+                rows={5}
+                value={voucherText}
+                onFocus={(event) => event.currentTarget.select()}
+                className="mt-2 w-full rounded-xl border border-[#EAE4DC] bg-white p-2"
+              />
+            </label>
+          )}
+        </Modal>
       )}
     </div>
   )

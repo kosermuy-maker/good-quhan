@@ -169,6 +169,12 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
     roughness: 0.5,
   })
 
+  const windowTransforms = { lit: [], dim: [] }
+  const windowPosition = new THREE.Vector3()
+  const windowScale = new THREE.Vector3(1, 1, 1)
+  const windowQuaternion = new THREE.Quaternion()
+  const verticalAxis = new THREE.Vector3(0, 1, 0)
+
   for (let i = 0; i < 42; i++) {
     const angle = (i / 42) * Math.PI * 2 + 0.08
     const ring = i % 2 === 0 ? 19.5 + (i % 5) * 2.2 : 29.0 + (i % 4) * 3.0
@@ -200,23 +206,31 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
     }
 
     // 朝向书房方向的暖黄小窗网格
+    windowQuaternion.setFromAxisAngle(verticalAxis, bGroup.rotation.y)
     const cols = Math.max(2, Math.floor(bw / 0.95))
     const rows = Math.max(3, Math.floor(bh / 1.4))
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const isLit = ((i * 13 + r * 7 + c * 5) % 10) < 5
-        const win = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.52), isLit ? litWinMat : dimWinMat)
-        win.position.set(
+        windowPosition.set(
           (c - (cols - 1) / 2) * 0.78,
           bh / 2 - 0.9 - r * 1.15,
-          bd / 2 + 0.02
+          bd / 2 + 0.02,
+        ).applyQuaternion(windowQuaternion).add(bGroup.position)
+        windowTransforms[isLit ? 'lit' : 'dim'].push(
+          new THREE.Matrix4().compose(windowPosition, windowQuaternion, windowScale),
         )
-        bGroup.add(win)
       }
     }
 
     cityGroup.add(bGroup)
   }
+  const windowGeometry = new THREE.PlaneGeometry(0.32, 0.52)
+  const litWindows = new THREE.InstancedMesh(windowGeometry, litWinMat, windowTransforms.lit.length)
+  const dimWindows = new THREE.InstancedMesh(windowGeometry, dimWinMat, windowTransforms.dim.length)
+  windowTransforms.lit.forEach((matrix, index) => litWindows.setMatrixAt(index, matrix))
+  windowTransforms.dim.forEach((matrix, index) => dimWindows.setMatrixAt(index, matrix))
+  cityGroup.add(litWindows, dimWindows)
   scene.add(cityGroup)
 
   // 7. 书房正下方真实法式石材楼体基座（不再悬浮！）
@@ -261,6 +275,8 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
   const frontEdgeZ = halfD + 0.22
   const rightEdgeX = halfW + 0.22
 
+  const barGeometry = new THREE.CylinderGeometry(0.014, 0.014, 0.86, 8)
+
   const addRailingSegment = (x1, z1, x2, z2) => {
     const len = Math.hypot(x2 - x1, z2 - z1)
     const angle = Math.atan2(x2 - x1, z2 - z1)
@@ -282,12 +298,13 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
 
     // 中间细栏杆立柱
     const count = Math.max(2, Math.floor(len / 0.34))
+    const bars = new THREE.InstancedMesh(barGeometry, wroughtIronMat, count + 1)
+    const barTransform = new THREE.Matrix4()
     for (let i = 0; i <= count; i++) {
-      const zPos = -len / 2 + (i / count) * len
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.86, 8), wroughtIronMat)
-      bar.position.set(0, 0.58, zPos)
-      seg.add(bar)
+      barTransform.makeTranslation(0, 0.58, -len / 2 + (i / count) * len)
+      bars.setMatrixAt(i, barTransform)
     }
+    seg.add(bars)
     balustradeGroup.add(seg)
   }
 

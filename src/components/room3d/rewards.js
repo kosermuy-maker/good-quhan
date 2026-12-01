@@ -1,7 +1,7 @@
 import * as THREE from 'three'
-import { createBajiArtTexture } from './textures'
+import { createBajiArtTexture, createMilkTeaSleeveTexture } from './textures'
 
-// 1. 精细 3D 珍珠奶茶模型（磨砂杯身 + 奶盖 + 冰块 + 珍珠 + 纸杯套 + 弯折黄铜吸管）
+// 1. 精细 3D 珍珠奶茶模型（磨砂杯身 + 奶盖 + 珍珠 + 纸杯套 + 弯折黄铜吸管）
 export function createMilkTeaModel() {
   const group = new THREE.Group()
 
@@ -29,7 +29,7 @@ export function createMilkTeaModel() {
   // 质感牛皮纸杯套 + 烫金细边
   const sleeve = new THREE.Mesh(
     new THREE.CylinderGeometry(0.222, 0.198, 0.16, 28, 1, true),
-    new THREE.MeshStandardMaterial({ color: 0xf4ece1, roughness: 0.8, side: THREE.DoubleSide })
+    new THREE.MeshStandardMaterial({ map: createMilkTeaSleeveTexture(), roughness: 0.82, side: THREE.DoubleSide })
   )
   sleeve.position.y = 0.28
   group.add(sleeve)
@@ -61,12 +61,14 @@ export function createMilkTeaModel() {
   // 底部黑糖珍珠
   const pearlGeo = new THREE.SphereGeometry(0.032, 12, 12)
   const pearlMat = new THREE.MeshStandardMaterial({ color: 0x24150f, roughness: 0.2, metalness: 0.1 })
-  for (let i = 0; i < 11; i++) {
-    const angle = (i / 11) * Math.PI * 2
-    const p = new THREE.Mesh(pearlGeo, pearlMat)
-    p.position.set(Math.cos(angle) * 0.105, 0.055 + (i % 2) * 0.036, Math.sin(angle) * 0.105)
-    group.add(p)
+  const pearls = new THREE.InstancedMesh(pearlGeo, pearlMat, 11)
+  const pearlTransform = new THREE.Matrix4()
+  for (let i = 0; i < pearls.count; i++) {
+    const angle = (i / pearls.count) * Math.PI * 2
+    pearlTransform.makeTranslation(Math.cos(angle) * 0.147, 0.072 + (i % 2) * 0.039, Math.sin(angle) * 0.147)
+    pearls.setMatrixAt(i, pearlTransform)
   }
+  group.add(pearls)
 
   // 香槟金弯折吸管
   const strawMat = new THREE.MeshStandardMaterial({ color: 0xd6b07b, metalness: 0.88, roughness: 0.18 })

@@ -1,6 +1,6 @@
-import { DEFAULT_SHOP_ITEMS } from '../data/presets'
+import { DEFAULT_SHOP_ITEMS } from '../data/presets.js'
 
-const STORAGE_KEY = 'quhan_good_girl_plan_v3'
+export const STORAGE_KEY = 'quhan_good_girl_plan_v3'
 
 export function getTodayStr(date = new Date()) {
   const y = date.getFullYear()
@@ -36,68 +36,33 @@ export function generateCouponCode() {
 
 export function getInitialState() {
   return {
-    points: 30, // 新手见面礼，更有动力攒到第一杯奶茶
-    totalEarned: 30,
-    checkins: [], // ['2026-11-30', ...]
-    todayFortune: {}, // { '2026-11-30': '签文...' }
-    completedDailyTasks: {}, // { '2026-11-30': ['homework-early', ...] }
-    homeworkList: [
-      { id: 'hw-1', text: '把今天最烦的那份作业先开个头', done: false, createdAt: getTodayStr() },
-    ],
+    points: 0,
+    totalEarned: 0,
+    checkins: [],
+    todayFortune: {},
+    completedDailyTasks: {},
+    dailyTaskAwards: {},
+    homeworkList: [],
+    focusSession: null,
+    focusAwards: {},
     focusStats: {
       totalMinutes: 0,
       totalSessions: 0,
       todayMinutes: 0,
-      todayDate: getTodayStr(),
+      todayDate: '',
     },
     shopItems: DEFAULT_SHOP_ITEMS,
-    coupons: [
-      {
-        uid: 'owned-milk-tea-01',
-        itemId: 'milk-tea',
-        name: '任意手摇奶茶卡',
-        enName: 'SIGNATURE MILK TEA',
-        subtitle: '品牌、甜度、加料全由你指定，凭此立体闪卡即刻安排',
-        icon: 'cup',
-        tone: 'cream',
-        code: 'QH-TEA001',
-        obtainedAt: '初始已珍藏',
-        used: false,
-        usedAt: null,
-      },
-      {
-        uid: 'owned-baji-01',
-        itemId: 'baji-card',
-        name: '专属吧唧兑换券',
-        enName: 'COLLECTIBLE BADGE',
-        subtitle: '心仪吧唧随心挑选，凭此玫瑰金闪卡召唤男朋友安排',
-        icon: 'badge',
-        tone: 'rose',
-        code: 'QH-BAJI01',
-        obtainedAt: '初始已珍藏',
-        used: false,
-        usedAt: null,
-      },
-    ],
-    history: [
-      {
-        id: 'init-gift',
-        delta: 30,
-        reason: '邪恶驱寒净化手账 · 初始见面礼',
-        time: new Date().toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
-      },
-    ],
-    pokeBonusDate: '',
-    pokeBonusCount: 0,
+    coupons: [],
+    history: [],
     soundEnabled: true,
     adminPin: '520',
   }
 }
 
-export function loadState() {
+export function loadState(fallback) {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return getInitialState()
+    if (!raw) return fallback ?? getInitialState()
     const parsed = JSON.parse(raw)
     const base = getInitialState()
     return {
@@ -110,15 +75,16 @@ export function loadState() {
       },
     }
   } catch {
-    return getInitialState()
+    return fallback ?? getInitialState()
   }
 }
 
 export function saveState(state) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+    return true
   } catch {
-    // ignore quota errors
+    return false
   }
 }
 
