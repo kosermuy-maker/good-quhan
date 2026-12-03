@@ -55,6 +55,8 @@ QUHAN_FRONTEND_ORIGIN=http://127.0.0.1:5173
 QUHAN_D1_LOCAL_PATH=.quhan/d1
 QUHAN_OWNER_INVITE_SHA256=<书房邀请摘要>
 QUHAN_ADMIN_INVITE_SHA256=<后台邀请摘要>
+QUHAN_OWNER_ENTRY_CODE=<本地书房入口码>
+QUHAN_ADMIN_ENTRY_CODE=<本地后台入口码>
 VITE_QUHAN_API_URL=http://127.0.0.1:8787
 QUHAN_TIME_ZONE=Asia/Shanghai
 ```
@@ -84,7 +86,7 @@ npm run dev -- --host 127.0.0.1 --base /good-quhan/
    npm exec -- cf d1 migrations apply "$QUHAN_D1_DATABASE_ID" --dir migrations
    ```
 
-3. 用 `node create-invite.js owner https://kosermuy-maker.github.io/good-quhan/` 和对应的 `admin` 命令生成两条链接。把两个摘要写入仓库忽略的 `.env.cloudflare-secrets` 文件，只保留 `QUHAN_OWNER_INVITE_SHA256` 和 `QUHAN_ADMIN_INVITE_SHA256` 两行。私下保存两条原始链接供各自绑定。在 `server/` 里验证配置和部署。
+3. 用 `node create-invite.js owner https://kosermuy-maker.github.io/good-quhan/` 和对应的 `admin` 命令生成两条链接。把两个摘要写入仓库忽略的 `.env.cloudflare-secrets` 文件，使用 `QUHAN_OWNER_INVITE_SHA256` 和 `QUHAN_ADMIN_INVITE_SHA256` 保存摘要。再把各自的入口码写入 `QUHAN_OWNER_ENTRY_CODE` 和 `QUHAN_ADMIN_ENTRY_CODE`。部署时将它们作为 Worker Secrets 上传。私下保存两条原始链接供各自绑定。在 `server/` 里验证配置和部署。
 
    ```bash
    npm exec -- cf deploy --dry-run --no-provision

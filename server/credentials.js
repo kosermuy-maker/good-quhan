@@ -1,5 +1,4 @@
 const encoder = new TextEncoder()
-const entryCodes = { owner: '520', admin: '1314' }
 
 export async function digest(value) {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value)))
@@ -11,19 +10,19 @@ function token() {
     .replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 }
 
-function sameDigest(a, b) {
+function sameText(a, b) {
   return Boolean(a && b && a.length === b.length
     && crypto.subtle.timingSafeEqual(encoder.encode(a), encoder.encode(b)))
 }
 
-export function studyCredentials(db, invites) {
+export function studyCredentials(db, invites, entryCodes) {
   const isToken = (value) => typeof value === 'string' && /^[\w-]{43}$/.test(value)
 
   async function authenticate(secret) {
     if (!isToken(secret)) return null
     const session = await db.prepare('SELECT role, invite FROM sessions WHERE token=? AND expires>?')
       .bind(await digest(secret), Date.now()).first()
-    return session && sameDigest(invites[session.role], session.invite) ? session.role : null
+    return session && sameText(invites[session.role], session.invite) ? session.role : null
   }
 
   async function unlock({ code, invitation, device }) {
@@ -32,18 +31,18 @@ export function studyCredentials(db, invites) {
     let bindingHash
     if (isToken(invitation)) {
       const invite = await digest(invitation)
-      const role = Object.keys(entryCodes).find((name) => sameDigest(invites[name], invite))
+      const role = Object.keys(entryCodes).find((name) => sameText(invites[name], invite))
       if (role) binding = { role, invite }
     } else if (isToken(device)) {
       bindingHash = await digest(device)
       binding = await db.prepare('SELECT * FROM bindings WHERE token=?').bind(bindingHash).first()
     }
 
-    if (!binding || !sameDigest(invites[binding.role], binding.invite)) {
+    if (!binding || !sameText(invites[binding.role], binding.invite)) {
       return { status: 401, error: '请从你的私人邀请链接绑定此浏览器。' }
     }
     if (binding.lockedUntil > now) return { status: 429, error: '输错次数过多，请五分钟后再试。' }
-    if (code !== entryCodes[binding.role]) {
+    if (typeof code !== 'string' || !sameText(entryCodes[binding.role], code)) {
       if (bindingHash) {
         await db.prepare(`UPDATE bindings SET
           failures=CASE WHEN lockedUntil>0 THEN 1 ELSE failures+1 END,

@@ -18,6 +18,8 @@ async function start(t) {
     QUHAN_TIME_ZONE: 'Asia/Shanghai',
     QUHAN_OWNER_INVITE_SHA256: digest(invitations.owner),
     QUHAN_ADMIN_INVITE_SHA256: digest(invitations.admin),
+    QUHAN_OWNER_ENTRY_CODE: '520',
+    QUHAN_ADMIN_ENTRY_CODE: '1314',
   }
   let runtime = await runLocalWorker({ bindings, d1Persist: dir })
   t.after(async () => {

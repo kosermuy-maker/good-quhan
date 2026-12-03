@@ -49,12 +49,14 @@ export default {
     const timeZone = env.QUHAN_TIME_ZONE || 'Asia/Shanghai'
     const route = `${req.method} ${new URL(req.url).pathname}`
     const invites = { owner: env.QUHAN_OWNER_INVITE_SHA256, admin: env.QUHAN_ADMIN_INVITE_SHA256 }
-    const credentials = studyCredentials(env.STUDY_DB, invites)
+    const entryCodes = { owner: env.QUHAN_OWNER_ENTRY_CODE, admin: env.QUHAN_ADMIN_ENTRY_CODE }
+    const credentials = studyCredentials(env.STUDY_DB, invites, entryCodes)
     const database = studyDatabase(env.STUDY_DB, timeZone)
     const locked = () => reply({ status: 401, error: '书房已锁定，请重新输入入口码。' })
 
     try {
       if (route === 'GET /health') {
+        if (!entryCodes.owner || !entryCodes.admin) return reply({ status: 503, ready: false })
         await env.STUDY_DB.batch([
           env.STUDY_DB.prepare('SELECT 1 FROM journal LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM study_notes LIMIT 1'),
