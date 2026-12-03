@@ -48,6 +48,7 @@ export default function App() {
   }, [])
   const [today, setToday] = useState(getTodayStr)
   const [activeTab, setActiveTab] = useState('home')
+  const [walletVisit, setWalletVisit] = useState({ count: 0, couponUid: null })
   useEffect(() => {
     if (panelRef.current) panelRef.current.scrollTop = 0
   }, [activeTab])
@@ -91,6 +92,7 @@ export default function App() {
   )
 
   const milkTea = state.shopItems.find((item) => item.id === 'milk-tea')
+  const availableMilkTea = state.coupons.find((coupon) => coupon.itemId === 'milk-tea' && canUseCoupon(coupon))
   const milkTeaProgress = getRewardProgress(state.points, milkTea)
   const unlocked3DIds = useMemo(
     () => SHOWCASE_ITEMS.filter((id) => state.coupons.some((coupon) => coupon.itemId === id)),
@@ -156,11 +158,20 @@ export default function App() {
     setCameraPreset('showcase')
   }
 
+  const openMilkTeaWallet = useCallback(() => {
+    if (!availableMilkTea) return
+    setWalletVisit((visit) => ({ count: visit.count + 1, couponUid: availableMilkTea.uid }))
+    setActiveTab('wallet')
+    panelRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [availableMilkTea])
+
   // 3D 书房物体点击联动
   const handleInteract3D = useCallback(
     (actionId) => {
       playCuteSound('pop', state.soundEnabled)
-      if (actionId === 'lamp') {
+      if (actionId === 'desk-tea') {
+        openMilkTeaWallet()
+      } else if (actionId === 'lamp') {
         showToast('已切换复古黄铜台灯暖光')
       } else if (actionId === 'floorLamp') {
         showToast('已切换休闲角弧形落地灯氛围光')
@@ -193,7 +204,7 @@ export default function App() {
         }
       }
     },
-    [state.soundEnabled, goodScore, unlocked3DIds, milkTeaProgress, setCameraPreset, showToast]
+    [state.soundEnabled, goodScore, unlocked3DIds, milkTeaProgress, openMilkTeaWallet, setCameraPreset, showToast]
   )
 
   const handleCheckIn = async () => {
@@ -292,6 +303,7 @@ export default function App() {
             <StudyRoom3D
               goodScore={goodScore}
               isFocusMode={!!focusId}
+              hasMilkTeaCoupon={Boolean(availableMilkTea)}
               milkTeaProgress={milkTeaProgress?.percent ?? 0}
               homeworkLeft={homeworkLeft}
               unlockedIds={unlocked3DIds}
@@ -319,15 +331,15 @@ export default function App() {
             </div>
           </div>
 
-          {milkTeaProgress && (
+          {(availableMilkTea || milkTeaProgress) && (
             <button
               type="button"
-              onClick={openShop}
+              onClick={availableMilkTea ? openMilkTeaWallet : openShop}
               className="showcase-status absolute bottom-14 right-3 z-20 sm:bottom-5 sm:right-5"
-              data-ready={milkTeaProgress.missing === 0}
+              data-ready={Boolean(availableMilkTea) || milkTeaProgress?.missing === 0}
             >
               <CupSoda className="size-4" aria-hidden="true" />
-              <span>{milkTeaProgress.missing ? `距奶茶券 ${milkTeaProgress.missing} 分` : '奶茶券可兑换'}</span>
+              <span>{availableMilkTea ? '查看奶茶券' : milkTeaProgress.missing ? `距奶茶券 ${milkTeaProgress.missing} 分` : '奶茶券可兑换'}</span>
             </button>
           )}
 
@@ -459,7 +471,8 @@ export default function App() {
               />
             )}
             {activeTab === 'wallet' && (
-              <WalletTab coupons={state.coupons} history={state.history} onUseCoupon={handleUseCoupon} />
+              <WalletTab key={walletVisit.count} initialCouponUid={walletVisit.couponUid}
+                coupons={state.coupons} history={state.history} onUseCoupon={handleUseCoupon} />
             )}
           </main>
         </aside>

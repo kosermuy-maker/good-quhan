@@ -14,9 +14,9 @@ const ITEM_ICONS = {
   badge: Sparkles,
 }
 
-export default function WalletTab({ coupons, history, onUseCoupon }) {
+export default function WalletTab({ coupons, history, onUseCoupon, initialCouponUid }) {
   const [subTab, setSubTab] = useState('unused')
-  const [selectedUid, setSelectedUid] = useState(coupons[0]?.uid || null)
+  const [selectedUid, setSelectedUid] = useState(initialCouponUid ?? coupons[0]?.uid ?? null)
   const [activeVoucher, setActiveVoucher] = useState(null)
   const [copyStatus, setCopyStatus] = useState('idle')
   const [confirmCoupon, setConfirmCoupon] = useState(null)

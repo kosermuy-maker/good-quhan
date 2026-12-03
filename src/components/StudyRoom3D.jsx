@@ -16,6 +16,7 @@ import {
   createMysteryBoxModel,
   createGlassCloche,
 } from './room3d/rewards'
+import { createWindowCat } from './room3d/cat'
 import { createOutdoorWorld } from './room3d/environment'
 
 const ROOM_W = 8.6
@@ -30,6 +31,7 @@ export default function StudyRoom3D({
   homeworkLeft = 3,
   unlockedIds = [],
   milkTeaProgress = 0,
+  hasMilkTeaCoupon = false,
   recentUnlock = null,
   cameraView,
   onInteractObject,
@@ -51,6 +53,7 @@ export default function StudyRoom3D({
       homeworkLeft,
       unlockedIds,
       milkTeaProgress,
+      hasMilkTeaCoupon,
       lampOn,
       floorLampOn,
       candleOn,
@@ -59,7 +62,7 @@ export default function StudyRoom3D({
     }
     onInteractRef.current = onInteractObject
   }, [
-    goodScore, isFocusMode, homeworkLeft, unlockedIds, milkTeaProgress, lampOn,
+    goodScore, isFocusMode, homeworkLeft, unlockedIds, milkTeaProgress, hasMilkTeaCoupon, lampOn,
     floorLampOn, candleOn, vinylSpinning, cameraView, onInteractObject,
   ])
 
@@ -307,6 +310,7 @@ export default function StudyRoom3D({
       depthWrite: false,
     })
 
+    const cat = createWindowCat()
     ;[-1.35, 1.35].forEach((wz, idx) => {
       const wg = new THREE.Group()
       wg.position.set(-HALF_W - 0.05, 2.2, wz)
@@ -358,7 +362,6 @@ export default function StudyRoom3D({
         stem.rotation.z = 0.16
         wg.add(stem)
       } else {
-        // 第二扇窗台摆着几本精装诗集与香薰小瓶
         const miniBook = new THREE.Mesh(
           new THREE.BoxGeometry(0.28, 0.045, 0.2),
           new THREE.MeshStandardMaterial({ color: 0xb98a7c, roughness: 0.75 })
@@ -366,6 +369,16 @@ export default function StudyRoom3D({
         miniBook.position.set(0.55, -1.27, 0.1)
         miniBook.rotation.y = 0.25
         wg.add(miniBook)
+
+        cat.group.position.set(-0.3, -1.29, 0.145)
+        wg.add(cat.group)
+        const catHitbox = new THREE.Mesh(
+          new THREE.BoxGeometry(1.02, 0.47, 0.35),
+          new THREE.MeshBasicMaterial({ visible: false })
+        )
+        catHitbox.position.set(0, 0.19, 0)
+        cat.group.add(catHitbox)
+        registerHitbox(catHitbox, 'cat', '窗边小猫 · 轻点换个姿势')
       }
 
       room.add(wg)
@@ -608,6 +621,18 @@ export default function StudyRoom3D({
     )
     mugHandle.position.set(1.245, 1.095, 0.26)
     deskGroup.add(mugHandle)
+
+    const deskTea = createMilkTeaModel()
+    deskTea.position.set(1.18, 1.025, 0.29)
+    deskTea.scale.setScalar(0.54)
+    deskGroup.add(deskTea)
+    const teaHitbox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.34, 0.5, 0.33),
+      new THREE.MeshBasicMaterial({ visible: false })
+    )
+    teaHitbox.position.set(1.18, 1.27, 0.29)
+    deskGroup.add(teaHitbox)
+    registerHitbox(teaHitbox, 'desk-tea', '桌角奶茶 · 点击打开卡册')
 
     // 书桌前：奶油弧背书房旋转椅
     const chairGroup = new THREE.Group()
@@ -1152,10 +1177,12 @@ export default function StudyRoom3D({
       if (e.pointerType === 'touch') return
       updatePointer(e)
       raycaster.setFromCamera(pointer, camera)
-      const hits = raycaster.intersectObjects(interactables, false)
-      if (hits.length > 0) {
+      const hit = raycaster.intersectObjects(interactables, false).find(
+        ({ object }) => object !== teaHitbox || stateRef.current.hasMilkTeaCoupon
+      )
+      if (hit) {
         renderer.domElement.style.cursor = 'pointer'
-        setHoveredTip(hits[0].object.userData.tip)
+        setHoveredTip(hit.object.userData)
       } else {
         renderer.domElement.style.cursor = 'grab'
         setHoveredTip(null)
@@ -1171,9 +1198,15 @@ export default function StudyRoom3D({
       if (dist > 6) return
       updatePointer(e)
       raycaster.setFromCamera(pointer, camera)
-      const hits = raycaster.intersectObjects(interactables, false)
-      if (hits.length > 0) {
-        const { actionId } = hits[0].object.userData
+      const hit = raycaster.intersectObjects(interactables, false).find(
+        ({ object }) => object !== teaHitbox || stateRef.current.hasMilkTeaCoupon
+      )
+      if (hit) {
+        const { actionId } = hit.object.userData
+        if (actionId === 'cat') {
+          cat.changePose()
+          return
+        }
         if (actionId === 'lamp') setLampOn((p) => !p)
         else if (actionId === 'floorLamp') setFloorLampOn((p) => !p)
         else if (actionId === 'candle') setCandleOn((p) => !p)
@@ -1236,12 +1269,18 @@ export default function StudyRoom3D({
         homeworkLeft: hwLeft,
         unlockedIds: unlocked,
         milkTeaProgress: teaProgress,
+        hasMilkTeaCoupon: teaAvailable,
         lampOn: isLampOn,
         floorLampOn: isFloorLampOn,
         candleOn: isCandleOn,
         vinylSpinning: isVinylSpinning,
         cameraView: view,
       } = stateRef.current
+
+      cat.update(focusing, t, reduced, ease)
+      if (deskTea.visible !== teaAvailable) renderer.shadowMap.needsUpdate = true
+      deskTea.visible = teaAvailable
+      mug.visible = mugHandle.visible = !teaAvailable
 
       // 1. 昼夜室外与室内全局光影过渡
       const targetDaylight = THREE.MathUtils.clamp(score / 100, 0, 1)
@@ -1512,10 +1551,10 @@ export default function StudyRoom3D({
       )}
 
       {/* 3D 物体悬停优雅提示条 */}
-      {hoveredTip && (
+      {hoveredTip && (hoveredTip.actionId !== 'desk-tea' || hasMilkTeaCoupon) && (
         <div className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 z-20 animate-fade-up">
           <div className="px-4 py-2 rounded-full bg-[#18161F]/85 backdrop-blur-md border border-[#D6B07B]/40 text-[#F5EFE6] text-xs tracking-wide shadow-lg whitespace-nowrap">
-            {hoveredTip}
+            {hoveredTip.tip}
           </div>
         </div>
       )}
