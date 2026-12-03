@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import confetti from 'canvas-confetti'
 import { Sparkles, Timer, ShoppingBag, Ticket, Volume2, VolumeX, KeyRound, Eye, CupSoda } from 'lucide-react'
+import WelcomeCoupon from './components/WelcomeCoupon'
 import RoomEntrance from './components/RoomEntrance'
 import HomeTab from './components/HomeTab'
 import FocusTab from './components/FocusTab'
@@ -51,6 +52,7 @@ export default function App() {
     if (panelRef.current) panelRef.current.scrollTop = 0
   }, [activeTab])
 
+  const [welcomeCoupon, setWelcomeCoupon] = useState(null)
   const [toast, setToast] = useState(null)
   const [showAdmin, setShowAdmin] = useState(false)
   const [cameraView, setCameraView] = useState({ id: 'overview' })
@@ -105,7 +107,7 @@ export default function App() {
     if (showEntrance) return
     dispatch({ type: 'enterRoom' }).then((result) => {
       if (result?.error) return showToast(result.error)
-      if (result?.coupon) showToast('欢迎来到书房，首次入场的奶茶券已放进卡册。')
+      if (result?.coupon) setWelcomeCoupon(result.coupon)
       try {
         sessionStorage.setItem(ENTRANCE_KEY, '1')
       } catch {
@@ -461,6 +463,8 @@ export default function App() {
             )}
           </main>
         </aside>
+
+        {welcomeCoupon && <WelcomeCoupon coupon={welcomeCoupon} onClose={() => setWelcomeCoupon(null)} />}
 
         {/* 全局克制 Toast */}
         {toast && (
