@@ -1,6 +1,7 @@
 import { applyJournalAction, createStarterJournal } from '../src/utils/journal.js'
 
 import { digest } from './credentials.js'
+import { studyNotes } from './notes.js'
 
 const maximumGift = 10_000
 const text = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max
@@ -78,20 +79,33 @@ function nextRoom(current, action, { now, id, draw, timeZone }) {
 export function studyDatabase(db, timeZone) {
   const selectRoom = () => db.prepare('SELECT revision, data FROM journal WHERE id=1')
 
+  const notes = studyNotes(db)
+  const selectSnapshot = () => db.prepare(`SELECT revision, data,
+    (SELECT json_group_array(json_object('id', id, 'sequence', sequence, 'body', body, 'sentAt', sent_at))
+      FROM (SELECT * FROM study_notes ORDER BY sequence DESC LIMIT 30)) AS notes,
+    COALESCE((SELECT sequence FROM study_notes_read WHERE id=1), 0) AS notesReadThrough
+    FROM journal WHERE id=1`)
+
   async function snapshot() {
-    let row = await selectRoom().first()
+    let row = await selectSnapshot().first()
     if (!row) {
       const state = createStarterJournal({ timeZone })
-      delete state.adminPin
       await db.prepare('INSERT OR IGNORE INTO journal (id, revision, data) VALUES (1, 0, ?)')
         .bind(JSON.stringify({ state, gifts: [] })).run()
-      row = await selectRoom().first()
+      row = await selectSnapshot().first()
     }
-    return { ...JSON.parse(row.data), revision: row.revision }
+    return { ...JSON.parse(row.data), revision: row.revision, notes: JSON.parse(row.notes), notesReadThrough: row.notesReadThrough }
   }
 
   async function mutate(role, action, requestId, sessionHash) {
     const type = action?.type
+    if (type === 'sendNote' || type === 'readNotes') {
+      if (!text(requestId, 80)) return { status: 400, error: '请重新提交。' }
+      const result = type === 'sendNote'
+        ? await notes.send(role, action, requestId, sessionHash)
+        : await notes.markRead(role, action, sessionHash)
+      return result.status ? result : { ...result, ...await snapshot() }
+    }
     if (typeof type !== 'string' || !Object.hasOwn(rules[role], type)) {
       return { status: 403, error: '此账号没有执行这项操作的权限。' }
     }

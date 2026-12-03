@@ -1,11 +1,16 @@
 import { useState } from 'react'
 import { giftPoints } from '../utils/giftPoints'
+import { StudyNotesComposer } from './StudyNotes'
+import StudyAdminData from './StudyAdminData'
 
 const field = 'w-full rounded-xl border border-[#DFCEB8] bg-white px-3 py-2'
 const button = 'rounded-xl bg-[#40332D] px-4 py-2.5 text-white disabled:opacity-50'
 const card = 'space-y-3 rounded-2xl border border-[#E7D8CC] bg-white/70 p-5'
 
-export default function StudyAdmin({ snapshot, dispatch, onLock }) {
+const tabs = [['controls', '积分与礼券'], ['notes', '书房留言'], ['data', '书房数据']]
+
+export default function StudyAdmin({ snapshot, dispatch, onLock, timeZone }) {
+  const [tab, setTab] = useState('controls')
   const [mode, setMode] = useState('fixed')
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState('')
@@ -31,59 +36,73 @@ export default function StudyAdmin({ snapshot, dispatch, onLock }) {
           </div>
           <button type="button" className="rounded-lg border border-[#DFCEB8] px-3 py-2 text-sm" onClick={onLock}>锁定后台</button>
         </header>
-        <p role="status" className="text-sm text-[#843E3B]">{feedback}</p>
-        <form className={card} onSubmit={(event) => submit(event, (data) => ({
-          type: 'adjustPoints', delta: Number(data.get('points')) * Number(data.get('direction')), reason: data.get('reason'),
-        }), '积分已调整。')}>
-          <h2 className="font-serif-cn text-lg font-semibold">调整积分</h2>
-          <label className="block text-sm">调整分数
-            <input className={field} type="number" name="points" inputMode="numeric" min="1" max="10000" required />
-          </label>
-          <label className="block text-sm">调整原因<input className={field} name="reason" maxLength={120} required /></label>
-          <div className="flex gap-2">
-            <button className={button} name="direction" value="1" disabled={busy}>加分</button>
-            <button className={button} name="direction" value="-1" disabled={busy}>扣分</button>
-          </div>
-        </form>
-        <form className={card} onSubmit={(event) => submit(event, (data) => ({
-          type: 'sendGift', min: Number(data.get('minimum')),
-          max: Number(data.get(mode === 'random' ? 'maximum' : 'minimum')), message: data.get('message'),
-        }), '红包已发出。')}>
-          <h2 className="font-serif-cn text-lg font-semibold">发积分红包</h2>
-          <label className="block text-sm">红包类型
-            <select className={field} value={mode} onChange={(event) => setMode(event.target.value)}>
-              <option value="fixed">固定积分</option>
-              <option value="random">随机积分</option>
-            </select>
-          </label>
-          <label className="block text-sm">{mode === 'fixed' ? '红包积分' : '最低积分'}
-            <input className={field} type="number" name="minimum" inputMode="numeric" min="1" max="10000" required />
-          </label>
-          {mode === 'random' && <label className="block text-sm">最高积分
-            <input className={field} type="number" name="maximum" inputMode="numeric" min="1" max="10000" required />
-          </label>}
-          <label className="block text-sm">祝福<input className={field} name="message" maxLength={120} required /></label>
-          <button className={button} disabled={busy}>发红包</button>
-          {snapshot.gifts.length > 0 && <ul className="space-y-2 text-sm">
-            {snapshot.gifts.map((gift) => (
-              <li key={gift.id} className="flex justify-between gap-2 border-t border-[#E7D8CC] pt-2">
-                <span className="min-w-0 wrap-break-word">{gift.message}</span>
-                <span className="shrink-0">{gift.amount === null ? `待领取 · ${giftPoints(gift)}` : `已领 ${gift.amount} 分`}</span>
-              </li>
-            ))}
-          </ul>}
-        </form>
-        <form className={card} onSubmit={(event) => submit(event, (data) => ({
-          type: 'addShopItem', item: { name: data.get('name'), subtitle: data.get('subtitle'), cost: Number(data.get('cost')) },
-        }), '定制礼券已上架。')}>
-          <h2 className="font-serif-cn text-lg font-semibold">定制礼券</h2>
-          <label className="block text-sm">礼券名称<input className={field} name="name" maxLength={60} required /></label>
-          <label className="block text-sm">礼券说明<input className={field} name="subtitle" maxLength={120} required /></label>
-          <label className="block text-sm">兑换积分
-            <input className={field} type="number" name="cost" min="1" max="10000" required />
-          </label>
-          <button className={button} disabled={busy}>上架礼券</button>
-        </form>
+        <nav aria-label="后台栏目" className="grid grid-cols-3 gap-1 rounded-xl border border-[#E7D8CC] bg-[#F6EBDF] p-1">
+          {tabs.map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}
+              className={`rounded-lg px-2 py-2 text-sm ${tab === id ? 'bg-white font-semibold text-[#40332D]' : 'text-[#71645D]'}`}>
+              {label}
+            </button>
+          ))}
+        </nav>
+        {tab === 'notes' && <StudyNotesComposer notes={snapshot.notes ?? []} dispatch={dispatch} timeZone={timeZone} />}
+        {tab === 'data' && <StudyAdminData snapshot={snapshot} timeZone={timeZone} />}
+        {tab === 'controls' && (
+          <>
+            <p role="status" className="text-sm text-[#843E3B]">{feedback}</p>
+            <form className={card} onSubmit={(event) => submit(event, (data) => ({
+              type: 'adjustPoints', delta: Number(data.get('points')) * Number(data.get('direction')), reason: data.get('reason'),
+            }), '积分已调整。')}>
+              <h2 className="font-serif-cn text-lg font-semibold">调整积分</h2>
+              <label className="block text-sm">调整分数
+                <input className={field} type="number" name="points" inputMode="numeric" min="1" max="10000" required />
+              </label>
+              <label className="block text-sm">调整原因<input className={field} name="reason" maxLength={120} required /></label>
+              <div className="flex gap-2">
+                <button className={button} name="direction" value="1" disabled={busy}>加分</button>
+                <button className={button} name="direction" value="-1" disabled={busy}>扣分</button>
+              </div>
+            </form>
+            <form className={card} onSubmit={(event) => submit(event, (data) => ({
+              type: 'sendGift', min: Number(data.get('minimum')),
+              max: Number(data.get(mode === 'random' ? 'maximum' : 'minimum')), message: data.get('message'),
+            }), '红包已发出。')}>
+              <h2 className="font-serif-cn text-lg font-semibold">发积分红包</h2>
+              <label className="block text-sm">红包类型
+                <select className={field} value={mode} onChange={(event) => setMode(event.target.value)}>
+                  <option value="fixed">固定积分</option>
+                  <option value="random">随机积分</option>
+                </select>
+              </label>
+              <label className="block text-sm">{mode === 'fixed' ? '红包积分' : '最低积分'}
+                <input className={field} type="number" name="minimum" inputMode="numeric" min="1" max="10000" required />
+              </label>
+              {mode === 'random' && <label className="block text-sm">最高积分
+                <input className={field} type="number" name="maximum" inputMode="numeric" min="1" max="10000" required />
+              </label>}
+              <label className="block text-sm">祝福<input className={field} name="message" maxLength={120} required /></label>
+              <button className={button} disabled={busy}>发红包</button>
+              {snapshot.gifts.length > 0 && <ul className="space-y-2 text-sm">
+                {snapshot.gifts.map((gift) => (
+                  <li key={gift.id} className="flex justify-between gap-2 border-t border-[#E7D8CC] pt-2">
+                    <span className="min-w-0 wrap-break-word">{gift.message}</span>
+                    <span className="shrink-0">{gift.amount === null ? `待领取 · ${giftPoints(gift)}` : `已领 ${gift.amount} 分`}</span>
+                  </li>
+                ))}
+              </ul>}
+            </form>
+            <form className={card} onSubmit={(event) => submit(event, (data) => ({
+              type: 'addShopItem', item: { name: data.get('name'), subtitle: data.get('subtitle'), cost: Number(data.get('cost')) },
+            }), '定制礼券已上架。')}>
+              <h2 className="font-serif-cn text-lg font-semibold">定制礼券</h2>
+              <label className="block text-sm">礼券名称<input className={field} name="name" maxLength={60} required /></label>
+              <label className="block text-sm">礼券说明<input className={field} name="subtitle" maxLength={120} required /></label>
+              <label className="block text-sm">兑换积分
+                <input className={field} type="number" name="cost" min="1" max="10000" required />
+              </label>
+              <button className={button} disabled={busy}>上架礼券</button>
+            </form>
+          </>
+        )}
       </div>
     </main>
   )

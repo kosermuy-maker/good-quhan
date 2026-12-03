@@ -1,0 +1,13 @@
+CREATE TABLE IF NOT EXISTS study_notes (
+  sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+  id TEXT NOT NULL UNIQUE,
+  request_id TEXT NOT NULL UNIQUE,
+  body TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 1000),
+  sent_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS study_notes_read (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  sequence INTEGER NOT NULL,
+  write_id TEXT NOT NULL
+);

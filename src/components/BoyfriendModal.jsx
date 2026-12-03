@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { KeyRound, X, Plus, Minus, Lock } from 'lucide-react'
 import Modal from './Modal'
 
-export default function BoyfriendModal({ onClose, adminPin, onAdjustPoints, onAddShopItem }) {
+export default function BoyfriendModal({ onClose, adminPin = '520', onAdjustPoints, onAddShopItem }) {
   const [pinInput, setPinInput] = useState('')
   const [unlocked, setUnlocked] = useState(false)
   const [pinError, setPinError] = useState(false)

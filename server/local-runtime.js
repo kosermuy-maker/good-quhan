@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import { build } from 'esbuild'
 import { Miniflare } from 'miniflare'
 
@@ -35,8 +35,12 @@ export async function runLocalWorker({ bindings, d1Persist = false, port = 0 }) 
   })
   try {
     const database = await runtime.getD1Database('STUDY_DB')
-    const schema = await readFile(new URL('./migrations/0001_shared_study.sql', import.meta.url), 'utf8')
-    await database.batch(schema.split(';').map((sql) => sql.trim()).filter(Boolean).map((sql) => database.prepare(sql)))
+    const migrations = new URL('./migrations/', import.meta.url)
+    const files = (await readdir(migrations)).filter((name) => name.endsWith('.sql')).sort()
+    for (const file of files) {
+      const schema = await readFile(new URL(file, migrations), 'utf8')
+      await database.batch(schema.split(';').map((sql) => sql.trim()).filter(Boolean).map((sql) => database.prepare(sql)))
+    }
     return runtime
   } catch (error) {
     await runtime.dispose()

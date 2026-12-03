@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import confetti from 'canvas-confetti'
-import { Sparkles, Timer, ShoppingBag, Ticket, Volume2, VolumeX, KeyRound, Eye, CupSoda } from 'lucide-react'
+import { Sparkles, Timer, ShoppingBag, Ticket, Volume2, VolumeX, KeyRound, Eye, CupSoda, Mail } from 'lucide-react'
 import WelcomeCoupon from './components/WelcomeCoupon'
 import RoomEntrance from './components/RoomEntrance'
 import HomeTab from './components/HomeTab'
@@ -11,6 +11,7 @@ import BoyfriendModal from './components/BoyfriendModal'
 import { getTodayStr, playCuteSound } from './utils/storage'
 import { canUseCoupon, getRewardProgress } from './utils/journal'
 import StudyGifts from './components/StudyGifts'
+import { StudyNotesInbox } from './components/StudyNotes'
 import { useJournal } from './utils/useJournal'
 
 const StudyRoom3D = lazy(() => import('./components/StudyRoom3D'))
@@ -45,7 +46,7 @@ export function LocalStudy() {
   return <App state={state} dispatch={dispatch} />
 }
 
-export default function App({ state, dispatch, gifts = [], onLock, timeZone }) {
+export default function App({ state, dispatch, gifts = [], notes = [], notesReadThrough = 0, onLock, timeZone }) {
   const [showEntrance, setShowEntrance] = useState(() => onLock
     ? !window.matchMedia('(prefers-reduced-motion: reduce)').matches && state.welcomeCouponStatus === 'pending'
     : shouldPlayEntrance())
@@ -293,6 +294,7 @@ export default function App({ state, dispatch, gifts = [], onLock, timeZone }) {
   }
 
   const unusedCount = state.coupons.filter(canUseCoupon).length
+  const unreadNotes = notes.filter((note) => note.sequence > notesReadThrough).length
   const isNightTheme = goodScore < 40
 
   return (
@@ -387,6 +389,7 @@ export default function App({ state, dispatch, gifts = [], onLock, timeZone }) {
                 { id: 'focus', label: '专注', icon: Timer, running: !!focusId },
                 { id: 'shop', label: '抽卡/阁', icon: ShoppingBag },
                 { id: 'wallet', label: '卡册', icon: Ticket, badge: unusedCount },
+                ...(onLock ? [{ id: 'notes', label: '留言', icon: Mail, badge: unreadNotes }] : []),
               ].map((tab) => {
                 const Icon = tab.icon
                 const active = activeTab === tab.id
@@ -408,7 +411,7 @@ export default function App({ state, dispatch, gifts = [], onLock, timeZone }) {
                         : 'text-[#78716C] hover:bg-[#F2EEE8] hover:text-[#1C1917]'
                     }`}
                   >
-                    <Icon className="w-3.5 h-3.5 stroke-[1.7]" />
+                    <Icon className={`h-3.5 w-3.5 stroke-[1.7] ${onLock ? 'hidden min-[380px]:block' : ''}`} />
                     <span>{tab.label}</span>
                     {tab.running && <span className="size-1.5 rounded-full bg-[#C69C6D]" aria-hidden="true" />}
                     {tab.badge > 0 && (
@@ -444,6 +447,20 @@ export default function App({ state, dispatch, gifts = [], onLock, timeZone }) {
           {/* 可滚动内容区 */}
           <main ref={panelRef} className="flex-1 overflow-y-auto px-3 sm:px-5 pt-4 sm:pt-5 pb-8 no-scrollbar">
             {gifts.length > 0 && <StudyGifts gifts={gifts} onClaim={dispatch} />}
+            {onLock && activeTab === 'home' && (
+              <div className="mb-4 space-y-2">
+                <button type="button" onClick={() => setActiveTab('notes')}
+                  className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E7D8CC] bg-[#FFF8EE] px-4 py-3 text-left text-sm">
+                  <span className="flex items-center gap-2 font-semibold text-[#49332A]">
+                    <Mail className="size-4" aria-hidden="true" />书房留言
+                  </span>
+                  {unreadNotes > 0 && <span className="text-[#843E3B]">{unreadNotes} 条新留言</span>}
+                </button>
+                <p className="px-1 text-xs leading-relaxed text-[#71645D]">管理员可查看积分与流水、打卡和任务完成、专注汇总、卡券及红包状态。</p>
+              </div>
+            )}
+            {onLock && activeTab === 'notes' && <StudyNotesInbox notes={notes} readThrough={notesReadThrough}
+              dispatch={dispatch} timeZone={timeZone} />}
             {activeTab === 'home' && (
               <HomeTab
                 state={state}
