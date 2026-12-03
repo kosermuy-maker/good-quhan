@@ -58,7 +58,7 @@ function StudySession({ login, onEnd }) {
 
   return role === 'admin'
     ? <StudyAdmin snapshot={snapshot} dispatch={dispatch} onLock={lock} />
-    : <App state={snapshot.state} dispatch={dispatch} gifts={snapshot.gifts} onLock={lock} />
+    : <App state={snapshot.state} dispatch={dispatch} gifts={snapshot.gifts} onLock={lock} timeZone={login.timeZone} />
 }
 
 export default function SharedStudy({ initialInvitation }) {
@@ -109,7 +109,7 @@ export default function SharedStudy({ initialInvitation }) {
     setNotice('')
     form.reset()
     // Keep the unlock token only in memory. The saved browser credential always needs an entry code.
-    setLogin({ session: result.session, role: result.role, revision: result.revision, state: result.state, gifts: result.gifts })
+    setLogin({ session: result.session, role: result.role, timeZone: result.timeZone, revision: result.revision, state: result.state, gifts: result.gifts })
   }
 
   if (login) return <StudySession login={login} onEnd={end} />

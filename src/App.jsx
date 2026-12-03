@@ -45,7 +45,7 @@ export function LocalStudy() {
   return <App state={state} dispatch={dispatch} />
 }
 
-export default function App({ state, dispatch, gifts = [], onLock }) {
+export default function App({ state, dispatch, gifts = [], onLock, timeZone }) {
   const [showEntrance, setShowEntrance] = useState(() => onLock
     ? !window.matchMedia('(prefers-reduced-motion: reduce)').matches && state.welcomeCouponStatus === 'pending'
     : shouldPlayEntrance())
@@ -53,7 +53,7 @@ export default function App({ state, dispatch, gifts = [], onLock }) {
   const finishEntrance = useCallback(() => {
     setShowEntrance(false)
   }, [])
-  const [today, setToday] = useState(getTodayStr)
+  const [today, setToday] = useState(() => getTodayStr(undefined, timeZone))
   const [activeTab, setActiveTab] = useState('home')
   const [walletVisit, setWalletVisit] = useState({ count: 0, couponUid: null })
   useEffect(() => {
@@ -69,14 +69,14 @@ export default function App({ state, dispatch, gifts = [], onLock }) {
   const [recentUnlock, setRecentUnlock] = useState(null)
 
   useEffect(() => {
-    const refreshDay = () => setToday(getTodayStr())
+    const refreshDay = () => setToday(getTodayStr(undefined, timeZone))
     const timer = setInterval(refreshDay, 15_000)
     document.addEventListener('visibilitychange', refreshDay)
     return () => {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', refreshDay)
     }
-  }, [])
+  }, [timeZone])
 
   const showToast = useCallback((msg) => {
     setToast(msg)

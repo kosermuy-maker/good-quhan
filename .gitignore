@@ -29,3 +29,5 @@ dist-ssr
 .quhan/
 *.sqlite
 *.sqlite-*
+.cloudflare/
+.dev.vars*

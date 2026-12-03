@@ -1,32 +1,38 @@
 import assert from 'node:assert/strict'
-import { once } from 'node:events'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { digest, openStudyDatabase } from '../server/database.js'
-import { createStudyServer } from '../server/http.js'
+import { runLocalWorker } from '../server/local-runtime.js'
 
 const origin = 'https://study.example.test'
+const digest = (value) => createHash('sha256').update(value).digest('hex')
 const makeInvite = () => randomBytes(32).toString('base64url')
 
 async function start(t) {
   const dir = mkdtempSync(join(tmpdir(), 'quhan-test-'))
-  const file = join(dir, 'study.sqlite')
   const invitations = { owner: makeInvite(), admin: makeInvite() }
-  const digests = { owner: digest(invitations.owner), admin: digest(invitations.admin) }
-  const database = openStudyDatabase(file, digests)
-  const server = createStudyServer(database, origin).listen(0, '127.0.0.1')
+  let bindings = {
+    QUHAN_FRONTEND_ORIGIN: origin,
+    QUHAN_TIME_ZONE: 'Asia/Shanghai',
+    QUHAN_OWNER_INVITE_SHA256: digest(invitations.owner),
+    QUHAN_ADMIN_INVITE_SHA256: digest(invitations.admin),
+  }
+  let runtime = await runLocalWorker({ bindings, d1Persist: dir })
   t.after(async () => {
-    await new Promise((resolve) => server.close(resolve))
-    database.close()
+    await runtime.dispose()
     rmSync(dir, { recursive: true, force: true })
   })
-  await once(server, 'listening')
+
+  async function restart(overrides = {}) {
+    await runtime.dispose()
+    bindings = { ...bindings, ...overrides }
+    runtime = await runLocalWorker({ bindings, d1Persist: dir })
+  }
 
   async function request(path, { session, body, requestOrigin = origin, method = body ? 'POST' : 'GET' } = {}) {
-    const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`, {
+    const response = await runtime.dispatchFetch(new URL(path, await runtime.ready), {
       method,
       headers: {
         Origin: requestOrigin,
@@ -39,14 +45,14 @@ async function start(t) {
   }
 
   return {
-    file, digests, invitations, request,
+    restart, invitations, request,
     unlock: (role) => request('/unlock', { body: { invitation: invitations[role], code: role === 'owner' ? '520' : '1314' } }),
     action: (session, action, requestId = randomUUID()) => request('/action', { session, body: { action, requestId } }),
   }
 }
 
 test('private credentials gate both roles; codes alone, wrong role and revoked bindings are refused', async (t) => {
-  const { file, digests, invitations, request, unlock, action } = await start(t)
+  const { restart, invitations, request, unlock, action } = await start(t)
   assert.equal((await request('/unlock', { body: { code: '520' } })).status, 401)
   assert.equal((await request('/unlock', { body: { invitation: invitations.owner, code: '1314' } })).status, 401)
   assert.equal((await request('/study')).status, 401)
@@ -69,19 +75,15 @@ test('private credentials gate both roles; codes alone, wrong role and revoked b
   assert.equal((await request('/lock', { session: owner.session, method: 'POST' })).status, 200)
   assert.equal((await request('/study', { session: owner.session })).status, 401)
 
-  const rotated = openStudyDatabase(file, { owner: digests.owner, admin: digest(makeInvite()) })
-  try {
-    assert.equal(rotated.authenticate(admin.session), null)
-    assert.equal(rotated.unlock({ device: admin.device, code: '1314' }).status, 401)
-    assert.equal(rotated.unlock({ invitation: invitations.admin, code: '1314' }).status, 401)
-    assert.equal(rotated.unlock({ device: owner.device, code: '520' }).role, 'owner')
-  } finally {
-    rotated.close()
-  }
+  await restart({ QUHAN_ADMIN_INVITE_SHA256: digest(makeInvite()) })
+  assert.equal((await request('/study', { session: admin.session })).status, 401)
+  assert.equal((await request('/unlock', { body: { device: admin.device, code: '1314' } })).status, 401)
+  assert.equal((await request('/unlock', { body: { invitation: invitations.admin, code: '1314' } })).status, 401)
+  assert.equal((await request('/unlock', { body: { device: owner.device, code: '520' } })).role, 'owner')
 })
 
 test('new room starts from zero, awards welcome once across devices, and persists scores on reopen', async (t) => {
-  const { file, digests, request, unlock, action } = await start(t)
+  const { restart, request, unlock, action } = await start(t)
   const [first, second, admin] = await Promise.all([unlock('owner'), unlock('owner'), unlock('admin')])
   assert.equal(first.state.points, 0)
   assert.deepEqual(first.state.checkins, [])
@@ -105,17 +107,14 @@ test('new room starts from zero, awards welcome once across devices, and persist
   assert.equal(refreshed.state.points, 25)
   assert.equal(refreshed.state.coupons.length, 3)
 
-  const reopened = openStudyDatabase(file, digests)
-  try {
-    assert.equal(reopened.snapshot().state.points, 25)
-    assert.equal(reopened.snapshot().state.coupons.length, 3)
-  } finally {
-    reopened.close()
-  }
+  await restart()
+  const reopened = await request('/study', { session: refreshed.session })
+  assert.equal(reopened.state.points, 25)
+  assert.equal(reopened.state.coupons.length, 3)
 })
 
 test('fixed and random gift boundaries, private totals until claim, and concurrent claims credit once', async (t) => {
-  const { request, unlock, action } = await start(t)
+  const { request, unlock, action, restart } = await start(t)
   const [admin, first, second] = await Promise.all([unlock('admin'), unlock('owner'), unlock('owner')])
   for (const [min, max] of [[0, 2], [5, 4], [1, 10001], [1.1, 2], ['2', 2]]) {
     assert.equal((await action(admin.session, { type: 'sendGift', min, max, message: '测试' })).status, 400)
@@ -143,4 +142,28 @@ test('fixed and random gift boundaries, private totals until claim, and concurre
     assert.equal(third.state.history.filter((entry) => entry.reason.includes('积分红包')).length, third.gifts.length)
     assert.equal(third.state.points, balance)
   }
+  const recorded = await request('/study', { session: first.session })
+  await restart()
+  const reopened = await request('/study', { session: first.session })
+  assert.deepEqual(reopened.gifts, recorded.gifts)
+  assert.equal(reopened.state.points, balance)
+  const existing = reopened.gifts[0]
+  assert.equal((await action(second.session, { type: 'claimGift', id: existing.id })).amount, existing.amount)
+  assert.equal((await request('/study', { session: first.session })).state.points, balance)
+})
+
+test('D1 preserves every award when two different claims race with an administrative adjustment', async (t) => {
+  const { request, unlock, action } = await start(t)
+  const [admin, owner] = await Promise.all([unlock('admin'), unlock('owner')])
+  const send = (amount) => action(admin.session, { type: 'sendGift', min: amount, max: amount, message: '测试' })
+  const [first, second] = await Promise.all([send(7), send(11)])
+  const results = await Promise.all([
+    action(admin.session, { type: 'adjustPoints', delta: 10, reason: '测试加分' }),
+    action(owner.session, { type: 'claimGift', id: first.giftId }),
+    action(owner.session, { type: 'claimGift', id: second.giftId }),
+  ])
+  assert.ok(results.every((result) => result.status === 200))
+  const final = await request('/study', { session: owner.session })
+  assert.equal(final.state.points, 28)
+  assert.equal(final.state.history.length, 3)
 })

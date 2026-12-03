@@ -4,12 +4,13 @@ import { generateCouponCode, getInitialState, getTodayStr } from './storage.js'
 const LEGACY_TASK_AWARDS = { 'homework-early': 25, 'sleep-early': 30, 'eat-well': 10, 'be-sweet': 10 }
 const FOCUS_TASK_ID = 'focus-session'
 
-export function formatJournalTime(timestamp) {
+export function formatJournalTime(timestamp, timeZone) {
   return new Date(timestamp).toLocaleString('zh-CN', {
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
+    timeZone,
   })
 }
 
@@ -90,10 +91,10 @@ function giftCoupon(state, itemId, entry, source) {
   return makeCoupon(state, item, entry, source)
 }
 
-export function createStarterJournal() {
+export function createStarterJournal({ timeZone } = {}) {
   const state = getInitialState()
   state.welcomeCouponStatus = 'pending'
-  const time = formatJournalTime(Date.now())
+  const time = formatJournalTime(Date.now(), timeZone)
   for (const itemId of ['milk-tea', 'baji-card']) {
     state.coupons.push(giftCoupon(state, itemId, { id: crypto.randomUUID(), time }, 'starter'))
   }
@@ -104,9 +105,10 @@ export function applyJournalAction(state, action, {
   now = Date.now(),
   id = crypto.randomUUID(),
   random = Math.random,
+  timeZone,
 } = {}) {
-  const today = getTodayStr(new Date(now))
-  const entry = { id, time: formatJournalTime(now), timestamp: now }
+  const today = getTodayStr(new Date(now), timeZone)
+  const entry = { id, time: formatJournalTime(now, timeZone), timestamp: now }
   const result = (next, details) => ({ state: next, ...details })
 
   switch (action.type) {
@@ -177,7 +179,7 @@ export function applyJournalAction(state, action, {
       const cleared = { ...state, focusSession: null }
       if (!mode?.minutes) return result(cleared, { demo: true })
 
-      const date = getTodayStr(new Date(session.endsAt))
+      const date = getTodayStr(new Date(session.endsAt), timeZone)
       const previousAward = state.focusAwards[date] ?? 0
       const reward = Math.max(0, mode.reward - previousAward)
       const completed = state.completedDailyTasks[date] ?? []

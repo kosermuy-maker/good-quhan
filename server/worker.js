@@ -1,0 +1,89 @@
+import { digest, studyCredentials } from './credentials.js'
+import { studyDatabase } from './database.js'
+
+async function readBody(req) {
+  if (req.headers.get('content-type')?.split(';')[0] !== 'application/json') {
+    throw Object.assign(new Error(), { status: 415 })
+  }
+  const maximum = 16 * 1024
+  const reader = req.body?.getReader()
+  if (!reader) throw new SyntaxError()
+  const bytes = new Uint8Array(maximum)
+  let size = 0
+  while (true) {
+    const { value, done } = await reader.read()
+    if (done) break
+    if (size + value.length > maximum) {
+      await reader.cancel()
+      throw Object.assign(new Error(), { status: 413 })
+    }
+    bytes.set(value, size)
+    size += value.length
+  }
+  const data = JSON.parse(new TextDecoder().decode(bytes.subarray(0, size)))
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new SyntaxError()
+  return data
+}
+
+export default {
+  async fetch(req, env) {
+    const origin = req.headers.get('origin')
+    const headers = new Headers({
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      Vary: 'Origin',
+    })
+    const reply = ({ status = 200, ...body }) => Response.json(body, { headers, status })
+    if (origin && origin !== env.QUHAN_FRONTEND_ORIGIN) {
+      return reply({ status: 403, error: '此站点无法连接书房。' })
+    }
+    if (origin && origin === env.QUHAN_FRONTEND_ORIGIN) {
+      headers.set('Access-Control-Allow-Origin', origin)
+      headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+      headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type')
+      headers.set('Access-Control-Max-Age', '600')
+    }
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers })
+
+    const timeZone = env.QUHAN_TIME_ZONE || 'Asia/Shanghai'
+    const route = `${req.method} ${new URL(req.url).pathname}`
+    const invites = { owner: env.QUHAN_OWNER_INVITE_SHA256, admin: env.QUHAN_ADMIN_INVITE_SHA256 }
+    const credentials = studyCredentials(env.STUDY_DB, invites)
+    const database = studyDatabase(env.STUDY_DB, timeZone)
+    const locked = () => reply({ status: 401, error: '书房已锁定，请重新输入入口码。' })
+
+    try {
+      if (route === 'GET /health') {
+        await env.STUDY_DB.prepare('SELECT id FROM journal LIMIT 1').first()
+        return reply({ ready: true })
+      }
+      if (route === 'POST /unlock') {
+        const login = await credentials.unlock(await readBody(req))
+        if (login.status) return reply(login)
+        return reply({ ...login, ...(await database.snapshot()), timeZone })
+      }
+      const secret = req.headers.get('authorization')?.match(/^Bearer ([\w-]{43})$/)?.[1]
+      const role = await credentials.authenticate(secret)
+      if (!role) return locked()
+
+      switch (route) {
+        case 'GET /study':
+          return reply(await database.snapshot())
+        case 'POST /action': {
+          const { action, requestId } = await readBody(req)
+          if (!await credentials.authenticate(secret)) return locked()
+          return reply(await database.mutate(role, action, requestId, await digest(secret)))
+        }
+        case 'POST /lock':
+          await credentials.lock(secret)
+          return reply({ locked: true })
+        default:
+          return reply({ status: 404, error: '没有找到此页面。' })
+      }
+    } catch (error) {
+      const status = error.status ?? (error instanceof SyntaxError ? 400 : 500)
+      if (status === 500) console.error('Shared study request failed')
+      return reply({ status, error: status === 500 ? '书房暂时无法保存，请稍后再试。' : '请求格式有误或内容过大。' })
+    }
+  },
+}

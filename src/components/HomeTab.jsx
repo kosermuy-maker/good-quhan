@@ -41,7 +41,7 @@ export default function HomeTab({
   const [showCalendar, setShowCalendar] = useState(false)
 
   const checkedInToday = state.checkins.includes(today)
-  const streak = getStreakCount(state.checkins)
+  const streak = getStreakCount(state.checkins, today)
   const completedToday = state.completedDailyTasks[today] || []
   const todayFortune = state.todayFortune[today]?.replace('零点前钻进被窝', `${BEDTIME_CUTOFF}钻进被窝`)
 

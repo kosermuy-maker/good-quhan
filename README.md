@@ -34,13 +34,13 @@ npm test
 
 ## 双账号共享书房
 
-共享版使用独立的 Node.js API 与 SQLite。书房账号可签到、专注、抽卡、核销和拆红包。后台账号可加减积分、发红包和上架定制礼券。固定和随机红包每封为 1～10000 分，随机区间包含两端。领取事务会保存实际积分，并同时更新余额和积分流水。
+共享版由 Cloudflare Workers 提供 API，用 D1 保存书房、绑定和红包。书房账号可签到、专注、抽卡、核销和拆红包。后台账号可加减积分、发红包和上架定制礼券。固定和随机红包每封为 1～10000 分，随机区间包含两端。领取使用 D1 事务提交红包结果、余额、积分流水和请求回执。并发和重试会读取已保存的结果。
 
 首次创建数据库时，积分为 0，卡册里有一张奶茶券和一张吧唧券。书房账号首次完成入场会再收到一张奶茶券。换设备仍使用同一份云端进度。共享版使用单独的浏览器绑定键，原版手账继续留在原浏览器里。
 
 ### 本地运行
 
-使用 Node.js 22.13+（或更新的 LTS）和两个终端。安装依赖后，为本地测试分别生成两条邀请链接。命令会在本地终端显示含私密凭证的链接，请将它们保留在可信位置。
+使用 Node.js 24.22 或更新的 24.x LTS 和两个终端。安装依赖后，为本地测试分别生成两条邀请链接。命令会在本地终端显示含私密凭证的链接，请将它们保留在可信位置。
 
 ```bash
 npm ci
@@ -52,29 +52,45 @@ node server/create-invite.js admin http://127.0.0.1:5173/good-quhan/
 
 ```dotenv
 QUHAN_FRONTEND_ORIGIN=http://127.0.0.1:5173
-QUHAN_DB_PATH=.quhan/local.sqlite
+QUHAN_D1_LOCAL_PATH=.quhan/d1
 QUHAN_OWNER_INVITE_SHA256=<书房邀请摘要>
 QUHAN_ADMIN_INVITE_SHA256=<后台邀请摘要>
 VITE_QUHAN_API_URL=http://127.0.0.1:8787
-TZ=Asia/Shanghai
+QUHAN_TIME_ZONE=Asia/Shanghai
 ```
 
 分别启动：
 
 ```bash
-node --env-file=.env.local server/start.js
+npm run dev:worker
 npm run dev -- --host 127.0.0.1 --base /good-quhan/
 ```
 
 用两个浏览器配置或独立窗口分别打开对应邀请链接。书房入口码为 `520`，后台入口码为 `1314`。每个浏览器保存一个绑定，刷新后用入口码解锁，换设备用自己的邀请链接重新绑定。链接里的私密部分位于 URL fragment，页面读到后会从地址栏清理。入口码只能与本角色的邀请或已绑定的浏览器凭证一同使用。
 
-`npm test` 会用临时 SQLite 数据库检查身份隔离、首次发券、重启后的数据以及并发领取。测试用的凭证与部署凭证相互独立。
+`npm run dev:worker` 会启动 Miniflare 的 Workers 运行时并应用 D1 表结构，数据库保存在 `.quhan/d1`。 `npm test` 使用各自独立的临时 D1 数据库，覆盖身份隔离、跨设备首次发券、领取并发和重启后的记录。
 
-### 接入正式站
+### 部署 Cloudflare API 并接入 GitHub Pages
 
-1. 选用可运行 Node.js 且有持久磁盘的主机，运行单个 API 实例。用非 root 服务账号启动 `node --env-file=/path/to/quhan.env server/start.js`，把 `QUHAN_DB_PATH` 指向持久目录里的新 SQLite 文件。为该文件安排 SQLite 在线备份，并限制数据目录、配置和备份的访问权限。
-2. 在 API 前配置 HTTPS 反向代理，例如让 Caddy 把你的 API 域名转发到 `127.0.0.1:8787`。后端配置 `QUHAN_FRONTEND_ORIGIN=https://kosermuy-maker.github.io`，使用无路径、无末尾斜杠的完整 origin。确认 API 的 `/health` 返回 `{"ready":true}`。使用与你们打卡所在地一致的时区。
-3. 以正式站的 `https://kosermuy-maker.github.io/good-quhan/` 重新生成两条生产邀请，把各自的 SHA-256 摘要写入服务器配置。保存原始链接供各自绑定使用。替换或移除某个角色的摘要并重启 API，会注销该角色已有的绑定和会话，另一角色继续有效。
-4. 在仓库添加 Actions 变量 `QUHAN_API_URL`，值为 HTTPS API 根地址。经授权部署后，GitHub Pages 构建会启用双账号界面。未配置变量时，现有静态手账模式照常运行。
+1. 在 Cloudflare 的 **Workers & Pages** 页面确认账户使用 **Workers Free**，完成 `workers.dev` 子域设置。创建独立 D1 数据库，例如 `quhan-study`。测试与正式环境各用自己的 Worker、数据库和邀请摘要。参见 [Workers 价格](https://developers.cloudflare.com/workers/platform/pricing/) 和 [D1 价格](https://developers.cloudflare.com/d1/platform/pricing/)。
+2. 在 `server/` 目录中用 `npm exec -- cf auth login` 登录 CLI，或通过受控环境提供具有 Workers Scripts 和 D1 写权限的 API token。设置以下部署环境变量，再应用数据库迁移。`QUHAN_FRONTEND_ORIGIN` 使用精确的前端 origin，不带路径或尾斜杠。
 
-前端发布时只注入 API 地址。邀请链接、浏览器绑定凭证、API 会话凭证和数据库均留在各自的私有环境中。
+   ```bash
+   cd server
+   export QUHAN_WORKER_NAME=quhan-study-api
+   export QUHAN_D1_DATABASE_ID='填入准备好的数据库 ID'
+   export QUHAN_FRONTEND_ORIGIN=https://kosermuy-maker.github.io
+   export QUHAN_TIME_ZONE=Asia/Shanghai
+   npm exec -- cf d1 migrations apply "$QUHAN_D1_DATABASE_ID" --dir migrations
+   ```
+
+3. 用 `node create-invite.js owner https://kosermuy-maker.github.io/good-quhan/` 和对应的 `admin` 命令生成两条链接。把两个摘要写入仓库忽略的 `.env.cloudflare-secrets` 文件，只保留 `QUHAN_OWNER_INVITE_SHA256` 和 `QUHAN_ADMIN_INVITE_SHA256` 两行。私下保存两条原始链接供各自绑定。在 `server/` 里验证配置和部署。
+
+   ```bash
+   npm exec -- cf deploy --dry-run --no-provision
+   npm exec -- cf deploy --no-provision --secrets-file .env.cloudflare-secrets
+   ```
+
+4. 验证 Worker 的 `/health` 返回 `{"ready":true}`。经授权接入正式前端时，在 GitHub 仓库的 Actions 变量中设置 `QUHAN_API_URL` 为 Worker HTTPS 根地址，然后运行现有 Pages 部署流程。未设置该变量时，GitHub Pages 继续提供原来的本地手账。
+
+轮换邀请时，为该角色生成新的摘要并更新对应 Worker Secret。已有浏览器绑定和会话会因摘要不再匹配而失效，另一个角色可以继续使用自己的链接。请使用全新的邀请，避免复用已撤销的值。
