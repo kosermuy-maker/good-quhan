@@ -90,7 +90,6 @@ export function studyDatabase(db, timeZone) {
     let row = await selectSnapshot().first()
     if (!row) {
       const state = createStarterJournal({ timeZone })
-      delete state.adminPin
       await db.prepare('INSERT OR IGNORE INTO journal (id, revision, data) VALUES (1, 0, ?)')
         .bind(JSON.stringify({ state, gifts: [] })).run()
       row = await selectSnapshot().first()

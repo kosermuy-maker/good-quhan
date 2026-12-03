@@ -60,7 +60,6 @@ export function getInitialState() {
     coupons: [],
     history: [],
     soundEnabled: true,
-    adminPin: '520',
   }
 }
 
