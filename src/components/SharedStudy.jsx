@@ -19,12 +19,12 @@ function StudySession({ login, onEnd }) {
   const accept = useCallback((data) => {
     if (data.status === 401) onEnd(data.error)
     if (Number.isInteger(data.revision)) {
-      setSnapshot((current) => data.revision >= current.revision ? data : current)
+      setSnapshot((current) => data.revision >= current.revision ? { ...current, ...data } : current)
     }
   }, [onEnd])
 
-  const dispatch = useCallback(async (action) => {
-    const options = { session, body: { action, requestId: crypto.randomUUID() } }
+  const dispatch = useCallback(async (action, requestId = crypto.randomUUID()) => {
+    const options = { session, body: { action, requestId } }
     let data = await studyRequest('/action', options)
     // A lost response can be retried with the same identity without applying the action again.
     if (data.status === 0) data = await studyRequest('/action', options)
@@ -57,8 +57,9 @@ function StudySession({ login, onEnd }) {
   }, [session, accept])
 
   return role === 'admin'
-    ? <StudyAdmin snapshot={snapshot} dispatch={dispatch} onLock={lock} />
-    : <App state={snapshot.state} dispatch={dispatch} gifts={snapshot.gifts} onLock={lock} timeZone={login.timeZone} />
+    ? <StudyAdmin snapshot={snapshot} dispatch={dispatch} onLock={lock} timeZone={login.timeZone} />
+    : <App state={snapshot.state} dispatch={dispatch} gifts={snapshot.gifts} onLock={lock} timeZone={login.timeZone}
+      notes={snapshot.notes} notesReadThrough={snapshot.notesReadThrough} />
 }
 
 export default function SharedStudy({ initialInvitation }) {
@@ -109,7 +110,7 @@ export default function SharedStudy({ initialInvitation }) {
     setNotice('')
     form.reset()
     // Keep the unlock token only in memory. The saved browser credential always needs an entry code.
-    setLogin({ session: result.session, role: result.role, timeZone: result.timeZone, revision: result.revision, state: result.state, gifts: result.gifts })
+    setLogin({ session: result.session, role: result.role, timeZone: result.timeZone, revision: result.revision, state: result.state, gifts: result.gifts, notes: result.notes, notesReadThrough: result.notesReadThrough })
   }
 
   if (login) return <StudySession login={login} onEnd={end} />

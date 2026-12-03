@@ -1,3 +1,4 @@
+import { studyView } from './admin-view.js'
 import { digest, studyCredentials } from './credentials.js'
 import { studyDatabase } from './database.js'
 
@@ -54,13 +55,17 @@ export default {
 
     try {
       if (route === 'GET /health') {
-        await env.STUDY_DB.prepare('SELECT id FROM journal LIMIT 1').first()
+        await env.STUDY_DB.batch([
+          env.STUDY_DB.prepare('SELECT 1 FROM journal LIMIT 1'),
+          env.STUDY_DB.prepare('SELECT 1 FROM study_notes LIMIT 1'),
+          env.STUDY_DB.prepare('SELECT 1 FROM study_notes_read LIMIT 1'),
+        ])
         return reply({ ready: true })
       }
       if (route === 'POST /unlock') {
         const login = await credentials.unlock(await readBody(req))
         if (login.status) return reply(login)
-        return reply({ ...login, ...(await database.snapshot()), timeZone })
+        return reply(studyView(login.role, { ...login, ...(await database.snapshot()), timeZone }))
       }
       const secret = req.headers.get('authorization')?.match(/^Bearer ([\w-]{43})$/)?.[1]
       const role = await credentials.authenticate(secret)
@@ -68,11 +73,11 @@ export default {
 
       switch (route) {
         case 'GET /study':
-          return reply(await database.snapshot())
+          return reply(studyView(role, await database.snapshot()))
         case 'POST /action': {
           const { action, requestId } = await readBody(req)
           if (!await credentials.authenticate(secret)) return locked()
-          return reply(await database.mutate(role, action, requestId, await digest(secret)))
+          return reply(studyView(role, await database.mutate(role, action, requestId, await digest(secret))))
         }
         case 'POST /lock':
           await credentials.lock(secret)
