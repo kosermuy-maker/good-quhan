@@ -10,6 +10,7 @@ import WalletTab from './components/WalletTab'
 import BoyfriendModal from './components/BoyfriendModal'
 import { getTodayStr, playCuteSound } from './utils/storage'
 import { canUseCoupon, getRewardProgress } from './utils/journal'
+import StudyGifts from './components/StudyGifts'
 import { useJournal } from './utils/useJournal'
 
 const StudyRoom3D = lazy(() => import('./components/StudyRoom3D'))
@@ -39,9 +40,15 @@ function shouldPlayEntrance() {
   return !window.matchMedia('(prefers-reduced-motion: reduce)').matches && !hasSeenEntrance()
 }
 
-export default function App() {
+export function LocalStudy() {
   const [state, dispatch] = useJournal(hasSeenEntrance)
-  const [showEntrance, setShowEntrance] = useState(shouldPlayEntrance)
+  return <App state={state} dispatch={dispatch} />
+}
+
+export default function App({ state, dispatch, gifts = [], onLock }) {
+  const [showEntrance, setShowEntrance] = useState(() => onLock
+    ? !window.matchMedia('(prefers-reduced-motion: reduce)').matches && state.welcomeCouponStatus === 'pending'
+    : shouldPlayEntrance())
   const panelRef = useRef(null)
   const finishEntrance = useCallback(() => {
     setShowEntrance(false)
@@ -111,12 +118,12 @@ export default function App() {
       if (result?.error) return showToast(result.error)
       if (result?.coupon) setWelcomeCoupon(result.coupon)
       try {
-        sessionStorage.setItem(ENTRANCE_KEY, '1')
+        if (!onLock) sessionStorage.setItem(ENTRANCE_KEY, '1')
       } catch {
         // The entrance animation can still finish without session storage.
       }
     })
-  }, [showEntrance, dispatch, showToast])
+  }, [showEntrance, dispatch, showToast, onLock])
 
   const focusId = state.focusSession?.id
   const focusDeadline = state.focusSession?.endsAt
@@ -425,9 +432,9 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => setShowAdmin(true)}
+                onClick={onLock || (() => setShowAdmin(true))}
                 className="p-2 rounded-full bg-white border border-[#E7E2DA] text-[#9C7A54] hover:border-[#C69C6D] cursor-pointer"
-                title="男朋友专属控制台"
+                title={onLock ? '锁定书房' : '男朋友专属控制台'}
               >
                 <KeyRound className="w-3.5 h-3.5 stroke-[1.6]" />
               </button>
@@ -436,6 +443,7 @@ export default function App() {
 
           {/* 可滚动内容区 */}
           <main ref={panelRef} className="flex-1 overflow-y-auto px-3 sm:px-5 pt-4 sm:pt-5 pb-8 no-scrollbar">
+            {gifts.length > 0 && <StudyGifts gifts={gifts} onClaim={dispatch} />}
             {activeTab === 'home' && (
               <HomeTab
                 state={state}
@@ -489,7 +497,7 @@ export default function App() {
         )}
 
         {/* 男朋友控制台 */}
-        {showAdmin && <BoyfriendModal
+        {!onLock && showAdmin && <BoyfriendModal
           onClose={() => setShowAdmin(false)}
           adminPin={state.adminPin}
           onAdjustPoints={handleAdminAdjust}

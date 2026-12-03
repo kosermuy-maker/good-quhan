@@ -234,6 +234,9 @@ export function applyJournalAction(state, action, {
         coupons: state.coupons.map((item) => item.uid === owned.uid ? coupon : item),
       }, { coupon })
     }
+    case 'claimGiftPoints':
+      if (!Number.isSafeInteger(state.points + action.amount)) return null
+      return result(changePoints(state, action.amount, `积分红包 · ${action.message}`, entry), { delta: action.amount })
     case 'adjustPoints': {
       if (!Number.isSafeInteger(action.delta) || !action.delta || !Number.isSafeInteger(state.points + action.delta)) {
         return { error: '请输入有效的整数积分。' }
