@@ -8,7 +8,8 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node --test"
+    "test": "node --test",
+    "dev:worker": "node --env-file=.env.local server/dev.js"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
@@ -23,7 +24,12 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "esbuild": "^0.28.2",
+    "miniflare": "5.20261127.1-beta",
     "oxlint": "^1.94.0",
     "vite": "^8.4.0"
-  }
+  },
+  "workspaces": [
+    "server"
+  ]
 }

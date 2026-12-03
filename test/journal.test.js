@@ -113,3 +113,9 @@ test('entering with a legacy journal does not modify it', () => {
   const legacy = { ...getInitialState(), points: 87, coupons: [{ uid: 'existing' }] }
   assert.equal(applyJournalAction(legacy, { type: 'enterRoom' }), null)
 })
+
+test('shared check-ins use the configured calendar across the UTC date boundary', () => {
+  const now = Date.parse('2026-12-03T17:00:00Z')
+  const result = applyJournalAction(getInitialState(), { type: 'checkIn' }, { now, timeZone: 'Asia/Shanghai' })
+  assert.deepEqual(result.state.checkins, ['2026-12-04'])
+})

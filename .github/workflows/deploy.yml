@@ -32,6 +32,8 @@ jobs:
         run: npm ci
 
       - name: Build
+        env:
+          VITE_QUHAN_API_URL: ${{ vars.QUHAN_API_URL }}
         run: npm run build
 
       - name: Upload Pages artifact

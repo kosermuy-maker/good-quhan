@@ -2,25 +2,30 @@ import { DEFAULT_SHOP_ITEMS } from '../data/presets.js'
 
 export const STORAGE_KEY = 'quhan_good_girl_plan_v3'
 
-export function getTodayStr(date = new Date()) {
+export function getTodayStr(date = new Date(), timeZone) {
+  if (timeZone) {
+    const parts = new Intl.DateTimeFormat('en', {
+      timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(date)
+    const value = (type) => parts.find((part) => part.type === type).value
+    return `${value('year')}-${value('month')}-${value('day')}`
+  }
   const y = date.getFullYear()
   const m = String(date.getMonth() + 1).padStart(2, '0')
   const d = String(date.getDate()).padStart(2, '0')
   return `${y}-${m}-${d}`
 }
 
-export function getStreakCount(checkins = []) {
+export function getStreakCount(checkins = [], today = getTodayStr()) {
   if (!checkins.length) return 0
   const set = new Set(checkins)
+  const cursor = new Date(today + 'T00:00:00Z')
+  const day = () => cursor.toISOString().slice(0, 10)
+  if (!set.has(today)) cursor.setUTCDate(cursor.getUTCDate() - 1)
   let streak = 0
-  const cursor = new Date()
-  // 如果今天还没签，从昨天开始算连续签到
-  if (!set.has(getTodayStr(cursor))) {
-    cursor.setDate(cursor.getDate() - 1)
-  }
-  while (set.has(getTodayStr(cursor))) {
+  while (set.has(day())) {
     streak++
-    cursor.setDate(cursor.getDate() - 1)
+    cursor.setUTCDate(cursor.getUTCDate() - 1)
   }
   return streak
 }

@@ -22,3 +22,12 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Private shared-study configuration and database
+.env
+.env.*
+.quhan/
+*.sqlite
+*.sqlite-*
+.cloudflare/
+.dev.vars*
