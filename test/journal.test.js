@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { GACHA_COST } from '../src/data/presets.js'
-import { applyJournalAction, canUseCoupon } from '../src/utils/journal.js'
+import { applyJournalAction, canUseCoupon, createStarterJournal } from '../src/utils/journal.js'
 import { getInitialState, getTodayStr } from '../src/utils/storage.js'
 
 const morning = (day) => new Date(2026, 11, day, 9).getTime()
@@ -90,4 +90,26 @@ test('a draw charges once, applies a rebate, and records its card as a collectib
   assert.equal(canUseCoupon(outcome.coupon), false)
   assert.ok(applyJournalAction(outcome.state, draw).error)
   assert.ok(applyJournalAction(outcome.state, { type: 'useCoupon', id: outcome.coupon.uid }).error)
+})
+
+test('starter and welcome coupons are independent free vouchers across saved visits', () => {
+  const starter = createStarterJournal()
+  assert.deepEqual(starter.coupons.map(c => c.itemId), ['milk-tea', 'baji-card'])
+  let state = applyJournalAction(starter, { type: 'enterRoom' }).state
+  assert.deepEqual(state.coupons.map(c => c.itemId), ['milk-tea', 'milk-tea', 'baji-card'])
+  assert.equal(new Set(state.coupons.map(c => c.code)).size, 3)
+  for (const coupon of state.coupons) {
+    assert.ok(canUseCoupon(coupon))
+    state = applyJournalAction(state, { type: 'useCoupon', id: coupon.uid }).state
+    assert.equal(applyJournalAction(JSON.parse(JSON.stringify(state)), { type: 'enterRoom' }), null)
+  }
+  assert.ok(state.coupons.every(c => c.used))
+  assert.equal(state.points, 0)
+  assert.equal(state.totalEarned, 0)
+  assert.deepEqual(state.history, [])
+})
+
+test('entering with a legacy journal does not modify it', () => {
+  const legacy = { ...getInitialState(), points: 87, coupons: [{ uid: 'existing' }] }
+  assert.equal(applyJournalAction(legacy, { type: 'enterRoom' }), null)
 })

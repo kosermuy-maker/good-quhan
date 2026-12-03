@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { applyJournalAction } from './journal.js'
-import { loadState, saveState, STORAGE_KEY } from './storage.js'
+import { applyJournalAction, createStarterJournal } from './journal.js'
+import { getInitialState, loadState, saveState, STORAGE_KEY } from './storage.js'
 
-export function useJournal() {
-  const [state, setState] = useState(() => loadState())
+export function useJournal(hasSeenEntrance) {
+  const [state, setState] = useState(() => loadState(undefined, () =>
+    hasSeenEntrance()
+      ? { ...getInitialState(), welcomeCouponStatus: 'previous-visit' }
+      : createStarterJournal()
+  ))
   const latest = useRef(state)
 
   useEffect(() => {

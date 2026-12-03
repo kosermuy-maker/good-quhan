@@ -26,26 +26,24 @@ function fireGoldConfetti(big = false) {
   })
 }
 
-function shouldPlayEntrance() {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
+function hasSeenEntrance() {
   try {
-    return !sessionStorage.getItem(ENTRANCE_KEY)
+    return Boolean(sessionStorage.getItem(ENTRANCE_KEY))
   } catch {
-    return true
+    return false
   }
 }
 
+function shouldPlayEntrance() {
+  return !window.matchMedia('(prefers-reduced-motion: reduce)').matches && !hasSeenEntrance()
+}
+
 export default function App() {
-  const [state, dispatch] = useJournal()
+  const [state, dispatch] = useJournal(hasSeenEntrance)
   const [showEntrance, setShowEntrance] = useState(shouldPlayEntrance)
   const panelRef = useRef(null)
   const finishEntrance = useCallback(() => {
     setShowEntrance(false)
-    try {
-      sessionStorage.setItem(ENTRANCE_KEY, '1')
-    } catch {
-      // Storage may be disabled in some browsers.
-    }
   }, [])
   const [today, setToday] = useState(getTodayStr)
   const [activeTab, setActiveTab] = useState('home')
@@ -102,6 +100,19 @@ export default function App() {
     if (result?.error) showToast(result.error)
     return result?.state ? result : null
   }, [dispatch, showToast])
+
+  useEffect(() => {
+    if (showEntrance) return
+    dispatch({ type: 'enterRoom' }).then((result) => {
+      if (result?.error) return showToast(result.error)
+      if (result?.coupon) showToast('欢迎来到书房，首次入场的奶茶券已放进卡册。')
+      try {
+        sessionStorage.setItem(ENTRANCE_KEY, '1')
+      } catch {
+        // The entrance animation can still finish without session storage.
+      }
+    })
+  }, [showEntrance, dispatch, showToast])
 
   const focusId = state.focusSession?.id
   const focusDeadline = state.focusSession?.endsAt
