@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import confetti from 'canvas-confetti'
 import { Sparkles, Timer, ShoppingBag, Ticket, Volume2, VolumeX, KeyRound, Eye, CupSoda } from 'lucide-react'
+import WelcomeCoupon from './components/WelcomeCoupon'
 import RoomEntrance from './components/RoomEntrance'
 import HomeTab from './components/HomeTab'
 import FocusTab from './components/FocusTab'
@@ -26,26 +27,24 @@ function fireGoldConfetti(big = false) {
   })
 }
 
-function shouldPlayEntrance() {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
+function hasSeenEntrance() {
   try {
-    return !sessionStorage.getItem(ENTRANCE_KEY)
+    return Boolean(sessionStorage.getItem(ENTRANCE_KEY))
   } catch {
-    return true
+    return false
   }
 }
 
+function shouldPlayEntrance() {
+  return !window.matchMedia('(prefers-reduced-motion: reduce)').matches && !hasSeenEntrance()
+}
+
 export default function App() {
-  const [state, dispatch] = useJournal()
+  const [state, dispatch] = useJournal(hasSeenEntrance)
   const [showEntrance, setShowEntrance] = useState(shouldPlayEntrance)
   const panelRef = useRef(null)
   const finishEntrance = useCallback(() => {
     setShowEntrance(false)
-    try {
-      sessionStorage.setItem(ENTRANCE_KEY, '1')
-    } catch {
-      // Storage may be disabled in some browsers.
-    }
   }, [])
   const [today, setToday] = useState(getTodayStr)
   const [activeTab, setActiveTab] = useState('home')
@@ -53,6 +52,7 @@ export default function App() {
     if (panelRef.current) panelRef.current.scrollTop = 0
   }, [activeTab])
 
+  const [welcomeCoupon, setWelcomeCoupon] = useState(null)
   const [toast, setToast] = useState(null)
   const [showAdmin, setShowAdmin] = useState(false)
   const [cameraView, setCameraView] = useState({ id: 'overview' })
@@ -102,6 +102,19 @@ export default function App() {
     if (result?.error) showToast(result.error)
     return result?.state ? result : null
   }, [dispatch, showToast])
+
+  useEffect(() => {
+    if (showEntrance) return
+    dispatch({ type: 'enterRoom' }).then((result) => {
+      if (result?.error) return showToast(result.error)
+      if (result?.coupon) setWelcomeCoupon(result.coupon)
+      try {
+        sessionStorage.setItem(ENTRANCE_KEY, '1')
+      } catch {
+        // The entrance animation can still finish without session storage.
+      }
+    })
+  }, [showEntrance, dispatch, showToast])
 
   const focusId = state.focusSession?.id
   const focusDeadline = state.focusSession?.endsAt
@@ -450,6 +463,8 @@ export default function App() {
             )}
           </main>
         </aside>
+
+        {welcomeCoupon && <WelcomeCoupon coupon={welcomeCoupon} onClose={() => setWelcomeCoupon(null)} />}
 
         {/* 全局克制 Toast */}
         {toast && (

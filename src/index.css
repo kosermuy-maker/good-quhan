@@ -350,3 +350,29 @@
   38%, 58% { opacity: 1; transform: translateY(0) scale(1); }
   100% { opacity: 0; transform: translateY(-8px) scale(1.035); }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .welcome-ticket {
+    animation: welcome-ticket-arrival 3.6s ease-in-out both;
+    transform-origin: center bottom;
+  }
+
+  .welcome-ticket::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 28%, #fff4cbba 50%, transparent 72%);
+    animation: welcome-ticket-glint 1s .25s both;
+  }
+}
+
+@keyframes welcome-ticket-arrival {
+  0% { opacity: 0; transform: perspective(650px) rotateY(-105deg) translateY(8px); }
+  25%, 82% { opacity: 1; transform: perspective(650px) rotateY(0); }
+  100% { opacity: 0; transform: translateY(27px) scale(.09); }
+}
+
+@keyframes welcome-ticket-glint {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(120%); }
+}

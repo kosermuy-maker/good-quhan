@@ -59,10 +59,10 @@ export function getInitialState() {
   }
 }
 
-export function loadState(fallback) {
+export function loadState(fallback, createFresh = getInitialState) {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return fallback ?? getInitialState()
+    if (raw === null) return fallback ?? createFresh()
     const parsed = JSON.parse(raw)
     const base = getInitialState()
     return {
@@ -75,7 +75,7 @@ export function loadState(fallback) {
       },
     }
   } catch {
-    return fallback ?? getInitialState()
+    return getInitialState()
   }
 }
 

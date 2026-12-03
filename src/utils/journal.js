@@ -1,5 +1,5 @@
 import { CHECK_IN_POINTS, DAILY_FORTUNES, DEFAULT_DAILY_TASKS, FOCUS_MODES, GACHA_COST, MYSTERY_REWARDS } from '../data/presets.js'
-import { generateCouponCode, getTodayStr } from './storage.js'
+import { generateCouponCode, getInitialState, getTodayStr } from './storage.js'
 
 const LEGACY_TASK_AWARDS = { 'homework-early': 25, 'sleep-early': 30, 'eat-well': 10, 'be-sweet': 10 }
 const FOCUS_TASK_ID = 'focus-session'
@@ -85,6 +85,21 @@ function makeCoupon(state, item, entry, source) {
   }
 }
 
+function giftCoupon(state, itemId, entry, source) {
+  const item = state.shopItems.find((product) => product.id === itemId)
+  return makeCoupon(state, item, entry, source)
+}
+
+export function createStarterJournal() {
+  const state = getInitialState()
+  state.welcomeCouponStatus = 'pending'
+  const time = formatJournalTime(Date.now())
+  for (const itemId of ['milk-tea', 'baji-card']) {
+    state.coupons.push(giftCoupon(state, itemId, { id: crypto.randomUUID(), time }, 'starter'))
+  }
+  return state
+}
+
 export function applyJournalAction(state, action, {
   now = Date.now(),
   id = crypto.randomUUID(),
@@ -95,6 +110,15 @@ export function applyJournalAction(state, action, {
   const result = (next, details) => ({ state: next, ...details })
 
   switch (action.type) {
+    case 'enterRoom': {
+      // Older versions only recorded the entrance in sessionStorage until the first journal action.
+      if (state.welcomeCouponStatus === 'previous-visit') {
+        return result({ ...state, welcomeCouponStatus: 'ineligible' })
+      }
+      if (state.welcomeCouponStatus !== 'pending') return null
+      const coupon = giftCoupon(state, 'milk-tea', entry, 'welcome')
+      return result({ ...state, welcomeCouponStatus: 'issued', coupons: [coupon, ...state.coupons] }, { coupon })
+    }
     case 'checkIn': {
       if (state.checkins.includes(today)) return null
       const fortune = DAILY_FORTUNES[Math.floor(random() * DAILY_FORTUNES.length)]
