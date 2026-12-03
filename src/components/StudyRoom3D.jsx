@@ -1182,7 +1182,7 @@ export default function StudyRoom3D({
       )
       if (hit) {
         renderer.domElement.style.cursor = 'pointer'
-        setHoveredTip(hit.object.userData.tip)
+        setHoveredTip(hit.object.userData)
       } else {
         renderer.domElement.style.cursor = 'grab'
         setHoveredTip(null)
@@ -1551,10 +1551,10 @@ export default function StudyRoom3D({
       )}
 
       {/* 3D 物体悬停优雅提示条 */}
-      {hoveredTip && (
+      {hoveredTip && (hoveredTip.actionId !== 'desk-tea' || hasMilkTeaCoupon) && (
         <div className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 z-20 animate-fade-up">
           <div className="px-4 py-2 rounded-full bg-[#18161F]/85 backdrop-blur-md border border-[#D6B07B]/40 text-[#F5EFE6] text-xs tracking-wide shadow-lg whitespace-nowrap">
-            {hoveredTip}
+            {hoveredTip.tip}
           </div>
         </div>
       )}
