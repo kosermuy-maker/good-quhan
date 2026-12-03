@@ -91,6 +91,7 @@ npm run dev -- --host 127.0.0.1 --base /good-quhan/
    npm exec -- cf deploy --no-provision --secrets-file .env.cloudflare-secrets
    ```
 
-4. 验证 Worker 的 `/health` 返回 `{"ready":true}`。经授权接入正式前端时，在 GitHub 仓库的 Actions 变量中设置 `QUHAN_API_URL` 为 Worker HTTPS 根地址，然后运行现有 Pages 部署流程。未设置该变量时，GitHub Pages 继续提供原来的本地手账。
+4. 验证 Worker 的 `/health` 返回 `{"ready":true}`。经授权接入正式前端时，通过 PR 将 [`config/production.json`](config/production.json) 的 `apiUrl` 设置为已验证的 Worker HTTPS 根地址。该文件会进入公开仓库，只填写地址的 origin，凭证和邀请链接由专用配置保管。也可在 GitHub Actions 中设置 `QUHAN_API_URL`，非空变量优先于仓库配置。
+5. 回退到本地手账时，将 `apiUrl` 恢复为 `""`，同时清除可能存在的 `QUHAN_API_URL` 覆盖，然后重新发布 GitHub Pages。D1 会保留共享进度。默认空配置在没有覆盖时运行本地手账。
 
 轮换邀请时，为该角色生成新的摘要并更新对应 Worker Secret。已有浏览器绑定和会话会因摘要不再匹配而失效，另一个角色可以继续使用自己的链接。请使用全新的邀请，避免复用已撤销的值。
