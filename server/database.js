@@ -1,6 +1,7 @@
 import { applyJournalAction, createStarterJournal } from '../src/utils/journal.js'
 
 import { digest } from './credentials.js'
+import { saveGoal } from './goal.js'
 import { studyNotes } from './notes.js'
 
 const maximumGift = 10_000
@@ -81,9 +82,12 @@ export function studyDatabase(db, timeZone) {
 
   const notes = studyNotes(db)
   const selectSnapshot = () => db.prepare(`SELECT revision, data,
-    (SELECT json_group_array(json_object('id', id, 'sequence', sequence, 'body', body, 'sentAt', sent_at))
-      FROM (SELECT * FROM study_notes ORDER BY sequence DESC LIMIT 30)) AS notes,
-    COALESCE((SELECT sequence FROM study_notes_read WHERE id=1), 0) AS notesReadThrough
+    (SELECT json_group_array(json_object('id', id, 'sequence', sequence, 'body', body, 'sentAt', sent_at, 'atLamp', EXISTS (SELECT 1 FROM study_lamp_notes WHERE note_id=study_notes.id)))
+      FROM (SELECT * FROM study_notes ORDER BY sequence DESC LIMIT 30) AS study_notes) AS notes,
+    COALESCE((SELECT sequence FROM study_notes_read WHERE id=1), 0) AS notesReadThrough,
+    (SELECT json_object('id', id, 'body', body, 'sentAt', sent_at) FROM study_notes
+      WHERE EXISTS (SELECT 1 FROM study_lamp_notes WHERE note_id=study_notes.id) ORDER BY sequence DESC LIMIT 1) AS lampPaper,
+    (SELECT json_object('body', body, 'date', target_date) FROM study_goal WHERE id=1 AND body<>'') AS tomorrowGoal
     FROM journal WHERE id=1`)
 
   async function snapshot() {
@@ -94,11 +98,16 @@ export function studyDatabase(db, timeZone) {
         .bind(JSON.stringify({ state, gifts: [] })).run()
       row = await selectSnapshot().first()
     }
-    return { ...JSON.parse(row.data), revision: row.revision, notes: JSON.parse(row.notes), notesReadThrough: row.notesReadThrough }
+    return { ...JSON.parse(row.data), revision: row.revision, notes: JSON.parse(row.notes), notesReadThrough: row.notesReadThrough, tomorrowGoal: JSON.parse(row.tomorrowGoal), lampPaper: JSON.parse(row.lampPaper) }
   }
 
   async function mutate(role, action, requestId, sessionHash) {
     const type = action?.type
+    if (type === 'saveGoal') {
+      if (!text(requestId, 80)) return { status: 400, error: '请重新提交。' }
+      const result = await saveGoal(db, role, action, requestId, sessionHash)
+      return result.status ? result : await snapshot()
+    }
     if (type === 'sendNote' || type === 'readNotes') {
       if (!text(requestId, 80)) return { status: 400, error: '请重新提交。' }
       const result = type === 'sendNote'
