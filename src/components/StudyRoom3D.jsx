@@ -34,6 +34,8 @@ export default function StudyRoom3D({
   hasMilkTeaCoupon = false,
   recentUnlock = null,
   cameraView,
+  studyPhase,
+  deskLamp = false,
   onInteractObject,
 }) {
   const containerRef = useRef(null)
@@ -54,7 +56,8 @@ export default function StudyRoom3D({
       unlockedIds,
       milkTeaProgress,
       hasMilkTeaCoupon,
-      lampOn,
+      lampOn: studyPhase ? deskLamp : lampOn,
+      studyPhase,
       floorLampOn,
       candleOn,
       vinylSpinning,
@@ -63,7 +66,7 @@ export default function StudyRoom3D({
     onInteractRef.current = onInteractObject
   }, [
     goodScore, isFocusMode, homeworkLeft, unlockedIds, milkTeaProgress, hasMilkTeaCoupon, lampOn,
-    floorLampOn, candleOn, vinylSpinning, cameraView, onInteractObject,
+    floorLampOn, candleOn, vinylSpinning, cameraView, studyPhase, deskLamp, onInteractObject,
   ])
 
   const unlockAnimRef = useRef({ id: null, startTime: 0 })
@@ -153,6 +156,11 @@ export default function StudyRoom3D({
     deskLampLight.castShadow = !compact
     deskLampLight.shadow.bias = -0.001
     scene.add(deskLampLight)
+    const lampPool = new THREE.SpotLight(0xffc783, 0, 2.3, Math.PI / 4, 0.78, 2)
+    lampPool.visible = Boolean(stateRef.current.studyPhase)
+    lampPool.position.set(-2.67, 1.72, -2.44)
+    lampPool.target.position.set(-2.42, 1.09, -2.03)
+    scene.add(lampPool, lampPool.target)
 
     // 休闲区弧形落地灯暖光
     const floorLampLight = new THREE.PointLight(0xffcb8c, 2.4, 7.5, 1.6)
@@ -311,6 +319,7 @@ export default function StudyRoom3D({
     })
 
     const cat = createWindowCat()
+    let windowPerch
     ;[-1.35, 1.35].forEach((wz, idx) => {
       const wg = new THREE.Group()
       wg.position.set(-HALF_W - 0.05, 2.2, wz)
@@ -371,7 +380,8 @@ export default function StudyRoom3D({
         wg.add(miniBook)
 
         cat.group.position.set(-0.3, -1.29, 0.145)
-        wg.add(cat.group)
+        windowPerch = wg
+        windowPerch.add(cat.group)
         const catHitbox = new THREE.Mesh(
           new THREE.BoxGeometry(1.02, 0.47, 0.35),
           new THREE.MeshBasicMaterial({ visible: false })
@@ -1207,7 +1217,7 @@ export default function StudyRoom3D({
           cat.changePose()
           return
         }
-        if (actionId === 'lamp') setLampOn((p) => !p)
+        if (actionId === 'lamp' && !stateRef.current.studyPhase) setLampOn((p) => !p)
         else if (actionId === 'floorLamp') setFloorLampOn((p) => !p)
         else if (actionId === 'candle') setCandleOn((p) => !p)
         else if (actionId === 'vinyl') setVinylSpinning((p) => !p)
@@ -1248,6 +1258,7 @@ export default function StudyRoom3D({
     let inViewport = true
     let contextLost = false
     let daylight = THREE.MathUtils.clamp(stateRef.current.goodScore / 100, 0, 1)
+    let deskDim = 0
     let drawnProgress = stateRef.current.milkTeaProgress / 100
     let lastHomeworkLeft
     const burstOrigin = new THREE.Vector3()
@@ -1271,34 +1282,50 @@ export default function StudyRoom3D({
         milkTeaProgress: teaProgress,
         hasMilkTeaCoupon: teaAvailable,
         lampOn: isLampOn,
+        studyPhase: phase,
         floorLampOn: isFloorLampOn,
         candleOn: isCandleOn,
         vinylSpinning: isVinylSpinning,
         cameraView: view,
       } = stateRef.current
 
+      const catPerch = phase && isLampOn ? deskGroup : windowPerch
+      if (cat.group.parent !== catPerch) {
+        catPerch.add(cat.group)
+        if (catPerch === deskGroup) {
+          cat.group.position.set(-1.22, 1.025, 0.44)
+          cat.group.scale.setScalar(0.78)
+        } else {
+          cat.group.position.set(-0.3, -1.29, 0.145)
+          cat.group.scale.setScalar(1)
+        }
+        renderer.shadowMap.needsUpdate = true
+      }
       cat.update(focusing, t, reduced, ease)
       if (deskTea.visible !== teaAvailable) renderer.shadowMap.needsUpdate = true
       deskTea.visible = teaAvailable
       mug.visible = mugHandle.visible = !teaAvailable
 
       // 1. 昼夜室外与室内全局光影过渡
-      const targetDaylight = THREE.MathUtils.clamp(score / 100, 0, 1)
+      const targetDaylight = phase ? { day: 0.95, dusk: 0.34, night: 0 }[phase] : THREE.MathUtils.clamp(score / 100, 0, 1)
+      deskDim += ((phase && isLampOn ? 1 : 0) - deskDim) * ease
+      const roomLight = 1 - deskDim * 0.62
       daylight += (targetDaylight - daylight) * ease
       outdoor.update(reduced ? 0 : t, daylight)
       scene.fog.color.lerpColors(nightFog, dawnFog, daylight)
       dirLight.color.lerpColors(nightDir, dawnDir, daylight)
-      dirLight.intensity = 0.6 + daylight * 1.1
+      dirLight.intensity = (0.6 + daylight * 1.1) * roomLight
       hemiLight.color.lerpColors(nightHemiSky, dawnHemiSky, daylight)
-      hemiLight.intensity = 0.38 + daylight * 0.48
-      scene.environmentIntensity = 0.38 + daylight * 0.18
+      hemiLight.intensity = (0.38 + daylight * 0.48) * roomLight
+      scene.environmentIntensity = (0.38 + daylight * 0.18) * roomLight
 
       // 2. 室内三大交互灯源平滑过渡
-      const targetDeskLamp = isLampOn ? (focusing ? 4.8 : 3.5) : 0.0
+      const targetDeskLamp = !phase && isLampOn ? (focusing ? 4.8 : 3.5) : 0.0
+      lampPool.intensity += ((phase && isLampOn ? 8.6 : 0) - lampPool.intensity) * ease
       deskLampLight.intensity += (targetDeskLamp - deskLampLight.intensity) * ease
       lampShadeMat.emissiveIntensity += ((isLampOn ? 0.95 : 0.05) - lampShadeMat.emissiveIntensity) * ease
 
-      const targetFloorLamp = isFloorLampOn ? 2.5 : 0.0
+      const targetFloorLamp = isFloorLampOn ? 2.5 * roomLight : 0.0
       floorLampLight.intensity += (targetFloorLamp - floorLampLight.intensity) * ease
       flBulbMat.emissiveIntensity += ((isFloorLampOn ? 1.65 : 0.08) - flBulbMat.emissiveIntensity) * ease
 
@@ -1309,7 +1336,7 @@ export default function StudyRoom3D({
           1 + Math.sin(t * 19 + 1) * 0.14,
           1 + Math.cos(t * 12) * 0.08
         )
-        candleLight.intensity = 1.15 + Math.sin(t * 11) * 0.15
+        candleLight.intensity = (1.15 + Math.sin(t * 11) * 0.15) * roomLight
       } else {
         candleLight.intensity += ((isCandleOn ? 1.15 : 0) - candleLight.intensity) * ease
       }
@@ -1545,7 +1572,7 @@ export default function StudyRoom3D({
     <div className="relative w-full h-full select-none">
       <div ref={containerRef} className="w-full h-full" role="region" aria-label="互动 3D 书房" />
       {sceneUnavailable && (
-        <div className="room-fallback absolute inset-0 grid place-items-center px-6 text-center text-sm text-[#F4DCC4]">
+        <div data-lamp-lit={studyPhase && deskLamp ? true : undefined} className="room-fallback absolute inset-0 grid place-items-center px-6 text-center text-sm text-[#F4DCC4]">
           3D 场景暂不可用，手账、专注与兑换仍可使用。
         </div>
       )}

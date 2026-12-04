@@ -12,21 +12,27 @@ export function studyNotes(db) {
       return { status: 400, error: `请输入 1～${NOTE_LENGTH} 字的留言。` }
     }
 
+    if (action.atLamp !== undefined && typeof action.atLamp !== 'boolean') {
+      return { status: 400, error: '请选择留言位置。' }
+    }
+    const atLamp = action.atLamp === true
     const id = crypto.randomUUID()
     const now = Date.now()
     // Bump the existing sync revision only if this transaction inserted the note.
-    const [, , lookup] = await db.batch([
+    const [, , , lookup] = await db.batch([
       db.prepare(`INSERT INTO study_notes (id, request_id, body, sent_at)
         SELECT ?, ?, ?, ? WHERE ${activeSession}
         ON CONFLICT(request_id) DO NOTHING`).bind(id, requestId, body, now, sessionHash, now),
+      db.prepare('INSERT INTO study_lamp_notes (note_id) SELECT id FROM study_notes WHERE id=? AND ?')
+        .bind(id, Number(atLamp)),
       db.prepare(`UPDATE journal SET revision=revision+1 WHERE id=1
         AND EXISTS (SELECT 1 FROM study_notes WHERE id=?)`).bind(id),
-      db.prepare(`SELECT id, body FROM study_notes WHERE request_id=? AND ${activeSession}`)
+      db.prepare(`SELECT id, body, EXISTS (SELECT 1 FROM study_lamp_notes WHERE note_id=study_notes.id) AS atLamp FROM study_notes WHERE request_id=? AND ${activeSession}`)
         .bind(requestId, sessionHash, now),
     ])
     const note = lookup.results[0]
     if (!note) return lockError
-    if (note.body !== body) return { status: 409, error: '请求编号已被使用。' }
+    if (note.body !== body || Boolean(note.atLamp) !== atLamp) return { status: 409, error: '请求编号已被使用。' }
     return { noteId: note.id }
   }
 

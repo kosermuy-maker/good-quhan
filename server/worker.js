@@ -61,6 +61,8 @@ export default {
           env.STUDY_DB.prepare('SELECT 1 FROM journal LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM study_notes LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM study_notes_read LIMIT 1'),
+          env.STUDY_DB.prepare('SELECT 1 FROM study_lamp_notes LIMIT 1'),
+          env.STUDY_DB.prepare('SELECT 1 FROM study_goal LIMIT 1'),
         ])
         return reply({ ready: true })
       }

@@ -2,8 +2,9 @@
 export function studyView(role, response) {
   if (role !== 'admin' || !response.state) return response
   const { points, history, checkins, completedDailyTasks, focusStats, coupons } = response.state
+  const { tomorrowGoal: _privateGoal, ...publicResponse } = response
   return {
-    ...response,
+    ...publicResponse,
     state: {
       points,
       history: history.slice(0, 12).map(({ id, time, timestamp, reason, delta }) => ({ id, time, timestamp, reason, delta })),

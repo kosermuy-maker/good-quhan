@@ -231,3 +231,36 @@ test('admin data uses the authenticated snapshot without exposing voucher codes 
   assert.equal(used.state.coupons[0].code, owner.state.coupons[0].code)
   assert.equal((await request('/study')).status, 401)
 })
+
+test('lamp paper and private tomorrow goal leave the existing journal and gifts unchanged', async (t) => {
+  const { request, unlock, action } = await start(t)
+  const [owner, admin] = await Promise.all([unlock('owner'), unlock('admin')])
+  await action(owner.session, { type: 'enterRoom' })
+  await action(admin.session, { type: 'adjustPoints', delta: 61, reason: 'Synthetic baseline' })
+  const before = await request('/study', { session: owner.session })
+  assert.equal(before.state.coupons.length, 3)
+  assert.equal(before.state.points, 61)
+  assert.equal((await action(admin.session, { type: 'saveGoal', body: 'Private' })).status, 403)
+  const goal = { type: 'saveGoal', body: '明天做一件重要的事' }
+  const goalId = randomUUID()
+  assert.equal((await action(owner.session, goal, goalId)).tomorrowGoal.body, goal.body)
+  const sent = await action(admin.session, { type: 'sendNote', body: 'Synthetic lamp paper', atLamp: true })
+  assert.equal(sent.notes[0].atLamp, 1)
+  assert.ok(!Object.hasOwn(sent, 'tomorrowGoal'))
+  assert.equal((await action(owner.session, { type: 'sendNote', body: 'Unauthorized', atLamp: true })).status, 403)
+  await action(owner.session, { type: 'saveGoal', body: '后来保存的目标' })
+  await action(owner.session, goal, goalId)
+  const otherDevice = await unlock('owner')
+  assert.equal(otherDevice.tomorrowGoal.body, '后来保存的目标')
+  assert.deepEqual(otherDevice.state, before.state)
+  assert.deepEqual(otherDevice.gifts, before.gifts)
+})
+
+test('room phases use Beijing clock boundaries', async () => {
+  const { studyPhase } = await import('../src/utils/studyClock.js')
+  for (const [time, phase] of [
+    ['2026-12-04T21:59:59Z', 'night'], ['2026-12-04T22:00:00Z', 'day'],
+    ['2026-12-04T09:59:59Z', 'day'], ['2026-12-04T10:00:00Z', 'dusk'],
+    ['2026-12-04T11:59:59Z', 'dusk'], ['2026-12-04T12:00:00Z', 'night'],
+  ]) assert.equal(studyPhase(new Date(time)), phase)
+})

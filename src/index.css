@@ -376,3 +376,15 @@
   from { transform: translateX(-120%); }
   to { transform: translateX(120%); }
 }
+
+[data-study-phase="day"] .room-fallback {
+  background: linear-gradient(#9b807c, #534044);
+}
+
+[data-study-phase="dusk"] .room-fallback {
+  background: linear-gradient(#72546a, #302639);
+}
+
+[data-study-phase] .room-fallback[data-lamp-lit] {
+  background: radial-gradient(ellipse at 50% 78%, #745039 0%, #3b2934 42%, #1e1a28 76%);
+}
