@@ -4,6 +4,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { DECOR_ITEMS } from '../src/data/decor.js'
+import { GACHA_COST } from '../src/data/presets.js'
+import { studyWeek } from '../src/utils/studyClock.js'
 import { runLocalWorker } from '../server/local-runtime.js'
 
 const origin = 'https://study.example.test'
@@ -48,6 +51,7 @@ async function start(t) {
 
   return {
     restart, invitations, request,
+    database: () => runtime.getD1Database('STUDY_DB'),
     unlock: (role) => request('/unlock', { body: { invitation: invitations[role], code: role === 'owner' ? '520' : '1314' } }),
     action: (session, action, requestId = randomUUID()) => request('/action', { session, body: { action, requestId } }),
   }
@@ -170,14 +174,14 @@ test('D1 preserves every award when two different claims race with an administra
   assert.equal(final.state.history.length, 3)
 })
 
-test('only admin can send notes, retries deduplicate and the owner read marker never moves backwards', async (t) => {
+test('both roles can reply, retries deduplicate and each read marker only tracks incoming notes', async (t) => {
   const { request, unlock, action, restart } = await start(t)
   const [admin, owner, secondDevice] = await Promise.all([unlock('admin'), unlock('owner'), unlock('owner')])
   assert.deepEqual(owner.notes, [])
   assert.equal(owner.notesReadThrough, 0)
   const body = '合成留言 🌿\n第二行 <img src=x onerror=alert(1)>'
   const send = { type: 'sendNote', body }
-  assert.equal((await action(owner.session, send)).status, 403)
+  assert.equal((await action(owner.session, { ...send, atLamp: true })).status, 403)
   assert.equal((await request('/action', { body: { action: send, requestId: randomUUID() } })).status, 401)
   assert.equal((await action(admin.session, { ...send, body: ' '.repeat(20) })).status, 400)
   assert.equal((await action(admin.session, { ...send, body: '香'.repeat(1001) })).status, 400)
@@ -188,6 +192,7 @@ test('only admin can send notes, retries deduplicate and the owner read marker n
   assert.equal((await action(admin.session, { ...send, body: '不同内容' }, idem)).status, 409)
   const first = (await request('/study', { session: owner.session })).notes[0]
   assert.equal(first.body, body)
+  assert.equal(first.author, 'admin')
   assert.equal(first.id, sends[0].noteId)
   assert.equal(sends[0].notes.length, 1)
   assert.ok(first.sentAt > 0)
@@ -195,16 +200,147 @@ test('only admin can send notes, retries deduplicate and the owner read marker n
   assert.equal(sentAgain.status, 200)
   const latest = sentAgain.notes[0]
 
-  assert.equal((await action(admin.session, { type: 'readNotes', id: latest.id })).status, 403)
+  assert.equal((await action(admin.session, { type: 'readNotes', id: latest.id })).notesReadThrough, 0)
   assert.equal((await action(owner.session, { type: 'readNotes', id: 'missing' })).status, 404)
   assert.equal((await action(secondDevice.session, { type: 'readNotes', id: latest.id })).notesReadThrough, latest.sequence)
   assert.equal((await action(owner.session, { type: 'readNotes', id: first.id })).notesReadThrough, latest.sequence)
+  const reply = { type: 'sendNote', body: '我收到啦', replyTo: first.id }
+  assert.equal((await action(owner.session, { ...reply, replyTo: 'missing' })).status, 404)
+  const ownReply = await action(owner.session, reply)
+  assert.equal(ownReply.notes[0].replyExcerpt, body)
+  assert.equal(ownReply.notes[0].author, 'owner')
+  assert.equal(ownReply.unreadNotes, 0)
+  assert.equal((await request('/study', { session: admin.session })).unreadNotes, 1)
+  const adminRead = await action(admin.session, { type: 'readNotes', id: ownReply.noteId })
+  assert.equal(adminRead.unreadNotes, 0)
+  assert.equal(adminRead.notesReadThrough, ownReply.notes[0].sequence)
+  const older = await request(`/notes?before=${ownReply.notes[0].sequence}`, { session: admin.session })
+  assert.deepEqual(older.notes.map((note) => note.id), [latest.id, first.id])
   await restart()
   const persisted = await request('/study', { session: owner.session })
-  assert.deepEqual(persisted.notes.map((note) => note.id), [latest.id, first.id])
+  assert.deepEqual(persisted.notes.map((note) => note.id), [ownReply.noteId, latest.id, first.id])
   assert.equal(persisted.notesReadThrough, latest.sequence)
   assert.equal(persisted.state.points, 0)
   assert.deepEqual(persisted.state.history, [])
+})
+
+test('a decor point purchase is atomic and owned placements survive a new device and restart', async (t) => {
+  const { request, unlock, action, restart } = await start(t)
+  const [admin, owner, secondDevice] = await Promise.all([unlock('admin'), unlock('owner'), unlock('owner')])
+  const item = 'terracotta-plant'
+  const buy = { type: 'buyDecor', id: item }
+  const equip = { type: 'equipDecor', id: item, slot: 'desk' }
+  assert.equal((await action(owner.session, buy)).status, 409)
+  assert.equal((await action(owner.session, equip)).status, 409)
+  assert.equal((await action(admin.session, buy)).status, 403)
+  await action(admin.session, { type: 'adjustPoints', delta: 100, reason: '装扮测试' })
+  const firstRequest = randomUUID()
+  const results = await Promise.all([
+    action(owner.session, buy, firstRequest), action(secondDevice.session, buy),
+  ])
+  assert.deepEqual(results.map(({ status }) => status).sort(), [200, 409])
+  const purchased = await request('/study', { session: owner.session })
+  assert.equal(purchased.state.points, 80)
+  assert.equal(purchased.state.history.filter(({ reason }) => reason.startsWith('购买装扮')).length, 1)
+  assert.deepEqual(purchased.state.decor.owned, [item])
+  assert.equal((await action(owner.session, { ...equip, slot: 'rug' })).status, 409)
+  assert.equal((await action(owner.session, equip)).status, 200)
+  await restart()
+  assert.deepEqual((await request('/study', { session: secondDevice.session })).state.decor.equipped, { desk: item })
+  assert.equal((await action(secondDevice.session, { ...equip, id: 'porcelain-vase' })).state.points, 80)
+  assert.deepEqual((await action(secondDevice.session, { ...equip, id: null })).state.decor.equipped, {})
+})
+
+test('legacy notes keep their author, lamp placement, read progress and older pages', async (t) => {
+  const { database, unlock, request } = await start(t)
+  const db = await database()
+  const inserts = Array.from({ length: 32 }, (_, index) => db.prepare(
+    'INSERT INTO study_notes (id, request_id, body, sent_at) VALUES (?, ?, ?, ?)',
+  ).bind(`old-${index}`, `req-${index}`, `旧留言 ${index}`, index))
+  await db.batch([
+    ...inserts,
+    db.prepare("INSERT INTO study_lamp_notes (note_id) VALUES ('old-0')"),
+    db.prepare("INSERT INTO study_notes_read (id, sequence, write_id) VALUES (1, 2, 'legacy')"),
+  ])
+  const owner = await unlock('owner')
+  const admin = await unlock('admin')
+  assert.equal(owner.notes.length, 30)
+  assert.equal(owner.unreadNotes, 30)
+  assert.equal(owner.notesReadThrough, 2)
+  assert.equal(owner.hasOlderNotes, true)
+  assert.equal(owner.lampPaper.id, 'old-0')
+  assert.equal(admin.unreadNotes, 0)
+  const path = `/notes?before=${owner.notes.at(-1).sequence}`
+  assert.equal((await request(path)).status, 401)
+  const older = await request(path, { session: owner.session })
+  assert.deepEqual(older.notes.map(({ id, author, atLamp }) => [id, author, atLamp]), [
+    ['old-1', 'admin', 0], ['old-0', 'admin', 1],
+  ])
+  assert.equal(older.hasOlderNotes, false)
+})
+
+test('3D visits show committed decor, expire on departure, and leave a separate cup', async (t) => {
+  const { request, action, unlock, database, restart } = await start(t)
+  const [admin, owner, otherAdmin] = await Promise.all([unlock('admin'), unlock('owner'), unlock('admin')])
+  const id = randomUUID()
+  const requestId = randomUUID()
+  const visit = (session, type, extra = {}) => request('/visit', { session, body: { type, id, ...extra } })
+  const arrive = () => visit(admin.session, 'enter')
+  const ownerView = () => request('/visit', { session: owner.session })
+  assert.equal((await request('/visit')).status, 401)
+  assert.equal((await visit(owner.session, 'enter')).status, 403)
+  assert.equal((await ownerView()).activeUntil, null)
+  await action(owner.session, { type: 'equipDecor', id: 'porcelain-vase', slot: 'desk' })
+  await action(owner.session, { type: 'saveGoal', body: '她的私人目标' })
+  assert.deepEqual((await arrive()).equipped, { desk: 'porcelain-vase' })
+  const arrival = await ownerView()
+  assert.ok(arrival.activeUntil > Date.now())
+  assert.ok(arrival.arrivalAt > Date.now() - 6000)
+  assert.equal((await arrive()).arrivalAt, arrival.arrivalAt)
+  assert.equal((await visit(otherAdmin.session, 'wave')).status, 409)
+  assert.ok((await visit(admin.session, 'wave')).waveUntil > Date.now())
+  assert.ok((await ownerView()).waveUntil > Date.now())
+  assert.equal((await visit(admin.session, 'cup', { message: '字'.repeat(21), requestId })).status, 400)
+  const first = await visit(admin.session, 'cup', { message: '新地毯真好看', requestId })
+  const second = await visit(admin.session, 'cup', { message: '我下次再来', requestId: randomUUID() })
+  assert.deepEqual((await visit(admin.session, 'cup', { message: '新地毯真好看', requestId })).cup, second.cup)
+  assert.equal(first.cup.message, '新地毯真好看')
+  assert.equal(second.cup.expiresAt - second.cup.leftAt, 86_400_000)
+  const parallelId = randomUUID()
+  await visit(otherAdmin.session, 'enter', { id: parallelId })
+  assert.equal((await visit(otherAdmin.session, 'emoji', { id: parallelId, emoji: '🔔' })).status, 400)
+  const db = await database()
+  await db.prepare("UPDATE study_visit_effects SET sent_at=0 WHERE kind='emoji'").run()
+  const emojiRequests = await Promise.all([
+    visit(admin.session, 'emoji', { emoji: '🐈' }),
+    visit(otherAdmin.session, 'emoji', { id: parallelId, emoji: '💛' }),
+  ])
+  assert.deepEqual(emojiRequests.map(({ status }) => status).sort(), [200, 429])
+  assert.deepEqual((await ownerView()).reaction, emojiRequests.find(({ status }) => status === 200).reaction)
+  const oneLeft = await visit(admin.session, 'leave')
+  assert.ok(oneLeft.activeUntil > Date.now())
+  assert.equal(oneLeft.waveUntil, null)
+  const left = await visit(otherAdmin.session, 'leave', { id: parallelId })
+  assert.equal(left.activeUntil, null)
+  assert.equal((await arrive()).status, 409)
+  await restart()
+  const stored = await ownerView()
+  assert.deepEqual(stored.cup, second.cup)
+  assert.equal(stored.activeUntil, null)
+  assert.equal(stored.equipped, undefined)
+  const room = await request('/visit', { session: admin.session })
+  assert.deepEqual(Object.keys(room).sort(), ['activeUntil', 'arrivalAt', 'cup', 'equipped', 'reaction', 'serverTime', 'status', 'waveUntil'])
+  await (await database()).prepare('UPDATE study_visit_effects SET sent_at=0').run()
+  const quiet = await ownerView()
+  assert.equal(quiet.arrivalAt, null)
+  assert.equal(quiet.reaction, null)
+  const restartedDb = await database()
+  await restartedDb.prepare('UPDATE study_visit_cup SET left_at=0').run()
+  assert.equal((await ownerView()).cup, null)
+  const late = randomUUID()
+  await visit(admin.session, 'enter', { id: late })
+  await restartedDb.prepare('UPDATE study_visits SET expires_at=0 WHERE id=?').bind(late).run()
+  assert.equal((await ownerView()).activeUntil, null)
 })
 
 test('admin data uses the authenticated snapshot without exposing voucher codes or homework text', async (t) => {
@@ -263,4 +399,98 @@ test('room phases use Beijing clock boundaries', async () => {
     ['2026-12-04T09:59:59Z', 'day'], ['2026-12-04T10:00:00Z', 'dusk'],
     ['2026-12-04T11:59:59Z', 'dusk'], ['2026-12-04T12:00:00Z', 'night'],
   ]) assert.equal(studyPhase(new Date(time)), phase)
+})
+
+test('reward rollout preserves a pre-update room, reprices only presets and commits one concurrent award', async (t) => {
+  const { database, restart, request, unlock, action } = await start(t)
+  const owner = await unlock('owner')
+  const admin = await unlock('admin')
+  assert.deepEqual([owner.state.roomRewards.compensation, owner.state.roomRewards.free], [null, 1])
+
+  const db = await database()
+  const writeRoom = async (targetDb, room) => targetDb.prepare('UPDATE journal SET data=?, revision=revision+1 WHERE id=1')
+    .bind(JSON.stringify(room)).run()
+  const { roomRewards: _newFeature, ...state } = owner.state
+  const priorPrices = [100, 150, 120, 80, 180, 200, 300]
+  const custom = { id: randomUUID(), name: '自定义', cost: 81 }
+  const oldRoom = {
+    state: {
+      ...state, points: 425, totalEarned: 500, welcomeCouponStatus: 'issued',
+      history: Array.from({ length: 50 }, (_, index) => ({ id: `old-${index}`, delta: index + 1 })),
+      checkins: ['2026-11-01'], homeworkList: [{ id: 'private', text: '旧书房任务' }],
+      coupons: state.coupons.map((coupon, i) => i ? coupon : { ...coupon, used: true, usedAt: '11月1日' }),
+      shopItems: [...state.shopItems.map((item, i) => ({ ...item, cost: priorPrices[i] })), custom],
+      decor: { owned: ['ruby-rug'], equipped: { desk: 'porcelain-vase', rug: 'ruby-rug' } },
+    },
+    gifts: [{ id: 'old-gift', amount: 8, claimedAt: 1 }],
+  }
+  await db.prepare('DROP TABLE study_visit_effects').run()
+  await writeRoom(db, oldRoom)
+  await restart()
+  assert.equal((await request('/health')).ready, true)
+
+  const [first, second] = await Promise.all([unlock('owner'), unlock('owner')])
+  const { roomRewards, shopItems, decor, ...preserved } = first.state
+  const { shopItems: _oldPrices, decor: _oldDecor, ...oldState } = oldRoom.state
+  assert.deepEqual(preserved, oldState)
+  assert.deepEqual(first.gifts, oldRoom.gifts)
+  assert.deepEqual(shopItems.map((item) => item.cost), [200, 270, 215, 145, 325, 360, 540, 81])
+  assert.deepEqual(shopItems.at(-1), custom)
+  assert.equal(GACHA_COST, 90)
+  assert.deepEqual(DECOR_ITEMS.filter(({ limited }) => !limited).map(({ cost }) => cost), [0, 20, 35, 40, 45, 55, 50])
+  assert.deepEqual(decor.equipped, oldRoom.state.decor.equipped)
+  assert.deepEqual(decor.owned, ['ruby-rug', roomRewards.compensation])
+  assert.ok(DECOR_ITEMS.some((item) => item.id === roomRewards.compensation && item.cost > 0))
+  assert.deepEqual(second.state, first.state)
+
+  const requestId = randomUUID()
+  const freeDraw = { type: 'drawMoon', allowPoints: false }
+  const results = await Promise.all([
+    action(first.session, freeDraw, requestId),
+    action(second.session, freeDraw),
+  ])
+  assert.deepEqual(results.map(({ status }) => status).sort(), [200, 409])
+  const winner = results.find(({ status }) => status === 200)
+  assert.ok([3, 5, 8].includes(winner.moonDays))
+  assert.equal(winner.state.points, oldRoom.state.points)
+  assert.equal(winner.state.roomRewards.free, 0)
+  assert.equal((await request('/study', { session: first.session })).state.roomRewards.free, 0)
+  assert.equal((await action(admin.session, freeDraw)).status, 403)
+
+  const paid = { type: 'drawMoon', allowPoints: true }
+  const paidId = randomUUID()
+  const beforePaid = { ...winner.state, roomRewards: { ...winner.state.roomRewards, days: 29 } }
+  const restartedDb = await database()
+  await writeRoom(restartedDb, { ...oldRoom, state: beforePaid })
+  const [draw, repeat] = await Promise.all([
+    action(first.session, paid, paidId),
+    action(second.session, paid, paidId),
+  ])
+  assert.equal(draw.moonDays, repeat.moonDays)
+  assert.equal(draw.state.points, 365)
+  assert.equal(draw.state.roomRewards.days, 29 + draw.moonDays - 30)
+  assert.equal(draw.state.coupons.filter(({ itemId }) => itemId === 'moon-card').length, 1)
+  assert.deepEqual(draw.state.coupons.slice(1), oldRoom.state.coupons)
+  assert.deepEqual(draw.state.history.slice(1), oldRoom.state.history)
+  assert.equal(draw.state.history[0].delta, -60)
+  const used = await action(first.session, { type: 'useCoupon', id: draw.state.coupons[0].uid })
+  assert.equal(used.coupon.used, true)
+
+  const finding = { type: 'findWeekly', finding: 'bookmark' }
+  const hits = await Promise.all([action(first.session, finding), action(second.session, finding)])
+  assert.deepEqual(hits.map(({ status }) => status).sort(), [200, 409])
+  const afterFinding = hits.find(({ status }) => status === 200)
+  assert.equal(afterFinding.state.points, 368)
+  const week = studyWeek()
+  const aged = { ...afterFinding.state, roomRewards: { ...afterFinding.state.roomRewards, freeWeek: week - 5, claimed: { bookmark: week - 1 } } }
+  await writeRoom(restartedDb, { ...oldRoom, state: aged })
+  assert.equal((await request('/study', { session: first.session })).state.roomRewards.free, 2)
+  assert.equal((await action(first.session, finding)).delta, 3)
+
+  const allOwned = { ...oldRoom.state, decor: { ...oldRoom.state.decor, owned: DECOR_ITEMS.filter(({ cost }) => cost > 0).map(({ id }) => id) } }
+  await writeRoom(restartedDb, { ...oldRoom, state: allOwned })
+  const limited = (await unlock('owner')).state
+  assert.equal(limited.roomRewards.compensation, 'lavender-cushion')
+  assert.deepEqual(limited.decor.equipped, allOwned.decor.equipped)
+  assert.ok(limited.decor.owned.includes('lavender-cushion'))
 })

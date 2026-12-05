@@ -1,5 +1,6 @@
-import { CHECK_IN_POINTS, DAILY_FORTUNES, DEFAULT_DAILY_TASKS, FOCUS_MODES, GACHA_COST, MYSTERY_REWARDS } from '../data/presets.js'
+import { CHECK_IN_POINTS, currentShopPrices, DAILY_FORTUNES, DEFAULT_DAILY_TASKS, FOCUS_MODES, GACHA_COST, MYSTERY_REWARDS } from '../data/presets.js'
 import { generateCouponCode, getInitialState, getTodayStr } from './storage.js'
+import { DECOR_ITEMS, DECOR_SLOTS, ownsDecor } from '../data/decor.js'
 
 const LEGACY_TASK_AWARDS = { 'homework-early': 25, 'sleep-early': 30, 'eat-well': 10, 'be-sweet': 10 }
 const FOCUS_TASK_ID = 'focus-session'
@@ -56,17 +57,18 @@ export function getRewardProgress(points, item) {
   }
 }
 
-function changePoints(state, delta, reason, entry, earnedDelta = Math.max(0, delta)) {
+export function changePoints(state, delta, reason, entry, earnedDelta = Math.max(0, delta), limitHistory = true) {
   if (!delta) return state
+  const history = [{ ...entry, delta, reason }, ...state.history]
   return {
     ...state,
     points: state.points + delta,
     totalEarned: Math.max(0, state.totalEarned + earnedDelta),
-    history: [{ ...entry, delta, reason }, ...state.history].slice(0, 50),
+    history: limitHistory ? history.slice(0, Math.max(50, state.history.length)) : history,
   }
 }
 
-function makeCoupon(state, item, entry, source) {
+export function makeCoupon(state, item, entry, source) {
   let code = generateCouponCode()
   while (state.coupons.some((coupon) => coupon.code === code)) code = generateCouponCode()
   return {
@@ -202,8 +204,29 @@ export function applyJournalAction(state, action, {
           : state.completedDailyTasks,
       }, { delta: reward })
     }
+    case 'buyDecor': {
+      const item = DECOR_ITEMS.find(({ id }) => id === action.id)
+      if (!item || item.limited) return { error: '没有找到这件装扮。' }
+      if (ownsDecor(state.decor, item)) return { error: '这件装扮已经拥有了。' }
+      if (state.points < item.cost) return { error: '当前积分不足。' }
+      return result({
+        ...changePoints(state, -item.cost, `购买装扮：${item.name}`, entry),
+        decor: { equipped: state.decor?.equipped ?? {}, owned: [...(state.decor?.owned ?? []), item.id] },
+      }, { decorId: item.id, delta: -item.cost })
+    }
+    case 'equipDecor': {
+      if (!Object.hasOwn(DECOR_SLOTS, action.slot)) return { error: '没有找到这个摆放位置。' }
+      const item = DECOR_ITEMS.find(({ id }) => id === action.id)
+      if (action.id !== null && (!item || item.slot !== action.slot || !ownsDecor(state.decor, item))) {
+        return { error: '需要先拥有适合这个位置的装扮。' }
+      }
+      const equipped = { ...state.decor?.equipped }
+      if (action.id === null) delete equipped[action.slot]
+      else equipped[action.slot] = item.id
+      return result({ ...state, decor: { owned: state.decor?.owned ?? [], equipped } })
+    }
     case 'redeem': {
-      const item = state.shopItems.find((product) => product.id === action.id)
+      const item = currentShopPrices(state.shopItems).find((product) => product.id === action.id)
       if (!item || state.points < item.cost) return { error: '当前积分不足，或这张礼券已下架。' }
       const reward = item.isMystery
         ? { ...item, name: '神秘盲盒 · 已揭晓', subtitle: MYSTERY_REWARDS[Math.floor(random() * MYSTERY_REWARDS.length)] }
@@ -215,7 +238,7 @@ export function applyJournalAction(state, action, {
       }, { coupon })
     }
     case 'draw': {
-      if (state.points < GACHA_COST) return { error: '当前积分不足，攒够 50 分就能抽卡。' }
+      if (state.points < GACHA_COST) return { error: `当前积分不足，攒够 ${GACHA_COST} 分就能抽卡。` }
       const picked = pickGachaCard(random)
       const rebate = picked.bonusPoints ?? 0
       const reward = { ...picked, redeemable: !rebate }

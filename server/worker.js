@@ -1,6 +1,7 @@
 import { studyView } from './admin-view.js'
 import { digest, studyCredentials } from './credentials.js'
 import { studyDatabase } from './database.js'
+import { studyVisits } from './visits.js'
 
 async function readBody(req) {
   if (req.headers.get('content-type')?.split(';')[0] !== 'application/json') {
@@ -52,6 +53,7 @@ export default {
     const entryCodes = { owner: env.QUHAN_OWNER_ENTRY_CODE, admin: env.QUHAN_ADMIN_ENTRY_CODE }
     const credentials = studyCredentials(env.STUDY_DB, invites, entryCodes)
     const database = studyDatabase(env.STUDY_DB, timeZone)
+    const visits = studyVisits(env.STUDY_DB)
     const locked = () => reply({ status: 401, error: '书房已锁定，请重新输入入口码。' })
 
     try {
@@ -63,13 +65,24 @@ export default {
           env.STUDY_DB.prepare('SELECT 1 FROM study_notes_read LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM study_lamp_notes LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM study_goal LIMIT 1'),
+          env.STUDY_DB.prepare('SELECT 1 FROM study_note_details LIMIT 1'),
+          env.STUDY_DB.prepare('SELECT 1 FROM study_admin_notes_read LIMIT 1'),
+          env.STUDY_DB.prepare('SELECT 1 FROM study_visits LIMIT 1'),
+          env.STUDY_DB.prepare('SELECT 1 FROM study_visit_cup LIMIT 1'),
+          env.STUDY_DB.prepare('SELECT 1 FROM study_visit_effects LIMIT 1'),
         ])
         return reply({ ready: true })
       }
       if (route === 'POST /unlock') {
         const login = await credentials.unlock(await readBody(req))
         if (login.status) return reply(login)
-        return reply(studyView(login.role, { ...login, ...(await database.snapshot()), timeZone }))
+        let snapshot = await database.snapshot(login.role)
+        if (login.role === 'owner' && snapshot.state.roomRewards?.freeWeek == null) {
+          const reward = await database.mutate('owner', { type: 'syncRoomRewards' }, crypto.randomUUID(), await digest(login.session))
+          if (reward.status) return reply(reward)
+          snapshot = await database.snapshot('owner')
+        }
+        return reply(studyView(login.role, { ...login, ...snapshot, timeZone }))
       }
       const secret = req.headers.get('authorization')?.match(/^Bearer ([\w-]{43})$/)?.[1]
       const role = await credentials.authenticate(secret)
@@ -77,7 +90,14 @@ export default {
 
       switch (route) {
         case 'GET /study':
-          return reply(studyView(role, await database.snapshot()))
+          return reply(studyView(role, await database.snapshot(role)))
+        case 'GET /notes':
+          return reply(await database.olderNotes(Number(new URL(req.url).searchParams.get('before'))))
+        case 'GET /visit':
+          return reply(await visits.snapshot(role))
+        case 'POST /visit':
+          if (role !== 'admin') return reply({ status: 403, error: '此账号不能通过后台来访。' })
+          return reply(await visits.update(await readBody(req), await digest(secret)))
         case 'POST /action': {
           const { action, requestId } = await readBody(req)
           if (!await credentials.authenticate(secret)) return locked()

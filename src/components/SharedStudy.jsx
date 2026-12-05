@@ -3,6 +3,7 @@ import { BookOpen } from 'lucide-react'
 import App from '../App'
 import { DEVICE_KEY, readInvitation, studyRequest } from '../utils/sharedApi'
 import StudyAdmin from './StudyAdmin'
+import { useVisitSignals } from '../utils/useVisitSignals'
 
 function readDevice() {
   try {
@@ -14,6 +15,7 @@ function readDevice() {
 
 function StudySession({ login, onEnd }) {
   const [snapshot, setSnapshot] = useState(login)
+  const [notebookVisible, setNotebookVisible] = useState(false)
   const { role, session } = login
 
   const accept = useCallback((data) => {
@@ -37,6 +39,19 @@ function StudySession({ login, onEnd }) {
     void studyRequest('/lock', { session, method: 'POST' })
   }, [session, onEnd])
 
+  const loadOlderNotes = useCallback(async (before) => {
+    const data = await studyRequest(`/notes?before=${before}`, { session })
+    accept(data)
+    return data
+  }, [session, accept])
+
+  const requestVisit = useCallback(async (body, keepalive = false) => {
+    const data = await studyRequest('/visit', { session, body, keepalive })
+    if (!keepalive) accept(data)
+    return data
+  }, [session, accept])
+  const visitSignals = useVisitSignals(requestVisit, role === 'owner')
+
   useEffect(() => {
     let active = true
     let pending = false
@@ -47,19 +62,23 @@ function StudySession({ login, onEnd }) {
       pending = false
       if (active) accept(data)
     }
-    const timer = setInterval(refresh, 2500)
+    if (notebookVisible) void refresh()
+    const timer = setInterval(refresh, notebookVisible ? 2500 : 8000)
     document.addEventListener('visibilitychange', refresh)
     return () => {
       active = false
       clearInterval(timer)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [session, accept])
+  }, [session, accept, notebookVisible])
 
   return role === 'admin'
-    ? <StudyAdmin snapshot={snapshot} dispatch={dispatch} onLock={lock} timeZone={login.timeZone} />
+    ? <StudyAdmin snapshot={snapshot} dispatch={dispatch} onLock={lock} timeZone={login.timeZone}
+      loadOlderNotes={loadOlderNotes} onNotebookView={setNotebookVisible} requestVisit={requestVisit} />
     : <App state={snapshot.state} dispatch={dispatch} gifts={snapshot.gifts} onLock={lock} timeZone={login.timeZone}
-      notes={snapshot.notes} notesReadThrough={snapshot.notesReadThrough} tomorrowGoal={snapshot.tomorrowGoal} lampPaper={snapshot.lampPaper} />
+      notes={snapshot.notes} notesReadThrough={snapshot.notesReadThrough} unreadNotes={snapshot.unreadNotes}
+      hasOlderNotes={snapshot.hasOlderNotes} loadOlderNotes={loadOlderNotes} onNotebookView={setNotebookVisible}
+      tomorrowGoal={snapshot.tomorrowGoal} lampPaper={snapshot.lampPaper} visitSignals={visitSignals} />
 }
 
 export default function SharedStudy({ initialInvitation }) {
@@ -110,7 +129,8 @@ export default function SharedStudy({ initialInvitation }) {
     setNotice('')
     form.reset()
     // Keep the unlock token only in memory. The saved browser credential always needs an entry code.
-    setLogin({ session: result.session, role: result.role, timeZone: result.timeZone, revision: result.revision, state: result.state, gifts: result.gifts, notes: result.notes, notesReadThrough: result.notesReadThrough, tomorrowGoal: result.tomorrowGoal, lampPaper: result.lampPaper })
+    const { device: _device, ...session } = result
+    setLogin(session)
   }
 
   if (login) return <StudySession login={login} onEnd={end} />

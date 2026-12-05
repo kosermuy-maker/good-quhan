@@ -4,6 +4,7 @@
 
 - **线上预览**：https://kosermuy-maker.github.io/good-quhan/
 - **仓库地址**：https://github.com/kosermuy-maker/good-quhan
+- [双人书房后续路线图](docs/shared-study-roadmap.md)
 
 ## 本地开发
 

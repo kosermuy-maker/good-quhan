@@ -1,0 +1,47 @@
+.study-notebook {
+  border: 1px solid #846149;
+  border-radius: 1rem 1.4rem 1.4rem 1rem;
+  background: #654636;
+  padding: 0 .55rem .55rem;
+  box-shadow: 0 8px 20px #4b2b251a;
+  perspective: 950px;
+}
+
+.study-notebook__header {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  padding: .85rem .65rem;
+  color: #fff2d9;
+}
+
+.study-notebook__paper {
+  animation: notebook-open 420ms cubic-bezier(.16,.7,.28,1) both;
+  transform-origin: left center;
+  border-radius: .45rem .95rem .95rem .45rem;
+  background: linear-gradient(90deg, #e9d3b5, #fff8e9 1.1rem);
+  color: #392b24;
+  padding: clamp(.9rem, 4vw, 1.35rem);
+}
+
+.study-notebook__draft {
+  display: block;
+  margin-top: .35rem;
+  width: 100%;
+  border: 1px solid #d9bfa2;
+  border-radius: .6rem;
+  padding: .4rem .65rem;
+  background: repeating-linear-gradient(#fffdf6 0 1.55rem, #f0e1cc 1.55rem calc(1.55rem + 1px));
+  background-position: 0 .4rem;
+  line-height: calc(1.55rem + 1px);
+  resize: vertical;
+}
+
+@keyframes notebook-open {
+  from { opacity: .25; transform: rotateY(-50deg) translateX(.4rem); }
+  to { opacity: 1; transform: rotateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .study-notebook__paper { animation: none; }
+}

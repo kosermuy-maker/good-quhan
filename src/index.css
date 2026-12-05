@@ -388,3 +388,68 @@
 [data-study-phase] .room-fallback[data-lamp-lit] {
   background: radial-gradient(ellipse at 50% 78%, #745039 0%, #3b2934 42%, #1e1a28 76%);
 }
+
+.room-marker {
+  position: absolute;
+  left: 28%;
+  top: 44%;
+  z-index: 5;
+  display: grid;
+  width: 0;
+  height: 0;
+  place-items: center;
+  pointer-events: none;
+}
+
+.room-marker-bookmark { left: 62%; top: 60%; }
+.room-marker-bookmark[data-spot='1'] { left: 47%; top: 67%; }
+.room-marker-bookmark[data-spot='2'] { left: 69%; top: 46%; }
+
+.room-finding {
+  position: absolute;
+  display: grid;
+  min-width: 44px;
+  min-height: 44px;
+  place-items: center;
+  border: 1px solid #d1ab74;
+  border-radius: 50%;
+  background: #3b2a2be8;
+  color: #ffe4a7;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.room-finding:focus-visible {
+  outline: 2px solid #ffe4a7;
+  outline-offset: 2px;
+}
+
+.visit-window-glow {
+  position: absolute;
+  width: clamp(9rem, 28vw, 19rem);
+  aspect-ratio: 1;
+  background: radial-gradient(ellipse, #ffcb8366, #ffc47929 35%, transparent 70%);
+  animation: visit-window-glow 3.5s ease-out both;
+}
+
+.visit-window-emoji {
+  position: absolute;
+  font-size: 1.6rem;
+  z-index: 1;
+  animation: visit-window-emoji 3.5s ease-out both;
+}
+
+@keyframes visit-window-glow {
+  0% { opacity: .8; }
+  100% { opacity: 0; }
+}
+
+@keyframes visit-window-emoji {
+  0% { transform: translate(16px, -14px); opacity: 1; }
+  100% { transform: translate(30px, -55px); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .visit-window-glow, .visit-window-emoji { animation: none; }
+  .visit-window-emoji { transform: translate(20px, -24px); }
+}
