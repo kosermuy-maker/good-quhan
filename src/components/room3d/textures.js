@@ -312,6 +312,35 @@ export function createLaptopScreenTexture() {
   return tex
 }
 
+export function createVisitScreenTexture(waving) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 320
+  const ctx = canvas.getContext('2d')
+  const bg = ctx.createRadialGradient(256, 124, 35, 256, 160, 310)
+  bg.addColorStop(0, '#ffe6b1')
+  bg.addColorStop(1, '#c47e61')
+  ctx.fillStyle = bg
+  ctx.fillRect(0, 0, 512, 320)
+  ctx.fillStyle = '#fff5da'
+  ctx.beginPath()
+  ctx.roundRect(28, 35, 456, 250, 24)
+  ctx.fill()
+  ctx.fillStyle = '#9b4b43'
+  ctx.font = '52px serif'
+  ctx.textAlign = 'center'
+  ctx.fillText(waving ? '✦' : '♥', 256, 122)
+  ctx.fillStyle = '#593328'
+  ctx.font = 'bold 52px "Microsoft YaHei", sans-serif'
+  ctx.fillText(waving ? '嗨，我来啦' : '他来看你了', 256, 190)
+  ctx.fillStyle = '#825440'
+  ctx.font = '26px "Microsoft YaHei", sans-serif'
+  ctx.fillText(waving ? '隔着书桌和你打招呼' : '此刻正在书房里', 256, 241)
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  return texture
+}
+
 // 7. 吧唧徽章卡面纹理（星芒玫瑰金全息质感）
 export function createBajiArtTexture() {
   const canvas = document.createElement('canvas')

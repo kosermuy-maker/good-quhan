@@ -3,6 +3,7 @@ import { BookOpen } from 'lucide-react'
 import App from '../App'
 import { DEVICE_KEY, readInvitation, studyRequest } from '../utils/sharedApi'
 import StudyAdmin from './StudyAdmin'
+import { useVisitSignals } from '../utils/useVisitSignals'
 
 function readDevice() {
   try {
@@ -44,6 +45,13 @@ function StudySession({ login, onEnd }) {
     return data
   }, [session, accept])
 
+  const requestVisit = useCallback(async (body, keepalive = false) => {
+    const data = await studyRequest('/visit', { session, body, keepalive })
+    if (!keepalive) accept(data)
+    return data
+  }, [session, accept])
+  const visitSignals = useVisitSignals(requestVisit, role === 'owner')
+
   useEffect(() => {
     let active = true
     let pending = false
@@ -66,11 +74,11 @@ function StudySession({ login, onEnd }) {
 
   return role === 'admin'
     ? <StudyAdmin snapshot={snapshot} dispatch={dispatch} onLock={lock} timeZone={login.timeZone}
-      loadOlderNotes={loadOlderNotes} onNotebookView={setNotebookVisible} />
+      loadOlderNotes={loadOlderNotes} onNotebookView={setNotebookVisible} requestVisit={requestVisit} />
     : <App state={snapshot.state} dispatch={dispatch} gifts={snapshot.gifts} onLock={lock} timeZone={login.timeZone}
       notes={snapshot.notes} notesReadThrough={snapshot.notesReadThrough} unreadNotes={snapshot.unreadNotes}
       hasOlderNotes={snapshot.hasOlderNotes} loadOlderNotes={loadOlderNotes} onNotebookView={setNotebookVisible}
-      tomorrowGoal={snapshot.tomorrowGoal} lampPaper={snapshot.lampPaper} />
+      tomorrowGoal={snapshot.tomorrowGoal} lampPaper={snapshot.lampPaper} visitSignals={visitSignals} />
 }
 
 export default function SharedStudy({ initialInvitation }) {

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { giftPoints } from '../utils/giftPoints'
 import StudyNotes from './StudyNotes'
 import StudyAdminData from './StudyAdminData'
+import StudyVisit from './StudyVisit'
 
 const field = 'w-full rounded-xl border border-[#DFCEB8] bg-white px-3 py-2'
 const button = 'rounded-xl bg-[#40332D] px-4 py-2.5 text-white disabled:opacity-50'
@@ -9,8 +10,9 @@ const card = 'space-y-3 rounded-2xl border border-[#E7D8CC] bg-white/70 p-5'
 
 const tabs = [['controls', '积分与礼券'], ['notes', '笔记本'], ['data', '书房数据']]
 
-export default function StudyAdmin({ snapshot, dispatch, onLock, timeZone, loadOlderNotes, onNotebookView }) {
+export default function StudyAdmin({ snapshot, dispatch, onLock, timeZone, loadOlderNotes, onNotebookView, requestVisit }) {
   const [tab, setTab] = useState('controls')
+  const [visiting, setVisiting] = useState(false)
   const [mode, setMode] = useState('fixed')
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState('')
@@ -26,6 +28,9 @@ export default function StudyAdmin({ snapshot, dispatch, onLock, timeZone, loadO
     setBusy(false)
   }
 
+  if (visiting) return <StudyVisit requestVisit={requestVisit} timeZone={timeZone}
+    onBack={() => { setVisiting(false); onNotebookView(tab === 'notes') }} />
+
   return (
     <main className="min-h-dvh bg-[#FAF4EB] px-4 py-8 text-[#30241F]">
       <div className="mx-auto max-w-lg space-y-4">
@@ -36,6 +41,8 @@ export default function StudyAdmin({ snapshot, dispatch, onLock, timeZone, loadO
           </div>
           <button type="button" className="rounded-lg border border-[#DFCEB8] px-3 py-2 text-sm" onClick={onLock}>锁定后台</button>
         </header>
+        <button type="button" className="w-full rounded-xl bg-[#624338] px-4 py-3 text-left font-serif-cn text-base font-semibold text-[#FFF4E5]"
+          onClick={() => { onNotebookView(false); setVisiting(true) }}>去她书房看看</button>
         <nav aria-label="后台栏目" className="grid grid-cols-3 gap-1 rounded-xl border border-[#E7D8CC] bg-[#F6EBDF] p-1">
           {tabs.map(([id, label]) => (
             <button key={id} type="button" aria-pressed={tab === id} onClick={() => { setTab(id); onNotebookView(id === 'notes') }}

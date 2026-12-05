@@ -8,6 +8,7 @@ import {
   createRugTexture,
   createPaintingTexture,
   createLaptopScreenTexture,
+  createVisitScreenTexture,
 } from './room3d/textures'
 import {
   createMilkTeaModel,
@@ -41,6 +42,10 @@ export default function StudyRoom3D({
   notebookUnread = false,
   decor,
   onDecorStatus,
+  visitorView = false,
+  visitorActive = false,
+  visitorWaving = false,
+  visitorCup = false,
   onInteractObject,
 }) {
   const containerRef = useRef(null)
@@ -70,11 +75,16 @@ export default function StudyRoom3D({
       notebookOpen,
       notebookUnread,
       decor,
+      visitorView,
+      visitorActive,
+      visitorWaving,
+      visitorCup,
     }
     onInteractRef.current = onInteractObject
   }, [
     goodScore, isFocusMode, homeworkLeft, unlockedIds, milkTeaProgress, hasMilkTeaCoupon, lampOn,
-    floorLampOn, candleOn, vinylSpinning, cameraView, studyPhase, deskLamp, notebookOpen, notebookUnread, decor, onInteractObject,
+    floorLampOn, candleOn, vinylSpinning, cameraView, studyPhase, deskLamp, notebookOpen, notebookUnread, decor,
+    visitorView, visitorActive, visitorWaving, visitorCup, onInteractObject,
   ])
   const decorStatusRef = useRef(onDecorStatus)
 
@@ -508,15 +518,45 @@ export default function StudyRoom3D({
         map: screenTex,
         emissiveMap: screenTex,
         emissive: 0xffffff,
-        emissiveIntensity: 0.65,
+        emissiveIntensity: stateRef.current.studyPhase ? .15 : .65,
         roughness: 0.18,
       })
     )
     lapScreen.position.set(0, 0.22, 0.01)
     lapScreenPivot.add(lapScreen)
+    const arrival = new THREE.MeshBasicMaterial({ map: createVisitScreenTexture(false), toneMapped: false })
+    const greeting = new THREE.MeshBasicMaterial({ map: createVisitScreenTexture(true), toneMapped: false })
+    const arrivalScreen = new THREE.Mesh(lapScreen.geometry, arrival)
+    arrivalScreen.position.copy(lapScreen.position)
+    arrivalScreen.position.z += .002
+    arrivalScreen.visible = false
+    lapScreenPivot.add(arrivalScreen)
+    const screenGlow = new THREE.PointLight(0xffc999, 0, 1.1, 2)
+    screenGlow.position.set(0, .29, .21)
+    laptopGroup.add(screenGlow)
     laptopGroup.add(lapScreenPivot)
     registerHitbox(lapLid, 'homework', '学习工作台 · 点击管理今日任务与作业')
     deskGroup.add(laptopGroup)
+
+    const visitMug = new THREE.Group()
+    visitMug.position.set(-.72, 1.026, .48)
+    visitMug.visible = false
+    const mugGlaze = new THREE.MeshStandardMaterial({ color: 0xb77666, roughness: .35 })
+    const mugShape = new THREE.Mesh(new THREE.LatheGeometry([
+      new THREE.Vector2(0, 0), new THREE.Vector2(.073, 0), new THREE.Vector2(.081, .016),
+      new THREE.Vector2(.086, .149), new THREE.Vector2(.081, .161), new THREE.Vector2(.073, .16),
+      new THREE.Vector2(.067, .027), new THREE.Vector2(0, .019),
+    ], 24), mugGlaze)
+    mugShape.castShadow = true
+    const visitHandle = new THREE.Mesh(new THREE.TorusGeometry(.045, .012, 8, 20), mugGlaze)
+    visitHandle.position.set(.096, .088, 0)
+    const cupCard = new THREE.Mesh(new THREE.BoxGeometry(.13, .005, .095),
+      new THREE.MeshStandardMaterial({ color: 0xf8dfb9, roughness: .84 }))
+    cupCard.position.set(.117, .006, .063)
+    cupCard.rotation.y = .28
+    visitMug.add(mugShape, visitHandle, cupCard)
+    deskGroup.add(visitMug)
+    registerHitbox(mugShape, 'visit-cup', '来访马克杯 · 看看他留下的话')
 
     // 展开的精装笔记本 + 鎏金钢笔
     const noteBook = new THREE.Group()
@@ -1236,6 +1276,13 @@ export default function StudyRoom3D({
     const raycaster = new THREE.Raycaster()
     const pointer = new THREE.Vector2()
     let downPos = { x: 0, y: 0 }
+    const canInteract = ({ object }) => {
+      const { visitorView: visiting, visitorCup: cup, hasMilkTeaCoupon: tea } = stateRef.current
+      const { actionId } = object.userData
+      if (visiting) return actionId === 'cat'
+      if (object === teaHitbox) return tea
+      return actionId !== 'visit-cup' || cup
+    }
 
     const updatePointer = (e) => {
       const rect = renderer.domElement.getBoundingClientRect()
@@ -1247,12 +1294,12 @@ export default function StudyRoom3D({
       if (e.pointerType === 'touch') return
       updatePointer(e)
       raycaster.setFromCamera(pointer, camera)
-      const hit = raycaster.intersectObjects(interactables, false).find(
-        ({ object }) => object !== teaHitbox || stateRef.current.hasMilkTeaCoupon
-      )
+      const hit = raycaster.intersectObjects(interactables, false).find(canInteract)
       if (hit) {
         renderer.domElement.style.cursor = 'pointer'
-        setHoveredTip(hit.object.userData)
+        const { actionId, tip } = hit.object.userData
+        const arrivalTip = hit.object === lapLid && (stateRef.current.visitorActive || stateRef.current.visitorWaving)
+        setHoveredTip({ actionId, tip: arrivalTip ? '电脑亮了 · 看看谁来了' : tip })
       } else {
         renderer.domElement.style.cursor = 'grab'
         setHoveredTip(null)
@@ -1268,9 +1315,7 @@ export default function StudyRoom3D({
       if (dist > 6) return
       updatePointer(e)
       raycaster.setFromCamera(pointer, camera)
-      const hit = raycaster.intersectObjects(interactables, false).find(
-        ({ object }) => object !== teaHitbox || stateRef.current.hasMilkTeaCoupon
-      )
+      const hit = raycaster.intersectObjects(interactables, false).find(canInteract)
       if (hit) {
         const { actionId } = hit.object.userData
         if (actionId === 'cat') {
@@ -1502,6 +1547,15 @@ export default function StudyRoom3D({
       }
 
       const settings = stateRef.current
+      const actualArrival = settings.visitorActive || settings.visitorWaving
+      lapScreen.visible = !actualArrival
+      arrivalScreen.visible = actualArrival
+      arrivalScreen.material = settings.visitorWaving ? greeting : arrival
+      screenGlow.intensity = THREE.MathUtils.lerp(screenGlow.intensity, actualArrival ? .55 : 0, ease)
+      if (visitMug.visible !== settings.visitorCup) {
+        visitMug.visible = settings.visitorCup
+        renderer.shadowMap.needsUpdate = true
+      }
       bookmark.visible = settings.notebookUnread
       pageSpine.rotation.z = motion.matches ? 0 : THREE.MathUtils.lerp(pageSpine.rotation.z, settings.notebookOpen ? Math.PI * .97 : 0, 1 - Math.exp(-delta * 10))
       if (roomDecor && lastDecor !== settings.decor) {
@@ -1654,6 +1708,12 @@ export default function StudyRoom3D({
         }
       })
       resources.forEach((resource) => resource.dispose())
+      for (const material of [arrival, greeting]) {
+        if (!resources.has(material)) {
+          material.map.dispose()
+          material.dispose()
+        }
+      }
       environmentTarget.dispose()
       pmrem.dispose()
       renderer.dispose()

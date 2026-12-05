@@ -10,10 +10,11 @@ export function readInvitation() {
   return invitation
 }
 
-export async function studyRequest(path, { session, body, method = body ? 'POST' : 'GET' } = {}) {
+export async function studyRequest(path, { session, body, method = body ? 'POST' : 'GET', keepalive = false } = {}) {
   try {
     const response = await fetch(sharedApi + path, {
       method,
+      keepalive,
       headers: {
         ...(session ? { Authorization: `Bearer ${session}` } : {}),
         ...(body ? { 'Content-Type': 'application/json' } : {}),

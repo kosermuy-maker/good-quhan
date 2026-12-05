@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import confetti from 'canvas-confetti'
-import { Sparkles, Timer, ShoppingBag, Ticket, Volume2, VolumeX, KeyRound, Eye, CupSoda, BookOpen, LampDesk, Armchair } from 'lucide-react'
+import { Sparkles, Timer, ShoppingBag, Ticket, Volume2, VolumeX, KeyRound, Eye, CupSoda, BookOpen, LampDesk, Armchair, Coffee, Monitor } from 'lucide-react'
 import WelcomeCoupon from './components/WelcomeCoupon'
 import RoomEntrance from './components/RoomEntrance'
 import HomeTab from './components/HomeTab'
@@ -52,7 +52,7 @@ export function LocalStudy() {
 
 export default function App({
   state, dispatch, gifts = [], notes = [], notesReadThrough = 0, unreadNotes = 0, hasOlderNotes,
-  loadOlderNotes, onNotebookView, tomorrowGoal, lampPaper, onLock, timeZone,
+  loadOlderNotes, onNotebookView, tomorrowGoal, lampPaper, onLock, timeZone, visitSignals,
 }) {
   const [showEntrance, setShowEntrance] = useState(() => onLock
     ? !window.matchMedia('(prefers-reduced-motion: reduce)').matches && state.welcomeCouponStatus === 'pending'
@@ -67,6 +67,10 @@ export default function App({
   const [decorStatus, setDecorStatus] = useState('loading')
   const [deskLamp, setDeskLamp] = useState(false)
   const [paperOpen, setPaperOpen] = useState(false)
+  const [visitDetailsOpen, setVisitDetailsOpen] = useState(false)
+  const visitorActive = Boolean(visitSignals?.active)
+  const visitorWaving = Boolean(visitSignals?.waving)
+  const visitorCup = visitSignals?.cup
   const [phase, setPhase] = useState(() => studyPhase())
   useEffect(() => {
     if (!onLock) return
@@ -99,6 +103,10 @@ export default function App({
     setCameraPreset('notebook')
     requestAnimationFrame(() => panelRef.current?.scrollIntoView({ block: 'nearest' }))
   }, [setCameraPreset])
+  const openVisitDetails = useCallback(() => {
+    setVisitDetailsOpen(true)
+    requestAnimationFrame(() => panelRef.current?.scrollIntoView({ block: 'nearest' }))
+  }, [])
   const [recentUnlock, setRecentUnlock] = useState(null)
 
   useEffect(() => {
@@ -227,6 +235,8 @@ export default function App({
         showToast('已切换法式香薰蜡烛烛光')
       } else if (actionId === 'vinyl') {
         showToast('已切换黑胶唱片机播放状态')
+      } else if (actionId === 'visit-cup' || (actionId === 'homework' && (visitorActive || visitorWaving))) {
+        openVisitDetails()
       } else if (actionId === 'homework') {
         setActiveTab('home')
         setCameraPreset('desk')
@@ -253,7 +263,8 @@ export default function App({
         }
       }
     },
-    [state.soundEnabled, goodScore, unlocked3DIds, milkTeaProgress, openMilkTeaWallet, openNotebook, setCameraPreset, showToast, onLock, toggleDeskLamp, phase]
+    [state.soundEnabled, goodScore, unlocked3DIds, milkTeaProgress, openMilkTeaWallet, openNotebook, openVisitDetails,
+      setCameraPreset, showToast, onLock, toggleDeskLamp, phase, visitorActive, visitorWaving]
   )
 
   const handleCheckIn = async () => {
@@ -365,6 +376,9 @@ export default function App({
               deskLamp={deskLamp}
               notebookOpen={activeTab === 'notes'}
               notebookUnread={unreadNotes > 0}
+              visitorActive={visitorActive}
+              visitorWaving={visitorWaving}
+              visitorCup={Boolean(visitorCup)}
               decor={roomDecor}
               onDecorStatus={setDecorStatus}
               onInteractObject={handleInteract3D}
@@ -374,6 +388,12 @@ export default function App({
           {trialItem && decorStatus === 'ready' && <button type="button" aria-label="退出试摆" onClick={() => previewDecor(null)}
             className="absolute left-3 top-20 z-20 flex min-h-9 items-center gap-2 rounded-full bg-[#3F302D]/90 px-3 text-xs text-[#FFF4E2]">
             <span>试摆 · {trialItem.name}</span><span className="border-l border-white/30 pl-2">退出</span>
+          </button>}
+          {(visitorActive || visitorWaving) && !trialItem && <button type="button"
+            onClick={() => { setCameraPreset('desk'); openVisitDetails() }}
+            className="absolute left-3 top-20 z-20 flex min-h-9 max-w-[48%] items-center gap-1.5 rounded-full bg-[#6A493B] px-2.5 text-left text-xs text-[#FFF4E2]">
+            <Monitor className="size-4 shrink-0" aria-hidden="true" />
+            <span role="status">{visitorWaving ? '他在电脑上打了个招呼' : '他来看你了'}</span>
           </button>}
           {onLock && (
             <button type="button" aria-pressed={deskLamp} onClick={toggleDeskLamp}
@@ -513,6 +533,21 @@ export default function App({
           {/* 可滚动内容区 */}
           <main ref={panelRef} className="flex-1 overflow-y-auto px-3 sm:px-5 pt-4 sm:pt-5 pb-8 no-scrollbar">
             {gifts.length > 0 && <StudyGifts gifts={gifts} onClaim={dispatch} />}
+            {(visitorCup || (visitDetailsOpen && (visitorActive || visitorWaving))) &&
+              <section className="mb-4 rounded-2xl border border-[#D5B0A0] bg-[#FFF1E2] p-4 text-[#49332A]">
+                {visitorCup ? <>
+                  <button type="button" aria-expanded={visitDetailsOpen} onClick={() => setVisitDetailsOpen((open) => !open)}
+                    className="flex items-center gap-2 text-sm font-semibold">
+                    <Coffee className="size-4" aria-hidden="true" /> 他在桌上留了一个马克杯
+                  </button>
+                  {visitDetailsOpen && <div className="mt-2 space-y-1.5 pl-6 text-sm">
+                    <time dateTime={new Date(visitorCup.leftAt).toISOString()}>{new Intl.DateTimeFormat('zh-CN', {
+                      timeZone, month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit',
+                    }).format(visitorCup.leftAt)} 来过</time>
+                    {visitorCup.message && <p className="wrap-anywhere">{visitorCup.message}</p>}
+                  </div>}
+                </> : <p className="text-sm font-semibold">{visitorWaving ? '嗨，我来啦。' : '他正在探望书房。'}</p>}
+              </section>}
             {onLock && deskLamp && lampPaper && (
               <section className="mb-4 rounded-2xl border border-[#D5B88F] bg-[#FFF3DE] p-4 text-[#49332A]">
                 <button type="button" aria-expanded={paperOpen} onClick={() => setPaperOpen((value) => !value)} className="text-sm font-semibold underline-offset-4 hover:underline">
