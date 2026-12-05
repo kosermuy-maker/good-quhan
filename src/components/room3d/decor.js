@@ -5,7 +5,8 @@ import { DECOR_ITEMS } from '../../data/decor'
 export async function loadRoomDecor(anchors) {
   const { scene } = await new GLTFLoader().loadAsync(decorUrl)
   const objects = DECOR_ITEMS.map((item) => {
-    const object = scene.getObjectByName(item.id)
+    const model = scene.getObjectByName(item.model ?? item.id)
+    const object = item.model ? model?.clone(true) : model
     if (!object) throw new Error(`Missing room decoration: ${item.id}`)
     const { parent, position, rotation = 0 } = anchors[item.slot]
     object.visible = false
@@ -13,6 +14,14 @@ export async function loadRoomDecor(anchors) {
     object.rotation.y = rotation
     object.traverse((child) => {
       if (!child.isMesh) return
+      if (item.model) {
+        const recolor = (material) => {
+          const copy = material.clone()
+          copy.color?.set(item.color)
+          return copy
+        }
+        child.material = Array.isArray(child.material) ? child.material.map(recolor) : recolor(child.material)
+      }
       child.castShadow = item.slot !== 'rug'
       child.receiveShadow = true
     })

@@ -1,6 +1,6 @@
 export const CHECK_IN_POINTS = 4
 export const DAILY_POINTS_TARGET = 34
-export const GACHA_COST = 50
+export const GACHA_COST = 90
 export const BEDTIME_CUTOFF = '凌晨 2 点前'
 
 export const FOCUS_MODES = [
@@ -68,7 +68,7 @@ export const DEFAULT_SHOP_ITEMS = [
     name: '任意手摇奶茶礼券',
     enName: 'SIGNATURE MILK TEA',
     subtitle: '品牌、甜度、加料全由你指定，凭券即刻安排',
-    cost: 100,
+    cost: 200,
     icon: 'cup',
     tag: '最受欢迎',
     tone: 'cream',
@@ -79,7 +79,7 @@ export const DEFAULT_SHOP_ITEMS = [
     name: '法式切片小蛋糕券',
     enName: 'PATISSERIE CAKE',
     subtitle: '草莓奶油、提拉米苏或巴斯克，乖乖写完作业的嘉奖',
-    cost: 150,
+    cost: 270,
     icon: 'cake',
     tag: '甜品限定',
     tone: 'rose',
@@ -90,7 +90,7 @@ export const DEFAULT_SHOP_ITEMS = [
     name: '心愿吧唧 / 谷子券',
     enName: 'COLLECTIBLE BADGE',
     subtitle: '自选一枚心仪吧唧或周边谷子，凭券即刻安排入手',
-    cost: 120,
+    cost: 215,
     icon: 'badge',
     tag: '二次元必换',
     tone: 'rose',
@@ -101,7 +101,7 @@ export const DEFAULT_SHOP_ITEMS = [
     name: '肩颈舒缓与专属顺毛券',
     enName: 'PRIVATE RELAXATION',
     subtitle: '15 分钟专属肩颈按摩，附赠全程无条件夸夸',
-    cost: 80,
+    cost: 145,
     icon: 'feather',
     tag: '轻松兑换',
     tone: 'stone',
@@ -112,7 +112,7 @@ export const DEFAULT_SHOP_ITEMS = [
     name: '精品零食补给箱',
     enName: 'CURATED SNACK BOX',
     subtitle: '任选三款心仪零食，火速配送至手边',
-    cost: 180,
+    cost: 325,
     icon: 'package',
     tag: '追剧良伴',
     tone: 'amber',
@@ -123,7 +123,7 @@ export const DEFAULT_SHOP_ITEMS = [
     name: '神秘盲盒礼遇券',
     enName: 'MYSTERY EDITION',
     subtitle: '兑换瞬间即刻开奖，解锁未知约会或惊喜好物',
-    cost: 200,
+    cost: 360,
     icon: 'gift',
     tag: '惊喜盲盒',
     tone: 'obsidian',
@@ -135,7 +135,7 @@ export const DEFAULT_SHOP_ITEMS = [
     name: '心动大餐指定权',
     enName: 'CHEF TABLE INVITE',
     subtitle: '日料、火锅、烤肉或西餐，今晚的菜单全听你的',
-    cost: 300,
+    cost: 540,
     icon: 'utensils',
     tag: '终极犒劳',
     tone: 'gold',
@@ -189,4 +189,11 @@ export function getLevelInfo(totalEarned) {
     ? Math.min(100, Math.round(((totalEarned - current.minPoints) / (next.minPoints - current.minPoints)) * 100))
     : 100
   return { current, next, progress }
+}
+
+export function currentShopPrices(items) {
+  return items.map((item) => {
+    const preset = DEFAULT_SHOP_ITEMS.find(({ id }) => id === item.id)
+    return preset && item.cost !== preset.cost ? { ...item, cost: preset.cost } : item
+  })
 }

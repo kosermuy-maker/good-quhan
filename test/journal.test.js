@@ -15,9 +15,9 @@ function completeFocus(state, modeId, now) {
   return finished
 }
 
-test('three target days earn 102 points and only one 100-point reward can be redeemed', () => {
+test('normal income stays at 34 points per target day and milk tea costs 200', () => {
   let state = getInitialState()
-  for (const day of [1, 2, 3]) {
+  for (const day of [1, 2, 3, 4, 5, 6]) {
     const now = morning(day)
     state = applyJournalAction(state, { type: 'checkIn' }, { now }).state
     assert.equal(applyJournalAction(state, { type: 'checkIn' }, { now }), null)
@@ -31,10 +31,10 @@ test('three target days earn 102 points and only one 100-point reward can be red
   }
 
   const redeem = { type: 'redeem', id: 'milk-tea' }
-  const redeemed = applyJournalAction(state, redeem, { now: morning(3) })
-  assert.equal(redeemed.state.points, 2)
+  const redeemed = applyJournalAction(state, redeem, { now: morning(6) })
+  assert.equal(redeemed.state.points, 4)
   assert.equal(redeemed.state.coupons.length, 1)
-  assert.equal(redeemed.state.history[0].delta, -100)
+  assert.equal(redeemed.state.history[0].delta, -200)
   assert.ok(applyJournalAction(redeemed.state, redeem).error)
 
   const use = { type: 'useCoupon', id: redeemed.coupon.uid }
@@ -118,4 +118,29 @@ test('shared check-ins use the configured calendar across the UTC date boundary'
   const now = Date.parse('2026-12-03T17:00:00Z')
   const result = applyJournalAction(getInitialState(), { type: 'checkIn' }, { now, timeZone: 'Asia/Shanghai' })
   assert.deepEqual(result.state.checkins, ['2026-12-04'])
+})
+
+test('Beijing Monday resets both finds and the moon puzzle uses the exact prize thresholds', async () => {
+  const { studyWeek } = await import('../src/utils/studyClock.js')
+  const { moonPrize } = await import('../src/data/roomRewards.js')
+  const { newRoomRewards, updateRoomRewards } = await import('../server/room-rewards.js')
+  const sunday = Date.UTC(2026, 11, 6, 15, 59)
+  const monday = Date.UTC(2026, 11, 6, 16)
+  assert.equal(studyWeek(new Date(monday)), studyWeek(new Date(sunday)) + 1)
+  const state = { ...getInitialState(), roomRewards: newRoomRewards() }
+  const star = { type: 'findWeekly', finding: 'star' }
+  const bookmark = { type: 'findWeekly', finding: 'bookmark' }
+  const run = (state, action, now) => updateRoomRewards(state, action, { now, draw: () => 0, id: crypto.randomUUID(), timeZone: 'Asia/Shanghai' })
+  assert.ok(run(state, star, Date.UTC(2026, 11, 6, 4)).error)
+  const evening = run(state, star, sunday)
+  assert.equal(evening.state.roomRewards.free, 1)
+  assert.equal(evening.state.points, 3)
+  assert.ok(run(evening.state, star, sunday).error)
+  const together = run(evening.state, bookmark, sunday)
+  assert.equal(together.state.points, 6)
+  assert.ok(run(together.state, bookmark, sunday).error)
+  const next = run(together.state, star, monday)
+  assert.equal(next.state.points, 9)
+  assert.equal(next.state.roomRewards.free, 2)
+  assert.deepEqual([0, 49, 50, 84, 85, 99].map(moonPrize), [3, 3, 5, 5, 8, 8])
 })

@@ -1,7 +1,10 @@
+import { currentShopPrices } from '../src/data/presets.js'
+import { WEEKLY_FINDINGS } from '../src/data/roomRewards.js'
 import { applyJournalAction, createStarterJournal } from '../src/utils/journal.js'
 
 import { digest } from './credentials.js'
 import { saveGoal } from './goal.js'
+import { newRoomRewards, roomRewardsView, updateRoomRewards } from './room-rewards.js'
 import { noteJoins, noteJson, notebookPageSize, studyNotes } from './notes.js'
 
 const maximumGift = 10_000
@@ -24,6 +27,9 @@ const rules = {
     useCoupon: (a) => text(a.id, 100),
     toggleSound: () => true,
     claimGift: (a) => text(a.id, 64),
+    syncRoomRewards: () => true,
+    findWeekly: (a) => Object.hasOwn(WEEKLY_FINDINGS, a.finding),
+    drawMoon: (a) => typeof a.allowPoints === 'boolean',
     buyDecor: (a) => text(a.id, 64),
     equipDecor: (a) => (a.id === null || text(a.id, 64)) && text(a.slot, 64),
   },
@@ -48,6 +54,15 @@ function nextRoom(current, action, { now, id, draw, timeZone }) {
   const { state, gifts } = current
 
   switch (action.type) {
+    case 'syncRoomRewards':
+    case 'findWeekly':
+    case 'drawMoon': {
+      const result = updateRoomRewards(state, action, { now, id, draw, timeZone })
+      if (result?.error) return { error: { status: 409, error: result.error } }
+      if (!result) return { details: {} }
+      const { state: updated, ...details } = result
+      return { next: { state: updated, gifts }, details }
+    }
     case 'sendGift': {
       const gift = { id, minimum: action.min, maximum: action.max, message: action.message.trim(), sentAt: now, amount: null, claimedAt: null }
       return { next: { state, gifts: [gift, ...gifts] }, details: { giftId: id } }
@@ -103,7 +118,7 @@ export function studyDatabase(db, timeZone) {
   async function snapshot(role) {
     let row = await selectSnapshot(role).first()
     if (!row) {
-      const state = createStarterJournal({ timeZone })
+      const state = { ...createStarterJournal({ timeZone }), roomRewards: newRoomRewards() }
       await db.prepare('INSERT OR IGNORE INTO journal (id, revision, data) VALUES (1, 0, ?)')
         .bind(JSON.stringify({ state, gifts: [] })).run()
       row = await selectSnapshot(role).first()
@@ -134,10 +149,13 @@ export function studyDatabase(db, timeZone) {
     }
     if (!rules[role][type](action) || !text(requestId, 80)) return { status: 400, error: '请检查填写的内容。' }
     const payload = await digest(JSON.stringify(action))
-    const now = Date.now()
     const id = crypto.randomUUID()
-    let candidate
-    const draw = (min, max) => (candidate ??= secureInteger(min, max))
+    const candidates = new Map()
+    const draw = (min, max) => {
+      const range = `${min}:${max}`
+      if (!candidates.has(range)) candidates.set(range, secureInteger(min, max))
+      return candidates.get(range)
+    }
     for (let attempt = 0; attempt < 8; attempt++) {
       const [room, receipt] = await db.batch([
         selectRoom(),
@@ -150,7 +168,7 @@ export function studyDatabase(db, timeZone) {
         if (previous.payload !== payload) return { status: 409, error: '请求编号已被使用。' }
         return { ...JSON.parse(previous.result), ...current }
       }
-      const { next, details, error } = nextRoom(current, action, { now, id, draw, timeZone })
+      const { next, details, error } = nextRoom(current, action, { now: Date.now(), id, draw, timeZone })
       if (error) return error
       if (!next) return { ...details, ...current }
 
@@ -175,4 +193,15 @@ export function studyDatabase(db, timeZone) {
   }
 
   return { snapshot, mutate, olderNotes: notes.older }
+}
+
+// Project current prices and this week's allowance without rewriting historical room data.
+export function ownerRoomView(response) {
+  if (!response.state) return response
+  const { state } = response
+  return { ...response, state: {
+    ...state,
+    shopItems: currentShopPrices(state.shopItems),
+    roomRewards: roomRewardsView(state),
+  } }
 }

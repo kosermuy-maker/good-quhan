@@ -1,4 +1,4 @@
-import { DEFAULT_SHOP_ITEMS } from '../data/presets.js'
+import { currentShopPrices, DEFAULT_SHOP_ITEMS } from '../data/presets.js'
 
 export const STORAGE_KEY = 'quhan_good_girl_plan_v3'
 
@@ -72,7 +72,7 @@ export function loadState(fallback, createFresh = getInitialState) {
     return {
       ...base,
       ...parsed,
-      shopItems: parsed.shopItems?.length ? parsed.shopItems : base.shopItems,
+      shopItems: parsed.shopItems?.length ? currentShopPrices(parsed.shopItems) : base.shopItems,
       focusStats: {
         ...base.focusStats,
         ...(parsed.focusStats || {}),

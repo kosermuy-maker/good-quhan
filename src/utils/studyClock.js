@@ -8,3 +8,11 @@ export function studyPhase(date = new Date()) {
   if (hour < 6 || hour >= 20) return 'night'
   return hour < 18 ? 'day' : 'dusk'
 }
+
+// Week zero starts on a Beijing Monday. The integer also gives the bookmark rotation.
+const firstMonday = Date.UTC(1970, 0, 5)
+const weekMs = 7 * 24 * 60 * 60 * 1000
+
+export function studyWeek(date = new Date()) {
+  return Math.floor((date.getTime() + 8 * 60 * 60 * 1000 - firstMonday) / weekMs)
+}

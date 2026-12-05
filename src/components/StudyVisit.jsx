@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Coffee, Hand, RefreshCw } from 'lucide-react'
+import { ArrowLeft, Coffee, RefreshCw } from 'lucide-react'
 import { studyPhase } from '../utils/studyClock'
-import { VISIT_CUP_LENGTH, VISIT_HEARTBEAT } from '../utils/visits'
+import { VISIT_CUP_LENGTH, VISIT_EMOJIS, VISIT_HEARTBEAT } from '../utils/visits'
 
 const StudyRoom3D = lazy(() => import('./StudyRoom3D'))
 const cameras = [['overview', '全景书房'], ['desk', '书桌特写'], ['cat', '看看小猫']]
@@ -57,11 +57,11 @@ export default function StudyVisit({ requestVisit, onBack, timeZone }) {
     }
   }, [requestVisit])
 
-  async function interact(type) {
+  async function interact(type, emoji) {
     const id = visit.current
     if (busy || !id) return
     setBusy(true)
-    const body = { type, id }
+    const body = { type, id, ...(type === 'emoji' ? { emoji } : {}) }
     if (type === 'cup') {
       const text = message.trim()
       const requestId = retryCup.current?.text === text ? retryCup.current.requestId : crypto.randomUUID()
@@ -81,7 +81,7 @@ export default function StudyVisit({ requestVisit, onBack, timeZone }) {
       retryCup.current = null
       setMessage('')
     }
-    setNotice({ refresh: '布置已刷新。', wave: '已经在她的电脑上打了个招呼。', cup: '马克杯已留在她桌上，会放一天。' }[type])
+    setNotice({ refresh: '布置已刷新。', emoji: '表情已送出。', cup: '马克杯已留在她桌上，会放一天。' }[type])
   }
 
   const cupTime = room?.cup && new Intl.DateTimeFormat('zh-CN', {
@@ -110,10 +110,13 @@ export default function StudyVisit({ requestVisit, onBack, timeZone }) {
           </nav>
         </div>
         <section className="space-y-4 rounded-2xl border border-[#E8D8C7] bg-[#FFFAF3] p-4">
-          <p className="text-sm text-[#674B3D]" role="status">{active ? '来访中 · 她的电脑已亮起' : '等待连上书房'}</p>
-          <button type="button" className={button} onClick={() => interact('wave')} disabled={busy || !active}>
-            <Hand className="size-4" aria-hidden="true" /> 打个招呼
-          </button>
+          <p className="text-sm text-[#674B3D]" role="status">{active ? '来访中' : '等待连上书房'}</p>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="送个小表情">
+            {VISIT_EMOJIS.map(([emoji, label]) => <button key={emoji} type="button" className={button}
+              aria-label={`发送${label}表情`} onClick={() => interact('emoji', emoji)} disabled={busy || !active}>
+              {emoji}
+            </button>)}
+          </div>
           <form className="space-y-2 border-t border-[#E8D8C7] pt-4" onSubmit={(event) => { event.preventDefault(); void interact('cup') }}>
             <label className="block text-sm font-medium">杯边的话
               <input className="mt-2 w-full rounded-lg border border-[#DDCABB] bg-white px-2.5 py-2" value={message}

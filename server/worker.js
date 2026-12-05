@@ -69,13 +69,20 @@ export default {
           env.STUDY_DB.prepare('SELECT 1 FROM study_admin_notes_read LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM study_visits LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM study_visit_cup LIMIT 1'),
+          env.STUDY_DB.prepare('SELECT 1 FROM study_visit_effects LIMIT 1'),
         ])
         return reply({ ready: true })
       }
       if (route === 'POST /unlock') {
         const login = await credentials.unlock(await readBody(req))
         if (login.status) return reply(login)
-        return reply(studyView(login.role, { ...login, ...(await database.snapshot(login.role)), timeZone }))
+        let snapshot = await database.snapshot(login.role)
+        if (login.role === 'owner' && snapshot.state.roomRewards?.freeWeek == null) {
+          const reward = await database.mutate('owner', { type: 'syncRoomRewards' }, crypto.randomUUID(), await digest(login.session))
+          if (reward.status) return reply(reward)
+          snapshot = await database.snapshot('owner')
+        }
+        return reply(studyView(login.role, { ...login, ...snapshot, timeZone }))
       }
       const secret = req.headers.get('authorization')?.match(/^Bearer ([\w-]{43})$/)?.[1]
       const role = await credentials.authenticate(secret)

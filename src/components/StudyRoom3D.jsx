@@ -46,9 +46,14 @@ export default function StudyRoom3D({
   visitorActive = false,
   visitorWaving = false,
   visitorCup = false,
+  windowOverlay,
+  bookmarkOverlay,
+  bookmarkSpot,
   onInteractObject,
 }) {
   const containerRef = useRef(null)
+  const windowOverlayRef = useRef(null)
+  const bookmarkOverlayRef = useRef(null)
   const [hoveredTip, setHoveredTip] = useState(null)
   const [sceneUnavailable, setSceneUnavailable] = useState(false)
   const [lampOn, setLampOn] = useState(true)
@@ -79,12 +84,15 @@ export default function StudyRoom3D({
       visitorActive,
       visitorWaving,
       visitorCup,
+      windowOverlay,
+      bookmarkOverlay,
+      bookmarkSpot,
     }
     onInteractRef.current = onInteractObject
   }, [
     goodScore, isFocusMode, homeworkLeft, unlockedIds, milkTeaProgress, hasMilkTeaCoupon, lampOn,
     floorLampOn, candleOn, vinylSpinning, cameraView, studyPhase, deskLamp, notebookOpen, notebookUnread, decor,
-    visitorView, visitorActive, visitorWaving, visitorCup, onInteractObject,
+    visitorView, visitorActive, visitorWaving, visitorCup, windowOverlay, bookmarkOverlay, bookmarkSpot, onInteractObject,
   ])
   const decorStatusRef = useRef(onDecorStatus)
 
@@ -1362,6 +1370,23 @@ export default function StudyRoom3D({
     let elapsed = 0
     let inViewport = true
     let contextLost = false
+    const windowPoint = new THREE.Vector3(-HALF_W + .28, 2.55, -1.1)
+    const bookmarkPoints = [
+      new THREE.Vector3(1.02, 1.02, -2.93),
+      new THREE.Vector3(-2.88, .96, 1.62),
+      new THREE.Vector3(1.55, 1.7, -2.93),
+    ]
+    const projected = new THREE.Vector3()
+
+    function positionOverlay(element, point) {
+      if (!element || !point) return
+      projected.copy(point).project(camera)
+      element.style.left = `${50 + projected.x * 50}%`
+      element.style.top = `${50 - projected.y * 50}%`
+      element.style.visibility = projected.z < -1 || projected.z > 1 ||
+        Math.abs(projected.x) > .96 || Math.abs(projected.y) > .90 ? 'hidden' : 'visible'
+    }
+
     let daylight = THREE.MathUtils.clamp(stateRef.current.goodScore / 100, 0, 1)
     let deskDim = 0
     let drawnProgress = stateRef.current.milkTeaProgress / 100
@@ -1627,6 +1652,11 @@ export default function StudyRoom3D({
       }
 
       controls.update()
+      if (settings.windowOverlay || settings.bookmarkOverlay) {
+        camera.updateMatrixWorld()
+        if (settings.windowOverlay) positionOverlay(windowOverlayRef.current, windowPoint)
+        if (settings.bookmarkOverlay) positionOverlay(bookmarkOverlayRef.current, bookmarkPoints[settings.bookmarkSpot])
+      }
       renderer.render(scene, camera)
     }
 
@@ -1731,6 +1761,10 @@ export default function StudyRoom3D({
           3D 场景暂不可用，手账、专注与兑换仍可使用。
         </div>
       )}
+
+      {windowOverlay && <div ref={windowOverlayRef} className="room-marker room-marker-window">{windowOverlay}</div>}
+      {bookmarkOverlay && <div ref={bookmarkOverlayRef} className="room-marker room-marker-bookmark"
+        data-spot={bookmarkSpot}>{bookmarkOverlay}</div>}
 
       {/* 3D 物体悬停优雅提示条 */}
       {hoveredTip && (hoveredTip.actionId !== 'desk-tea' || hasMilkTeaCoupon) && (

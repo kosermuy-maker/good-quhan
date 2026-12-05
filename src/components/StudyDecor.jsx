@@ -4,13 +4,13 @@ import { DECOR_ITEMS, DECOR_SLOTS, ownsDecor } from '../data/decor'
 
 const button = 'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm disabled:opacity-50'
 
-export default function StudyDecor({ points, decor, preview, onPreview, dispatch, sceneStatus }) {
+export default function StudyDecor({ points, decor, preview, onPreview, dispatch, sceneStatus, compensation }) {
   const [pending, setPending] = useState(false)
   const [feedback, setFeedback] = useState('')
   const [ownedOnly, setOwnedOnly] = useState(false)
   const retry = useRef(null)
   const selected = DECOR_ITEMS.find(({ id }) => id === preview)
-  const items = DECOR_ITEMS.filter((item) => !ownedOnly || ownsDecor(decor, item))
+  const items = DECOR_ITEMS.filter((item) => ownsDecor(decor, item) || (!ownedOnly && !item.limited))
 
   async function update(action, message) {
     if (pending) return
@@ -54,7 +54,7 @@ export default function StudyDecor({ points, decor, preview, onPreview, dispatch
                   <h3 className="font-serif-cn font-semibold">{item.name}</h3>
                   <p className="mt-0.5 text-xs leading-relaxed text-[#735D51]">{DECOR_SLOTS[item.slot]} · {item.detail}</p>
                 </div>
-                <span className="shrink-0 text-xs text-[#735D51]">{equipped ? '已摆放' : item.cost === 0 ? '赠送' : owned ? '已拥有' : `${item.cost} 分`}</span>
+                <span className="shrink-0 text-xs text-[#735D51]">{equipped ? '已摆放' : item.id === compensation ? '书房赠礼' : item.cost === 0 ? '赠送' : owned ? '已拥有' : `${item.cost} 分`}</span>
               </div>
               <div className="mt-2 flex flex-wrap gap-2">
                 <button type="button" aria-label={`3D 试摆 ${item.name}`} aria-pressed={preview === item.id}
