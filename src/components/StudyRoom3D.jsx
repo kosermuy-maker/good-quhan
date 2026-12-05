@@ -18,6 +18,7 @@ import {
 } from './room3d/rewards'
 import { createWindowCat } from './room3d/cat'
 import { createOutdoorWorld } from './room3d/environment'
+import { loadRoomDecor } from './room3d/decor'
 
 const ROOM_W = 8.6
 const ROOM_D = 7.2
@@ -36,6 +37,10 @@ export default function StudyRoom3D({
   cameraView,
   studyPhase,
   deskLamp = false,
+  notebookOpen = false,
+  notebookUnread = false,
+  decor,
+  onDecorStatus,
   onInteractObject,
 }) {
   const containerRef = useRef(null)
@@ -62,12 +67,16 @@ export default function StudyRoom3D({
       candleOn,
       vinylSpinning,
       cameraView,
+      notebookOpen,
+      notebookUnread,
+      decor,
     }
     onInteractRef.current = onInteractObject
   }, [
     goodScore, isFocusMode, homeworkLeft, unlockedIds, milkTeaProgress, hasMilkTeaCoupon, lampOn,
-    floorLampOn, candleOn, vinylSpinning, cameraView, studyPhase, deskLamp, onInteractObject,
+    floorLampOn, candleOn, vinylSpinning, cameraView, studyPhase, deskLamp, notebookOpen, notebookUnread, decor, onInteractObject,
   ])
+  const decorStatusRef = useRef(onDecorStatus)
 
   const unlockAnimRef = useRef({ id: null, startTime: 0 })
   useEffect(() => {
@@ -95,6 +104,7 @@ export default function StudyRoom3D({
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: compact ? 'default' : 'high-performance' })
     } catch {
+      decorStatusRef.current?.('error')
       const reportUnavailable = requestAnimationFrame(() => setSceneUnavailable(true))
       return () => cancelAnimationFrame(reportUnavailable)
     }
@@ -388,7 +398,7 @@ export default function StudyRoom3D({
         )
         catHitbox.position.set(0, 0.19, 0)
         cat.group.add(catHitbox)
-        registerHitbox(catHitbox, 'cat', '窗边小猫 · 轻点换个姿势')
+        registerHitbox(catHitbox, 'cat', '小猫 · 轻点换个姿势')
       }
 
       room.add(wg)
@@ -400,7 +410,7 @@ export default function StudyRoom3D({
     curtainRod.position.set(-HALF_W + 0.18, 3.74, 0)
     room.add(curtainRod)
 
-    ;[-2.35, -0.35, 0.35, 2.35].forEach((cz) => {
+    const windowDrapes = [-2.35, -0.35, 0.35, 2.35].map((cz) => {
       const drape = new THREE.Group()
       drape.position.set(-HALF_W + 0.17, 1.98, cz)
       for (let fold = 0; fold < 3; fold++) {
@@ -410,6 +420,7 @@ export default function StudyRoom3D({
         drape.add(pleat)
       }
       room.add(drape)
+      return drape
     })
 
     // =========================================================================
@@ -513,7 +524,7 @@ export default function StudyRoom3D({
     noteBook.rotation.y = -0.18
     const nbCover = new THREE.Mesh(
       new THREE.BoxGeometry(0.46, 0.018, 0.32),
-      new THREE.MeshStandardMaterial({ color: 0x3b312d, roughness: 0.7 })
+      new THREE.MeshStandardMaterial({ color: 0x644236, roughness: 0.7 })
     )
     nbCover.position.y = 0.009
     const nbPages = new THREE.Mesh(
@@ -524,7 +535,35 @@ export default function StudyRoom3D({
     const goldPen = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.006, 0.24, 10), brassMat)
     goldPen.rotation.set(0, 0.45, Math.PI / 2)
     goldPen.position.set(0.03, 0.036, 0.02)
-    noteBook.add(nbCover, nbPages, goldPen)
+    const pageSpine = new THREE.Group()
+    pageSpine.position.set(0, .037, 0)
+    const pageCanvas = document.createElement('canvas')
+    pageCanvas.width = 128
+    pageCanvas.height = 192
+    const paper = pageCanvas.getContext('2d')
+    paper.fillStyle = '#fff4de'
+    paper.fillRect(0, 0, 128, 192)
+    paper.fillStyle = '#cbb395'
+    for (let line = 35; line < 171; line += 15) paper.fillRect(15, line, 99, 1)
+    paper.fillStyle = '#ad775b'
+    paper.fillRect(16, 18, 22, 2)
+    const pageTexture = new THREE.CanvasTexture(pageCanvas)
+    pageTexture.colorSpace = THREE.SRGBColorSpace
+    const ruledPaper = new THREE.MeshStandardMaterial({ map: pageTexture, roughness: .85 })
+    const pageMaterials = [nbPages.material, nbPages.material, ruledPaper, ruledPaper, nbPages.material, nbPages.material]
+    const turnPage = new THREE.Mesh(new THREE.BoxGeometry(.205, .003, .28), pageMaterials)
+    turnPage.position.set(.105, 0, 0)
+    pageSpine.add(turnPage)
+    const leftPage = turnPage.clone()
+    leftPage.position.set(-.105, .035, 0)
+    const bookmark = new THREE.Mesh(new THREE.BoxGeometry(.061, .006, .23),
+      new THREE.MeshStandardMaterial({ color: 0xad4939, roughness: .68 }))
+    bookmark.position.set(-.1, .039, .09)
+    bookmark.visible = stateRef.current.notebookUnread
+    noteBook.add(nbCover, nbPages, leftPage, goldPen, pageSpine, bookmark)
+    if (stateRef.current.studyPhase) {
+      registerHitbox(nbPages, 'notebook', '双人笔记本 · 点开写一页')
+    }
     deskGroup.add(noteBook)
 
     // 复古黄铜百褶台灯（可点击开关！）
@@ -910,6 +949,27 @@ export default function StudyRoom3D({
     loungeGroup.add(ottoman)
 
     room.add(loungeGroup)
+    let destroyed = false
+    let roomDecor
+    let lastDecor
+    if (stateRef.current.studyPhase) {
+      loadRoomDecor({
+        desk: { parent: deskGroup, position: [1.41, 1.04, -.43] },
+        rug: { parent: room, position: [-1.35, .097, .95] },
+        window: { parent: room, position: [-4.05, 3.55, -1.35], rotation: Math.PI / 2 },
+        cushion: { parent: loungeGroup, position: [-.14, .748, .025], rotation: .16 },
+      }).then((models) => {
+        if (destroyed) {
+          models.dispose()
+          return
+        }
+        roomDecor = models
+        models.attach()
+        decorStatusRef.current?.('ready')
+      }).catch(() => {
+        if (!destroyed) decorStatusRef.current?.('error')
+      })
+    }
 
     // 洞石圆柱边几 + 杂志 + 可交互香薰蜡烛（点击吹灭/点燃！）
     const sideTable = new THREE.Group()
@@ -1290,7 +1350,8 @@ export default function StudyRoom3D({
       } = stateRef.current
 
       const catPerch = phase && isLampOn ? deskGroup : windowPerch
-      if (cat.group.parent !== catPerch) {
+      const catMoved = cat.group.parent !== catPerch
+      if (catMoved) {
         catPerch.add(cat.group)
         if (catPerch === deskGroup) {
           cat.group.position.set(-1.22, 1.025, 0.44)
@@ -1440,8 +1501,20 @@ export default function StudyRoom3D({
         dAttr.needsUpdate = true
       }
 
+      const settings = stateRef.current
+      bookmark.visible = settings.notebookUnread
+      pageSpine.rotation.z = motion.matches ? 0 : THREE.MathUtils.lerp(pageSpine.rotation.z, settings.notebookOpen ? Math.PI * .97 : 0, 1 - Math.exp(-delta * 10))
+      if (roomDecor && lastDecor !== settings.decor) {
+        lastDecor = settings.decor
+        roomDecor.show(lastDecor)
+        rug.visible = !lastDecor?.rug
+        pillow.visible = !lastDecor?.cushion
+        windowDrapes[0].visible = windowDrapes[1].visible = lastDecor?.window !== 'linen-curtain'
+        renderer.shadowMap.needsUpdate = true
+      }
+
       // 9. 相机预设平滑过渡
-      if (view !== lastView || activeUnlock.startTime !== lastUnlockTs || cameraNeedsFit) {
+      if (view !== lastView || activeUnlock.startTime !== lastUnlockTs || cameraNeedsFit || (view.id === 'cat' && catMoved)) {
         const preset = view.id
         const newUnlock = activeUnlock.startTime !== lastUnlockTs
         lastView = view
@@ -1456,6 +1529,26 @@ export default function StudyRoom3D({
         } else if (preset === 'desk') {
           desiredCamPos.set(1.9, 3.25, 2.1)
           desiredTarget.set(-1.45, 1.35, -2.05)
+        } else if (preset === 'notebook') {
+          desiredCamPos.set(.75, 2.7, .02)
+          desiredTarget.set(-1.12, 1.19, -1.88)
+        } else if (preset === 'cat') {
+          cat.group.getWorldPosition(desiredTarget)
+          desiredTarget.y += .19
+          const atDesk = catPerch === deskGroup
+          desiredCamPos.copy(desiredTarget)
+          desiredCamPos.x += atDesk ? .72 : 1.14
+          desiredCamPos.y += atDesk ? .45 : .39
+          desiredCamPos.z += atDesk ? .99 : .46
+        } else if (preset === 'decor-rug') {
+          desiredCamPos.set(3.3, 5.6, 5.1)
+          desiredTarget.set(-1.35, .56, .95)
+        } else if (preset === 'decor-window') {
+          desiredCamPos.set(.48, 3.45, .92)
+          desiredTarget.set(-4.01, 2.44, -1.34)
+        } else if (preset === 'decor-cushion') {
+          desiredCamPos.set(.69, 2.3, 3.52)
+          desiredTarget.set(-2.5, .78, 1.41)
         } else if (preset === 'showcase') {
           desiredCamPos.set(-0.35, 3.15, 2.6)
           desiredTarget.set(3.2, 1.5, -0.08)
@@ -1533,6 +1626,8 @@ export default function StudyRoom3D({
     updateLoop()
 
     return () => {
+      destroyed = true
+      cat.dispose()
       cancelAnimationFrame(animFrame)
       resizeObserver.disconnect()
       visibilityObserver.disconnect()
@@ -1579,7 +1674,7 @@ export default function StudyRoom3D({
 
       {/* 3D 物体悬停优雅提示条 */}
       {hoveredTip && (hoveredTip.actionId !== 'desk-tea' || hasMilkTeaCoupon) && (
-        <div className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 z-20 animate-fade-up">
+        <div className="pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 z-20 animate-fade-up sm:bottom-[4.5rem]">
           <div className="px-4 py-2 rounded-full bg-[#18161F]/85 backdrop-blur-md border border-[#D6B07B]/40 text-[#F5EFE6] text-xs tracking-wide shadow-lg whitespace-nowrap">
             {hoveredTip.tip}
           </div>

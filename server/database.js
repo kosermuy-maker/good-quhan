@@ -2,7 +2,7 @@ import { applyJournalAction, createStarterJournal } from '../src/utils/journal.j
 
 import { digest } from './credentials.js'
 import { saveGoal } from './goal.js'
-import { studyNotes } from './notes.js'
+import { noteJoins, noteJson, notebookPageSize, studyNotes } from './notes.js'
 
 const maximumGift = 10_000
 const text = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max
@@ -24,6 +24,8 @@ const rules = {
     useCoupon: (a) => text(a.id, 100),
     toggleSound: () => true,
     claimGift: (a) => text(a.id, 64),
+    buyDecor: (a) => text(a.id, 64),
+    equipDecor: (a) => (a.id === null || text(a.id, 64)) && text(a.slot, 64),
   },
   admin: {
     adjustPoints: (a) => typeof a.delta === 'number' && giftAmount(Math.abs(a.delta)) && text(a.reason, 120),
@@ -81,24 +83,36 @@ export function studyDatabase(db, timeZone) {
   const selectRoom = () => db.prepare('SELECT revision, data FROM journal WHERE id=1')
 
   const notes = studyNotes(db)
-  const selectSnapshot = () => db.prepare(`SELECT revision, data,
-    (SELECT json_group_array(json_object('id', id, 'sequence', sequence, 'body', body, 'sentAt', sent_at, 'atLamp', EXISTS (SELECT 1 FROM study_lamp_notes WHERE note_id=study_notes.id)))
-      FROM (SELECT * FROM study_notes ORDER BY sequence DESC LIMIT 30) AS study_notes) AS notes,
-    COALESCE((SELECT sequence FROM study_notes_read WHERE id=1), 0) AS notesReadThrough,
+  const selectSnapshot = (role) => db.prepare(`WITH marker AS (
+    SELECT COALESCE((SELECT sequence FROM ${role === 'admin' ? 'study_admin_notes_read' : 'study_notes_read'} WHERE id=1), 0) AS sequence
+  )
+    SELECT revision, data,
+    (SELECT json_group_array(json(note)) FROM (
+      SELECT ${noteJson} AS note FROM study_notes AS n ${noteJoins}
+      ORDER BY n.sequence DESC LIMIT ${notebookPageSize}
+    )) AS notes,
+    EXISTS (SELECT 1 FROM study_notes LIMIT 1 OFFSET ${notebookPageSize}) AS hasOlderNotes,
+    marker.sequence AS notesReadThrough,
+    (SELECT COUNT(*) FROM study_notes AS n LEFT JOIN study_note_details AS d ON d.note_id=n.id
+      WHERE n.sequence>marker.sequence AND COALESCE(d.author, 'admin')<>?) AS unreadNotes,
     (SELECT json_object('id', id, 'body', body, 'sentAt', sent_at) FROM study_notes
       WHERE EXISTS (SELECT 1 FROM study_lamp_notes WHERE note_id=study_notes.id) ORDER BY sequence DESC LIMIT 1) AS lampPaper,
     (SELECT json_object('body', body, 'date', target_date) FROM study_goal WHERE id=1 AND body<>'') AS tomorrowGoal
-    FROM journal WHERE id=1`)
+    FROM journal CROSS JOIN marker WHERE id=1`).bind(role)
 
-  async function snapshot() {
-    let row = await selectSnapshot().first()
+  async function snapshot(role) {
+    let row = await selectSnapshot(role).first()
     if (!row) {
       const state = createStarterJournal({ timeZone })
       await db.prepare('INSERT OR IGNORE INTO journal (id, revision, data) VALUES (1, 0, ?)')
         .bind(JSON.stringify({ state, gifts: [] })).run()
-      row = await selectSnapshot().first()
+      row = await selectSnapshot(role).first()
     }
-    return { ...JSON.parse(row.data), revision: row.revision, notes: JSON.parse(row.notes), notesReadThrough: row.notesReadThrough, tomorrowGoal: JSON.parse(row.tomorrowGoal), lampPaper: JSON.parse(row.lampPaper) }
+    return {
+      ...JSON.parse(row.data), revision: row.revision, notes: JSON.parse(row.notes),
+      notesReadThrough: row.notesReadThrough, unreadNotes: row.unreadNotes, hasOlderNotes: Boolean(row.hasOlderNotes),
+      tomorrowGoal: JSON.parse(row.tomorrowGoal), lampPaper: JSON.parse(row.lampPaper),
+    }
   }
 
   async function mutate(role, action, requestId, sessionHash) {
@@ -106,14 +120,14 @@ export function studyDatabase(db, timeZone) {
     if (type === 'saveGoal') {
       if (!text(requestId, 80)) return { status: 400, error: '请重新提交。' }
       const result = await saveGoal(db, role, action, requestId, sessionHash)
-      return result.status ? result : await snapshot()
+      return result.status ? result : await snapshot(role)
     }
     if (type === 'sendNote' || type === 'readNotes') {
       if (!text(requestId, 80)) return { status: 400, error: '请重新提交。' }
       const result = type === 'sendNote'
         ? await notes.send(role, action, requestId, sessionHash)
         : await notes.markRead(role, action, sessionHash)
-      return result.status ? result : { ...result, ...await snapshot() }
+      return result.status ? result : { ...result, ...await snapshot(role) }
     }
     if (typeof type !== 'string' || !Object.hasOwn(rules[role], type)) {
       return { status: 403, error: '此账号没有执行这项操作的权限。' }
@@ -160,5 +174,5 @@ export function studyDatabase(db, timeZone) {
     return { status: 503, error: '书房正在同步，请稍后再试。' }
   }
 
-  return { snapshot, mutate }
+  return { snapshot, mutate, olderNotes: notes.older }
 }

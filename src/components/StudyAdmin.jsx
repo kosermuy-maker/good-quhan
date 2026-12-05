@@ -1,15 +1,15 @@
 import { useState } from 'react'
 import { giftPoints } from '../utils/giftPoints'
-import { StudyNotesComposer } from './StudyNotes'
+import StudyNotes from './StudyNotes'
 import StudyAdminData from './StudyAdminData'
 
 const field = 'w-full rounded-xl border border-[#DFCEB8] bg-white px-3 py-2'
 const button = 'rounded-xl bg-[#40332D] px-4 py-2.5 text-white disabled:opacity-50'
 const card = 'space-y-3 rounded-2xl border border-[#E7D8CC] bg-white/70 p-5'
 
-const tabs = [['controls', '积分与礼券'], ['notes', '书房留言'], ['data', '书房数据']]
+const tabs = [['controls', '积分与礼券'], ['notes', '笔记本'], ['data', '书房数据']]
 
-export default function StudyAdmin({ snapshot, dispatch, onLock, timeZone }) {
+export default function StudyAdmin({ snapshot, dispatch, onLock, timeZone, loadOlderNotes, onNotebookView }) {
   const [tab, setTab] = useState('controls')
   const [mode, setMode] = useState('fixed')
   const [busy, setBusy] = useState(false)
@@ -38,13 +38,15 @@ export default function StudyAdmin({ snapshot, dispatch, onLock, timeZone }) {
         </header>
         <nav aria-label="后台栏目" className="grid grid-cols-3 gap-1 rounded-xl border border-[#E7D8CC] bg-[#F6EBDF] p-1">
           {tabs.map(([id, label]) => (
-            <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}
+            <button key={id} type="button" aria-pressed={tab === id} onClick={() => { setTab(id); onNotebookView(id === 'notes') }}
               className={`rounded-lg px-2 py-2 text-sm ${tab === id ? 'bg-white font-semibold text-[#40332D]' : 'text-[#71645D]'}`}>
               {label}
+              {id === 'notes' && snapshot.unreadNotes > 0 && <span className="ml-1 rounded-full bg-[#734934] px-1.5 py-0.5 text-xs text-white">{snapshot.unreadNotes}</span>}
             </button>
           ))}
         </nav>
-        {tab === 'notes' && <StudyNotesComposer notes={snapshot.notes ?? []} dispatch={dispatch} timeZone={timeZone} />}
+        {tab === 'notes' && <StudyNotes role="admin" notes={snapshot.notes ?? []} readThrough={snapshot.notesReadThrough}
+          hasOlderNotes={snapshot.hasOlderNotes} loadOlderNotes={loadOlderNotes} dispatch={dispatch} timeZone={timeZone} />}
         {tab === 'data' && <StudyAdminData snapshot={snapshot} timeZone={timeZone} />}
         {tab === 'controls' && (
           <>

@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import confetti from 'canvas-confetti'
-import { Sparkles, Timer, ShoppingBag, Ticket, Volume2, VolumeX, KeyRound, Eye, CupSoda, Mail, LampDesk } from 'lucide-react'
+import { Sparkles, Timer, ShoppingBag, Ticket, Volume2, VolumeX, KeyRound, Eye, CupSoda, BookOpen, LampDesk, Armchair } from 'lucide-react'
 import WelcomeCoupon from './components/WelcomeCoupon'
 import RoomEntrance from './components/RoomEntrance'
 import HomeTab from './components/HomeTab'
@@ -11,7 +11,9 @@ import BoyfriendModal from './components/BoyfriendModal'
 import { getTodayStr, playCuteSound } from './utils/storage'
 import { canUseCoupon, getRewardProgress } from './utils/journal'
 import StudyGifts from './components/StudyGifts'
-import { StudyNotesInbox } from './components/StudyNotes'
+import StudyNotes from './components/StudyNotes'
+import StudyDecor from './components/StudyDecor'
+import { DECOR_ITEMS } from './data/decor'
 import TomorrowGoal from './components/TomorrowGoal'
 import { studyPhase } from './utils/studyClock'
 import { useJournal } from './utils/useJournal'
@@ -48,7 +50,10 @@ export function LocalStudy() {
   return <App state={state} dispatch={dispatch} />
 }
 
-export default function App({ state, dispatch, gifts = [], notes = [], notesReadThrough = 0, tomorrowGoal, lampPaper, onLock, timeZone }) {
+export default function App({
+  state, dispatch, gifts = [], notes = [], notesReadThrough = 0, unreadNotes = 0, hasOlderNotes,
+  loadOlderNotes, onNotebookView, tomorrowGoal, lampPaper, onLock, timeZone,
+}) {
   const [showEntrance, setShowEntrance] = useState(() => onLock
     ? !window.matchMedia('(prefers-reduced-motion: reduce)').matches && state.welcomeCouponStatus === 'pending'
     : shouldPlayEntrance())
@@ -58,6 +63,8 @@ export default function App({ state, dispatch, gifts = [], notes = [], notesRead
   }, [])
   const [today, setToday] = useState(() => getTodayStr(undefined, timeZone))
   const [activeTab, setActiveTab] = useState('home')
+  const [decorPreview, setDecorPreview] = useState(null)
+  const [decorStatus, setDecorStatus] = useState('loading')
   const [deskLamp, setDeskLamp] = useState(false)
   const [paperOpen, setPaperOpen] = useState(false)
   const [phase, setPhase] = useState(() => studyPhase())
@@ -74,7 +81,8 @@ export default function App({ state, dispatch, gifts = [], notes = [], notesRead
   const [walletVisit, setWalletVisit] = useState({ count: 0, couponUid: null })
   useEffect(() => {
     if (panelRef.current) panelRef.current.scrollTop = 0
-  }, [activeTab])
+    onNotebookView?.(activeTab === 'notes')
+  }, [activeTab, onNotebookView])
 
   const [welcomeCoupon, setWelcomeCoupon] = useState(null)
   const [toast, setToast] = useState(null)
@@ -82,6 +90,15 @@ export default function App({ state, dispatch, gifts = [], notes = [], notesRead
   const [cameraView, setCameraView] = useState({ id: 'overview' })
   const cameraPreset = cameraView.id
   const setCameraPreset = useCallback((id) => setCameraView({ id }), [])
+  const previewDecor = (id, slot) => {
+    setDecorPreview(id)
+    if (id) setCameraPreset({ desk: 'desk', rug: 'decor-rug', window: 'decor-window', cushion: 'decor-cushion' }[slot])
+  }
+  const openNotebook = useCallback(() => {
+    setActiveTab('notes')
+    setCameraPreset('notebook')
+    requestAnimationFrame(() => panelRef.current?.scrollIntoView({ block: 'nearest' }))
+  }, [setCameraPreset])
   const [recentUnlock, setRecentUnlock] = useState(null)
 
   useEffect(() => {
@@ -202,6 +219,8 @@ export default function App({ state, dispatch, gifts = [], notes = [], notesRead
       } else if (actionId === 'lamp') {
         if (onLock) toggleDeskLamp()
         else showToast('已切换复古黄铜台灯暖光')
+      } else if (actionId === 'notebook') {
+        openNotebook()
       } else if (actionId === 'floorLamp') {
         showToast('已切换休闲角弧形落地灯氛围光')
       } else if (actionId === 'candle') {
@@ -234,7 +253,7 @@ export default function App({ state, dispatch, gifts = [], notes = [], notesRead
         }
       }
     },
-    [state.soundEnabled, goodScore, unlocked3DIds, milkTeaProgress, openMilkTeaWallet, setCameraPreset, showToast, onLock, toggleDeskLamp, phase]
+    [state.soundEnabled, goodScore, unlocked3DIds, milkTeaProgress, openMilkTeaWallet, openNotebook, setCameraPreset, showToast, onLock, toggleDeskLamp, phase]
   )
 
   const handleCheckIn = async () => {
@@ -316,8 +335,8 @@ export default function App({ state, dispatch, gifts = [], notes = [], notesRead
   }
 
   const unusedCount = state.coupons.filter(canUseCoupon).length
-  const ordinaryNotes = notes.filter((note) => !note.atLamp)
-  const unreadNotes = ordinaryNotes.filter((note) => note.sequence > notesReadThrough).length
+  const trialItem = activeTab === 'decor' && DECOR_ITEMS.find(({ id }) => id === decorPreview)
+  const roomDecor = trialItem ? { ...state.decor?.equipped, [trialItem.slot]: trialItem.id } : state.decor?.equipped
   const isNightTheme = onLock ? phase !== 'day' || deskLamp : goodScore < 40
 
   return (
@@ -330,7 +349,8 @@ export default function App({ state, dispatch, gifts = [], notes = [], notesRead
         }`}
       >
         {/* 左侧主舞台：沉浸式 3D 微缩暖光书房 */}
-        <div className="relative w-full h-[46dvh] lg:h-full lg:flex-1 shrink-0 overflow-hidden" data-study-phase={onLock ? phase : undefined}>
+        <div className={`relative w-full h-[46dvh] lg:h-full lg:flex-1 shrink-0 overflow-hidden ${activeTab === 'decor' ? 'max-lg:sticky max-lg:top-0 max-lg:z-30' : ''}`}
+          data-study-phase={onLock ? phase : undefined}>
           <Suspense fallback={<div className="room-fallback absolute inset-0" aria-hidden="true" />}>
             <StudyRoom3D
               goodScore={goodScore}
@@ -343,10 +363,18 @@ export default function App({ state, dispatch, gifts = [], notes = [], notesRead
               cameraView={cameraView}
               studyPhase={onLock ? phase : undefined}
               deskLamp={deskLamp}
+              notebookOpen={activeTab === 'notes'}
+              notebookUnread={unreadNotes > 0}
+              decor={roomDecor}
+              onDecorStatus={setDecorStatus}
               onInteractObject={handleInteract3D}
             />
           </Suspense>
 
+          {trialItem && decorStatus === 'ready' && <button type="button" aria-label="退出试摆" onClick={() => previewDecor(null)}
+            className="absolute left-3 top-20 z-20 flex min-h-9 items-center gap-2 rounded-full bg-[#3F302D]/90 px-3 text-xs text-[#FFF4E2]">
+            <span>试摆 · {trialItem.name}</span><span className="border-l border-white/30 pl-2">退出</span>
+          </button>}
           {onLock && (
             <button type="button" aria-pressed={deskLamp} onClick={toggleDeskLamp}
               className="absolute right-3 top-20 z-20 flex min-h-11 sm:top-4 items-center gap-2 rounded-full bg-[#FFF3DE] px-3 text-sm font-medium text-[#49332A] focus-visible:ring-2 focus-visible:ring-[#D9A96D]">
@@ -395,6 +423,7 @@ export default function App({ state, dispatch, gifts = [], notes = [], notesRead
               { id: 'desk', label: '书桌特写' },
               { id: 'showcase', label: '奖励展柜' },
               { id: 'terrace', label: '窗外露台' },
+              { id: 'cat', label: '猫猫特写' },
             ].map((cam) => (
               <button
                 key={cam.id}
@@ -414,14 +443,17 @@ export default function App({ state, dispatch, gifts = [], notes = [], notesRead
         {/* 右侧悬浮磨砂玻璃控制台（横版主交互区） */}
         <aside className="relative z-20 w-full lg:w-[440px] xl:w-[470px] lg:h-full flex flex-col bg-[#FAF8F5]/94 backdrop-blur-xl border-t lg:border-t-0 lg:border-l border-[#E7E2DA] shadow-[-20px_0_50px_-20px_rgba(20,16,24,0.28)]">
           {/* 右侧顶栏：积分 + 音效 + 男朋友控制台 */}
-          <header className="px-2 sm:px-5 py-3.5 border-b border-[#EAE4DC] flex items-center justify-between shrink-0 bg-white/60">
-            <div className="flex items-center gap-1.5">
+          <header className="flex shrink-0 items-center justify-between gap-1 border-b border-[#EAE4DC] bg-white/60 px-2 py-3.5 sm:px-5">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1">
               {[
                 { id: 'home', label: '手账', icon: Sparkles },
                 { id: 'focus', label: '专注', icon: Timer, running: !!focusId },
                 { id: 'shop', label: '抽卡/阁', icon: ShoppingBag },
                 { id: 'wallet', label: '卡册', icon: Ticket, badge: unusedCount },
-                ...(onLock ? [{ id: 'notes', label: '留言', icon: Mail, badge: unreadNotes }] : []),
+                ...(onLock ? [
+                  { id: 'notes', label: '笔记本', icon: BookOpen, badge: unreadNotes },
+                  { id: 'decor', label: '装扮', icon: Armchair },
+                ] : []),
               ].map((tab) => {
                 const Icon = tab.icon
                 const active = activeTab === tab.id
@@ -432,18 +464,20 @@ export default function App({ state, dispatch, gifts = [], notes = [], notesRead
                     aria-current={active ? 'page' : undefined}
                     aria-label={tab.running ? '专注 · 计时中' : undefined}
                     onClick={() => {
+                      if (tab.id === 'notes') return openNotebook()
+                      if (tab.id !== 'decor') setDecorPreview(null)
                       setActiveTab(tab.id)
                       if (tab.id === 'shop' || tab.id === 'wallet') setCameraPreset('showcase')
                       else if (tab.id === 'focus') setCameraPreset('desk')
                       else setCameraPreset('overview')
                     }}
-                    className={`relative flex shrink-0 items-center gap-1 px-1.5 sm:gap-1.5 sm:px-3 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
+                    className={`relative flex shrink-0 items-center gap-1 px-1.5 sm:gap-1.5 ${onLock ? 'sm:px-2' : 'sm:px-3'} py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
                       active
                         ? 'bg-[#1C1917] text-[#FAF8F5]'
                         : 'text-[#78716C] hover:bg-[#F2EEE8] hover:text-[#1C1917]'
                     }`}
                   >
-                    <Icon className={`h-3.5 w-3.5 stroke-[1.7] ${onLock ? 'hidden min-[380px]:block' : ''}`} />
+                    <Icon className={`h-3.5 w-3.5 stroke-[1.7] ${onLock ? 'hidden' : ''}`} />
                     <span>{tab.label}</span>
                     {tab.running && <span className="size-1.5 rounded-full bg-[#C69C6D]" aria-hidden="true" />}
                     {tab.badge > 0 && (
@@ -456,7 +490,7 @@ export default function App({ state, dispatch, gifts = [], notes = [], notesRead
               })}
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => transact({ type: 'toggleSound' })}
@@ -490,18 +524,20 @@ export default function App({ state, dispatch, gifts = [], notes = [], notesRead
             {onLock && activeTab === 'home' && <TomorrowGoal goal={tomorrowGoal} dispatch={dispatch} />}
             {onLock && activeTab === 'home' && (
               <div className="mb-4 space-y-2">
-                <button type="button" onClick={() => setActiveTab('notes')}
+                <button type="button" onClick={openNotebook}
                   className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E7D8CC] bg-[#FFF8EE] px-4 py-3 text-left text-sm">
                   <span className="flex items-center gap-2 font-semibold text-[#49332A]">
-                    <Mail className="size-4" aria-hidden="true" />书房留言
+                    <BookOpen className="size-4" aria-hidden="true" />桌上笔记本
                   </span>
                   {unreadNotes > 0 && <span className="text-[#843E3B]">{unreadNotes} 条新留言</span>}
                 </button>
                 <p className="px-1 text-xs leading-relaxed text-[#71645D]">管理员可查看积分与流水、打卡和任务完成、专注汇总、卡券及红包状态。</p>
               </div>
             )}
-            {onLock && activeTab === 'notes' && <StudyNotesInbox notes={ordinaryNotes} readThrough={notesReadThrough}
-              dispatch={dispatch} timeZone={timeZone} />}
+            {onLock && activeTab === 'notes' && <StudyNotes role="owner" notes={notes} readThrough={notesReadThrough}
+              hasOlderNotes={hasOlderNotes} loadOlderNotes={loadOlderNotes} dispatch={dispatch} timeZone={timeZone} />}
+            {onLock && activeTab === 'decor' && <StudyDecor points={state.points} decor={state.decor}
+              preview={decorPreview} onPreview={previewDecor} dispatch={dispatch} sceneStatus={decorStatus} />}
             {activeTab === 'home' && (
               <HomeTab
                 state={state}

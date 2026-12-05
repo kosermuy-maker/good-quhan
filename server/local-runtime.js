@@ -1,4 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { Miniflare } from 'miniflare'
 
@@ -7,7 +8,7 @@ const compatibilityDate = '2026-12-03'
 export async function runLocalWorker({ bindings, d1Persist = false, port = 0 }) {
   const entry = new URL('./worker.js', import.meta.url)
   const { outputFiles } = await build({
-    entryPoints: [entry.pathname],
+    entryPoints: [fileURLToPath(entry)],
     bundle: true,
     format: 'esm',
     write: false,

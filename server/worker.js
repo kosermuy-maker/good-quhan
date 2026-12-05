@@ -63,13 +63,15 @@ export default {
           env.STUDY_DB.prepare('SELECT 1 FROM study_notes_read LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM study_lamp_notes LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM study_goal LIMIT 1'),
+          env.STUDY_DB.prepare('SELECT 1 FROM study_note_details LIMIT 1'),
+          env.STUDY_DB.prepare('SELECT 1 FROM study_admin_notes_read LIMIT 1'),
         ])
         return reply({ ready: true })
       }
       if (route === 'POST /unlock') {
         const login = await credentials.unlock(await readBody(req))
         if (login.status) return reply(login)
-        return reply(studyView(login.role, { ...login, ...(await database.snapshot()), timeZone }))
+        return reply(studyView(login.role, { ...login, ...(await database.snapshot(login.role)), timeZone }))
       }
       const secret = req.headers.get('authorization')?.match(/^Bearer ([\w-]{43})$/)?.[1]
       const role = await credentials.authenticate(secret)
@@ -77,7 +79,9 @@ export default {
 
       switch (route) {
         case 'GET /study':
-          return reply(studyView(role, await database.snapshot()))
+          return reply(studyView(role, await database.snapshot(role)))
+        case 'GET /notes':
+          return reply(await database.olderNotes(Number(new URL(req.url).searchParams.get('before'))))
         case 'POST /action': {
           const { action, requestId } = await readBody(req)
           if (!await credentials.authenticate(secret)) return locked()
