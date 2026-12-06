@@ -318,8 +318,8 @@ export default function App({
     celebrateCoupon(result.coupon, result.rarity === 'SSR', result.state.soundEnabled)
   }
 
-  const handleUseCoupon = async (id) => {
-    const result = await transact({ type: 'useCoupon', id })
+  const handleUseCoupon = async (id, game) => {
+    const result = await transact({ type: 'useCoupon', id, ...(game ? { game } : {}) })
     if (!result) return null
     playCuteSound('celebrate', result.state.soundEnabled)
     return result.coupon

@@ -83,7 +83,7 @@ test('old daily task awards reverse at the historical rate', () => {
 test('a draw charges once, applies a rebate, and records its card as a collectible', () => {
   const initial = { ...getInitialState(), points: GACHA_COST, totalEarned: GACHA_COST }
   const draw = { type: 'draw' }
-  const outcome = applyJournalAction(initial, draw, { random: () => 0.99 })
+  const outcome = applyJournalAction(initial, draw, { random: () => 0.895 })
   assert.equal(outcome.state.points, 30)
   assert.equal(outcome.state.totalEarned, GACHA_COST)
   assert.deepEqual(outcome.state.history.map((entry) => entry.delta), [30, -GACHA_COST])
@@ -174,4 +174,32 @@ test('focus deadlines survive a reopen, and a saved pause stops time until resum
   assert.equal(finished.state.focusStats.todayDate, '2026-12-07')
   assert.equal(finished.state.history.length, 1)
   assert.equal(action(finished.state, 'finishFocus', deadline + 86_400_000), null)
+})
+
+test('Starlight uses 70 points and distributes each of the 100 outcomes as approved', () => {
+  const starter = { ...getInitialState(), points: 70 }
+  const awards = {}
+  let gameFund
+  for (let ticket = 0; ticket < 100; ticket++) {
+    const result = applyJournalAction(starter, { type: 'draw' }, { random: () => (ticket + .5) / 100 })
+    const key = `${result.rarity}:${result.coupon.itemId}`
+    awards[key] = (awards[key] ?? 0) + 1
+    assert.equal(result.state.history.find(({ delta }) => delta < 0).delta, -70)
+    if (result.coupon.itemId === 'game-fund-6') gameFund = result
+  }
+  assert.deepEqual(awards, {
+    'SSR:big-meal': 3, 'SSR:milk-tea': 3, 'SSR:mystery-box': 3,
+    'SR:milk-tea': 12, 'SR:little-cake': 12, 'SR:baji-card': 11,
+    'R:hug-massage': 18, 'R:snack-pack': 17, 'R:lucky-pts': 15, 'R:game-fund-6': 6,
+  })
+  assert.ok(applyJournalAction({ ...starter, points: 69 }, { type: 'draw' }).error)
+  assert.equal(canUseCoupon(gameFund.coupon), true)
+  const redeem = { type: 'useCoupon', id: gameFund.coupon.uid }
+  assert.ok(applyJournalAction(gameFund.state, redeem).error)
+  assert.ok(applyJournalAction(gameFund.state, { ...redeem, game: ['swords'] }).error)
+  const used = applyJournalAction(gameFund.state, { ...redeem, game: 'swords' })
+  assert.equal(used.coupon.game, 'swords')
+  assert.equal(used.coupon.used, true)
+  assert.equal(used.state.points, gameFund.state.points)
+  assert.ok(applyJournalAction(used.state, { ...redeem, game: 'nishuihan' }).error)
 })

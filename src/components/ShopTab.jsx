@@ -5,7 +5,7 @@ import RotatableCard3D from './RotatableCard3D'
 import Modal from './Modal'
 import RewardTarget from './RewardTarget'
 import { GACHA_COST } from '../data/presets'
-import { GACHA_MILK_TEA_PERCENT } from '../utils/journal'
+import { GACHA_GAME_FUND_PERCENT, GACHA_MILK_TEA_PERCENT, GACHA_RARITY_PERCENT } from '../utils/journal'
 
 const ITEM_ICONS = {
   cup: CupSoda,
@@ -83,7 +83,7 @@ export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw, onGa
         </div>
 
         <p className="text-xs text-[#BEB6CC] mt-2 leading-relaxed">
-          每抽 {GACHA_COST} 分，随机获得一张闪卡。抽中单杯或双杯奶茶卡的概率合计 {GACHA_MILK_TEA_PERCENT}%。
+          每抽 {GACHA_COST} 分，随机获得一张闪卡。抽中单杯或双杯奶茶卡的概率合计 {GACHA_MILK_TEA_PERCENT}%。游戏基金券 {GACHA_GAME_FUND_PERCENT}%，刀刀、逆水寒二选一。
         </p>
 
         <div className="mt-4 flex items-center gap-2.5">
@@ -103,7 +103,7 @@ export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw, onGa
         </div>
 
         <div className="mt-3 pt-2.5 border-t border-white/10 flex items-center justify-between text-[10px] text-[#9A92A8]">
-          <span>SSR 15% · SR 35% · R 50%</span>
+          <span>{Object.entries(GACHA_RARITY_PERCENT).map(([rarity, percent]) => `${rarity} ${percent}%`).join(' · ')}</span>
 
         </div>
       </HoloCard>

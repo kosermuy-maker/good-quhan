@@ -87,7 +87,8 @@ function nextRoom(current, action, { now, id, draw, timeZone }) {
     }
     // falls through
     default: {
-      const result = applyJournalAction(state, action, { now, id, timeZone })
+      const random = action.type === 'draw' ? () => (draw(0, 99) + .5) / 100 : undefined
+      const result = applyJournalAction(state, action, { now, id, timeZone, random })
       if (result?.error) return { error: { status: 409, error: result.error } }
       if (!result) return { details: {} }
       const { state: updated, ...details } = result

@@ -1,6 +1,8 @@
 export const CHECK_IN_POINTS = 4
 export const DAILY_POINTS_TARGET = 34
-export const GACHA_COST = 90
+export const GACHA_COST = 70
+export const GAME_FUND_ITEM_ID = 'game-fund-6'
+export const GAME_FUND_GAMES = { swords: '刀刀', nishuihan: '逆水寒' }
 export const BEDTIME_CUTOFF = '凌晨 2 点前'
 
 export const FOCUS_MODES = [
