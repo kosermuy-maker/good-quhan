@@ -239,7 +239,7 @@ export function buildRoom() {
       foliage(dx, y + .2, z, .24 + .08 * i, i + y)
     }
   }
-  for (const [x, y, z, scale] of [[-4.01, .04, 1.59, .78], [-3.85, .04, -2.17, .63], [.36, .08, -2.4, .59], [4.0, .08, 2.53, .61]]) {
+  for (const [x, y, z, scale] of [[-4.01, .04, 1.59, .78], [-3.85, .04, -2.17, .63], [.36, .08, -2.4, .59], [.39, .08, 2.49, .52]]) {
     pot(x, y, z, scale * .38, scale * .51, x > 0 ? 'rose' : 'teal')
     foliage(x, y + scale * .52, z, scale * 1.08, x + 8)
   }
