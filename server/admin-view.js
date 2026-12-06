@@ -1,8 +1,8 @@
 import { ownerRoomView } from './database.js'
 
 // Return only the room records needed by the admin console and its data view.
-export function studyView(role, response) {
-  if (role === 'owner') return ownerRoomView(response)
+export function studyView(role, response, supportsFocusPause) {
+  if (role === 'owner') return ownerRoomView(response, supportsFocusPause)
   if (!response.state) return response
   const { points, history, checkins, completedDailyTasks, focusStats, coupons } = response.state
   const { tomorrowGoal: _privateGoal, ...publicResponse } = response
@@ -22,8 +22,8 @@ export function studyView(role, response) {
         todayDate: focusStats.todayDate,
         todayMinutes: focusStats.todayMinutes,
       },
-      coupons: coupons.map(({ uid, itemId, name, obtainedAt, used, usedAt, redeemable }) => ({
-        uid, itemId, name, obtainedAt, used, usedAt, redeemable,
+      coupons: coupons.map(({ uid, itemId, name, obtainedAt, used, usedAt, redeemable, game }) => ({
+        uid, itemId, name, obtainedAt, used, usedAt, redeemable, ...(game ? { game } : {}),
       })),
     },
   }

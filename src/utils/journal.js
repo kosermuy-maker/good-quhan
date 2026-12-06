@@ -1,9 +1,14 @@
-import { CHECK_IN_POINTS, currentShopPrices, DAILY_FORTUNES, DEFAULT_DAILY_TASKS, FOCUS_MODES, GACHA_COST, MYSTERY_REWARDS } from '../data/presets.js'
+import { CHECK_IN_POINTS, currentShopPrices, DAILY_FORTUNES, DEFAULT_DAILY_TASKS, FOCUS_MODES, GACHA_COST, GAME_FUND_GAMES, GAME_FUND_ITEM_ID, MYSTERY_REWARDS } from '../data/presets.js'
 import { generateCouponCode, getInitialState, getTodayStr } from './storage.js'
+import { focusDeadline, isFocusPaused } from './focusTimer.js'
 import { DECOR_ITEMS, DECOR_SLOTS, ownsDecor } from '../data/decor.js'
 
 const LEGACY_TASK_AWARDS = { 'homework-early': 25, 'sleep-early': 30, 'eat-well': 10, 'be-sweet': 10 }
 const FOCUS_TASK_ID = 'focus-session'
+// Older Workers compare the stored deadline directly. During a rollback a saved
+// pause must remain ineligible for settlement, including the ten-second demo.
+const PAUSED_FOCUS_DEADLINE = 8.64e15
+const LEGACY_STARLIGHT_COST = 90
 
 export function formatJournalTime(timestamp, timeZone) {
   return new Date(timestamp).toLocaleString('zh-CN', {
@@ -16,34 +21,45 @@ export function formatJournalTime(timestamp, timeZone) {
 }
 
 const GACHA_POOL = [
-  // SSR 15%
-  { rarity: 'SSR', weight: 5, rarityLabel: 'LEGENDARY', itemId: 'big-meal', name: '心动大餐指定权', enName: 'SSR · CHEF INVITE', subtitle: '日料、火锅、烤肉或西餐，今晚的菜单全听你的', icon: 'utensils', tone: 'gold' },
-  { rarity: 'SSR', weight: 5, rarityLabel: 'LEGENDARY', itemId: 'milk-tea', name: '双倍奶茶暴击卡', enName: 'SSR · DOUBLE TEA', subtitle: '任意手摇奶茶两杯！今天一杯，明天再来一杯', icon: 'cup', tone: 'gold' },
-  { rarity: 'SSR', weight: 5, rarityLabel: 'LEGENDARY', itemId: 'mystery-box', name: '全日绝对听话特权卡', enName: 'SSR · ROYAL PASS', subtitle: '今日所有决定权归驱寒所有，男朋友无条件执行', icon: 'gift', tone: 'obsidian' },
+  // SSR 9%
+  { rarity: 'SSR', weight: 3, rarityLabel: 'LEGENDARY', itemId: 'big-meal', name: '心动大餐指定权', enName: 'SSR · CHEF INVITE', subtitle: '日料、火锅、烤肉或西餐，今晚的菜单全听你的', icon: 'utensils', tone: 'gold' },
+  { rarity: 'SSR', weight: 3, rarityLabel: 'LEGENDARY', itemId: 'milk-tea', name: '双倍奶茶暴击卡', enName: 'SSR · DOUBLE TEA', subtitle: '任意手摇奶茶两杯！今天一杯，明天再来一杯', icon: 'cup', tone: 'gold' },
+  { rarity: 'SSR', weight: 3, rarityLabel: 'LEGENDARY', itemId: 'mystery-box', name: '全日绝对听话特权卡', enName: 'SSR · ROYAL PASS', subtitle: '今日所有决定权归驱寒所有，男朋友无条件执行', icon: 'gift', tone: 'obsidian' },
   // SR 35%
   { rarity: 'SR', weight: 12, rarityLabel: 'SUPER RARE', itemId: 'milk-tea', name: '任意手摇奶茶礼券', enName: 'SR · MILK TEA', subtitle: '品牌、甜度、加料全由你指定，凭券即刻安排', icon: 'cup', tone: 'cream' },
   { rarity: 'SR', weight: 12, rarityLabel: 'SUPER RARE', itemId: 'little-cake', name: '法式切片小蛋糕券', enName: 'SR · PATISSERIE', subtitle: '草莓奶油、提拉米苏或巴斯克，甜品续命必备', icon: 'cake', tone: 'rose' },
   { rarity: 'SR', weight: 11, rarityLabel: 'SUPER RARE', itemId: 'baji-card', name: '心愿吧唧 / 谷子券', enName: 'SR · BADGE PASS', subtitle: '自选一枚心仪吧唧或周边谷子，凭券即刻安排入手', icon: 'badge', tone: 'rose' },
-  // R 50%
+  // R 56%
   { rarity: 'R', weight: 18, rarityLabel: 'COLLECTIBLE', itemId: 'hug-massage', name: '肩颈舒缓与专属顺毛券', enName: 'R · RELAXATION', subtitle: '15 分钟专属肩颈按摩，附赠全程温柔夸夸', icon: 'feather', tone: 'stone' },
   { rarity: 'R', weight: 17, rarityLabel: 'COLLECTIBLE', itemId: 'snack-pack', name: '小零食即时投喂券', enName: 'R · SNACK TREAT', subtitle: '任选一款心仪小零食，写作业时专属补给', icon: 'package', tone: 'amber' },
   { rarity: 'R', weight: 15, rarityLabel: 'LUCKY BONUS', itemId: 'lucky-pts', name: '星芒幸运返利卡', enName: 'R · LUCKY REBATE', subtitle: '欧气爆发！凭此纪念卡额外返还 +30 乖巧积分', icon: 'badge', tone: 'amber', bonusPoints: 30 },
+  { rarity: 'R', weight: 6, rarityLabel: 'COLLECTIBLE', itemId: GAME_FUND_ITEM_ID, name: '6 元游戏基金', enName: 'R · GAME FUND', subtitle: '刀刀或逆水寒二选一，核销后凭券联系对方兑现。', icon: 'gift', tone: 'amber' },
 ]
 
-function pickGachaCard(random) {
-  const total = GACHA_POOL.reduce((s, x) => s + x.weight, 0)
-  let r = random() * total
-  for (const card of GACHA_POOL) {
+const gachaWeight = GACHA_POOL.reduce((sum, card) => sum + card.weight, 0)
+
+const legacyGachaPool = GACHA_POOL.filter((card) => card.itemId !== GAME_FUND_ITEM_ID)
+  .map((card) => card.rarity === 'SSR' ? { ...card, weight: 5 } : card)
+
+function pickGachaCard(random, pool) {
+  let r = random() * gachaWeight
+  for (const card of pool) {
     r -= card.weight
     if (r < 0) return card
   }
-  return GACHA_POOL[0]
+  return pool[0]
 }
 
-export const GACHA_MILK_TEA_PERCENT = Math.round(
-  100 * GACHA_POOL.filter((card) => card.itemId === 'milk-tea').reduce((sum, card) => sum + card.weight, 0)
-  / GACHA_POOL.reduce((sum, card) => sum + card.weight, 0)
-)
+function gachaPercent(match) {
+  const weight = GACHA_POOL.filter(match).reduce((sum, card) => sum + card.weight, 0)
+  return Math.round(100 * weight / gachaWeight)
+}
+
+export const GACHA_MILK_TEA_PERCENT = gachaPercent((card) => card.itemId === 'milk-tea')
+export const GACHA_GAME_FUND_PERCENT = gachaPercent((card) => card.itemId === GAME_FUND_ITEM_ID)
+export const GACHA_RARITY_PERCENT = Object.fromEntries(['SSR', 'SR', 'R'].map((rarity) =>
+  [rarity, gachaPercent((card) => card.rarity === rarity)],
+))
 
 export function canUseCoupon(coupon) {
   return !coupon.used && coupon.redeemable !== false && coupon.itemId !== 'lucky-pts'
@@ -171,17 +187,35 @@ export function applyJournalAction(state, action, {
       if (!mode || state.focusSession) return null
       return result({ ...state, focusSession: { id, modeId: mode.id, endsAt: now + mode.seconds * 1000 } })
     }
-    case 'cancelFocus':
-      if (state.focusSession?.id !== action.id || state.focusSession.endsAt <= now) return null
+    case 'pauseFocus': {
+      const session = state.focusSession
+      const deadline = focusDeadline(session)
+      if (!session || session.id !== action.id || deadline === null || deadline <= now) return null
+      return result({
+        ...state, focusSession: { ...session, endsAt: PAUSED_FOCUS_DEADLINE, remainingMs: deadline - now },
+      })
+    }
+    case 'resumeFocus': {
+      const session = state.focusSession
+      if (!session || session.id !== action.id || !isFocusPaused(session)) return null
+      const { remainingMs, ...running } = session
+      return result({ ...state, focusSession: { ...running, endsAt: now + remainingMs } })
+    }
+    case 'cancelFocus': {
+      const session = state.focusSession
+      if (!session || session.id !== action.id) return null
+      if (!isFocusPaused(session) && (focusDeadline(session) ?? 0) <= now) return null
       return result({ ...state, focusSession: null })
+    }
     case 'finishFocus': {
       const session = state.focusSession
-      if (!session || session.id !== action.id || session.endsAt > now) return null
+      const deadline = focusDeadline(session)
+      if (!session || session.id !== action.id || deadline === null || deadline > now) return null
       const mode = FOCUS_MODES.find((item) => item.id === session.modeId)
       const cleared = { ...state, focusSession: null }
       if (!mode?.minutes) return result(cleared, { demo: true })
 
-      const date = getTodayStr(new Date(session.endsAt), timeZone)
+      const date = getTodayStr(new Date(deadline), timeZone)
       const previousAward = state.focusAwards[date] ?? 0
       const reward = Math.max(0, mode.reward - previousAward)
       const completed = state.completedDailyTasks[date] ?? []
@@ -237,23 +271,32 @@ export function applyJournalAction(state, action, {
         coupons: [coupon, ...state.coupons],
       }, { coupon })
     }
-    case 'draw': {
-      if (state.points < GACHA_COST) return { error: `当前积分不足，攒够 ${GACHA_COST} 分就能抽卡。` }
-      const picked = pickGachaCard(random)
+    case 'draw':
+    case 'drawStarlight': {
+      const legacy = action.type === 'draw'
+      const cost = legacy ? LEGACY_STARLIGHT_COST : GACHA_COST
+      if (state.points < cost) return { error: `当前积分不足，攒够 ${cost} 分就能抽卡。` }
+      const picked = pickGachaCard(random, legacy ? legacyGachaPool : GACHA_POOL)
       const rebate = picked.bonusPoints ?? 0
       const reward = { ...picked, redeemable: !rebate }
       const coupon = makeCoupon(state, reward, entry, 'draw')
-      const afterCost = changePoints(state, -GACHA_COST, '星芒闪卡祈愿抽卡', entry)
+      const afterCost = changePoints(state, -cost, '星芒闪卡祈愿抽卡', entry)
       const afterRebate = changePoints(afterCost, rebate, '抽卡彩蛋返利', { ...entry, id: `${id}-rebate` }, 0)
       return result({
         ...afterRebate,
         coupons: [coupon, ...state.coupons],
       }, { coupon, bonusPoints: rebate, rarity: picked.rarity, rarityLabel: picked.rarityLabel })
     }
-    case 'useCoupon': {
+    case 'useCoupon':
+    case 'useGameFund': {
       const owned = state.coupons.find((coupon) => coupon.uid === action.id)
       if (!owned || !canUseCoupon(owned)) return { error: '这张礼券当前无法核销。' }
-      const coupon = { ...owned, used: true, usedAt: entry.time }
+      const gameFund = owned.itemId === GAME_FUND_ITEM_ID
+      if (gameFund && (action.type !== 'useGameFund' || typeof action.game !== 'string' || !Object.hasOwn(GAME_FUND_GAMES, action.game))) {
+        return { error: '请先选择刀刀或逆水寒。' }
+      }
+      if (!gameFund && action.type === 'useGameFund') return { error: '这张礼券不适用游戏基金。' }
+      const coupon = { ...owned, used: true, usedAt: entry.time, ...(gameFund ? { game: action.game } : {}) }
       return result({
         ...state,
         coupons: state.coupons.map((item) => item.uid === owned.uid ? coupon : item),

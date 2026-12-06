@@ -1,5 +1,6 @@
 import { currentShopPrices } from '../src/data/presets.js'
 import { WEEKLY_FINDINGS } from '../src/data/roomRewards.js'
+import { isFocusPaused } from '../src/utils/focusTimer.js'
 import { applyJournalAction, createStarterJournal } from '../src/utils/journal.js'
 
 import { digest } from './credentials.js'
@@ -20,11 +21,15 @@ const rules = {
     setHomework: (a) => text(a.id, 100) && typeof a.done === 'boolean',
     deleteHomework: (a) => text(a.id, 100),
     startFocus: (a) => text(a.modeId, 100),
+    pauseFocus: (a) => text(a.id, 100),
+    resumeFocus: (a) => text(a.id, 100),
     cancelFocus: (a) => text(a.id, 100),
     finishFocus: (a) => text(a.id, 100),
     redeem: (a) => text(a.id, 100),
     draw: () => true,
+    drawStarlight: () => true,
     useCoupon: (a) => text(a.id, 100),
+    useGameFund: (a) => text(a.id, 100),
     toggleSound: () => true,
     claimGift: (a) => text(a.id, 64),
     syncRoomRewards: () => true,
@@ -85,7 +90,8 @@ function nextRoom(current, action, { now, id, draw, timeZone }) {
     }
     // falls through
     default: {
-      const result = applyJournalAction(state, action, { now, id, timeZone })
+      const random = ['draw', 'drawStarlight'].includes(action.type) ? () => (draw(0, 99) + .5) / 100 : undefined
+      const result = applyJournalAction(state, action, { now, id, timeZone, random })
       if (result?.error) return { error: { status: 409, error: result.error } }
       if (!result) return { details: {} }
       const { state: updated, ...details } = result
@@ -196,11 +202,12 @@ export function studyDatabase(db, timeZone) {
 }
 
 // Project current prices and this week's allowance without rewriting historical room data.
-export function ownerRoomView(response) {
+export function ownerRoomView(response, supportsFocusPause) {
   if (!response.state) return response
   const { state } = response
-  return { ...response, state: {
+  return { ...response, serverTime: Date.now(), state: {
     ...state,
+    ...(!supportsFocusPause && isFocusPaused(state.focusSession) ? { focusSession: null } : {}),
     shopItems: currentShopPrices(state.shopItems),
     roomRewards: roomRewardsView(state),
   } }

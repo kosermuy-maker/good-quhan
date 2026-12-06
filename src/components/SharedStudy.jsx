@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen } from 'lucide-react'
 import App from '../App'
 import { DEVICE_KEY, readInvitation, studyRequest } from '../utils/sharedApi'
@@ -18,8 +18,12 @@ function StudySession({ login, onEnd }) {
   const [notebookVisible, setNotebookVisible] = useState(false)
   const { role, session } = login
 
+  const clockOffset = useRef(login.clockOffset ?? 0)
+  const focusNow = useCallback(() => Date.now() + clockOffset.current, [])
+
   const accept = useCallback((data) => {
     if (data.status === 401) onEnd(data.error)
+    if (Number.isFinite(data.serverTime) && data.state) clockOffset.current = data.serverTime - Date.now()
     if (Number.isInteger(data.revision)) {
       setSnapshot((current) => data.revision >= current.revision ? { ...current, ...data } : current)
     }
@@ -27,9 +31,9 @@ function StudySession({ login, onEnd }) {
 
   const dispatch = useCallback(async (action, requestId = crypto.randomUUID()) => {
     const options = { session, body: { action, requestId } }
-    let data = await studyRequest('/action', options)
+    let data = await studyRequest('/action?focus=2', options)
     // A lost response can be retried with the same identity without applying the action again.
-    if (data.status === 0) data = await studyRequest('/action', options)
+    if (data.status === 0) data = await studyRequest('/action?focus=2', options)
     accept(data)
     return data
   }, [session, accept])
@@ -58,17 +62,23 @@ function StudySession({ login, onEnd }) {
     async function refresh() {
       if (document.hidden || pending) return
       pending = true
-      const data = await studyRequest('/study', { session })
+      const data = await studyRequest('/study?focus=2', { session })
       pending = false
       if (active) accept(data)
     }
     if (notebookVisible) void refresh()
     const timer = setInterval(refresh, notebookVisible ? 2500 : 8000)
     document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('online', refresh)
+    window.addEventListener('focus', refresh)
+    window.addEventListener('pageshow', refresh)
     return () => {
       active = false
       clearInterval(timer)
       document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('online', refresh)
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('pageshow', refresh)
     }
   }, [session, accept, notebookVisible])
 
@@ -78,7 +88,7 @@ function StudySession({ login, onEnd }) {
     : <App state={snapshot.state} dispatch={dispatch} gifts={snapshot.gifts} onLock={lock} timeZone={login.timeZone}
       notes={snapshot.notes} notesReadThrough={snapshot.notesReadThrough} unreadNotes={snapshot.unreadNotes}
       hasOlderNotes={snapshot.hasOlderNotes} loadOlderNotes={loadOlderNotes} onNotebookView={setNotebookVisible}
-      tomorrowGoal={snapshot.tomorrowGoal} lampPaper={snapshot.lampPaper} visitSignals={visitSignals} />
+      tomorrowGoal={snapshot.tomorrowGoal} lampPaper={snapshot.lampPaper} visitSignals={visitSignals} focusNow={focusNow} />
 }
 
 export default function SharedStudy({ initialInvitation }) {
@@ -111,7 +121,7 @@ export default function SharedStudy({ initialInvitation }) {
     const form = event.currentTarget
     const code = String(new FormData(form).get('code')).trim()
     setBusy(true)
-    const result = await studyRequest('/unlock', { body: { code, ...(invitation ? { invitation } : { device }) } })
+    const result = await studyRequest('/unlock?focus=2', { body: { code, ...(invitation ? { invitation } : { device }) } })
     setBusy(false)
     if (result.error) {
       setNotice(result.error)
@@ -130,7 +140,7 @@ export default function SharedStudy({ initialInvitation }) {
     form.reset()
     // Keep the unlock token only in memory. The saved browser credential always needs an entry code.
     const { device: _device, ...session } = result
-    setLogin(session)
+    setLogin({ ...session, clockOffset: Number.isFinite(result.serverTime) ? result.serverTime - Date.now() : 0 })
   }
 
   if (login) return <StudySession login={login} onEnd={end} />
