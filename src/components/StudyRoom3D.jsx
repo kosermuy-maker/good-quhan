@@ -23,6 +23,7 @@ import { loadRoomDecor } from './room3d/decor'
 import { createPaintedGrain, createStudyModel, studyColors } from './room3d/moonlightStudy'
 import { buildRoom } from './greenhouse/buildRoom'
 import { createHouseStructure } from './room3d/houseStructure'
+import { createHouseExterior } from './room3d/houseExterior'
 import { UPPER_FLOOR_SCALE_X, UPPER_FLOOR_Y } from '../data/moonlightHouse'
 import '../styles/moonlight-study.css'
 
@@ -127,6 +128,7 @@ export default function StudyRoom3D({
     const width = Math.max(1, container.clientWidth)
     const height = Math.max(1, container.clientHeight)
     const compact = window.matchMedia('(pointer: coarse), (max-width: 767px)').matches
+    const narrowHouseView = window.matchMedia('(max-width: 480px)')
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
     const scene = new THREE.Scene()
@@ -182,6 +184,7 @@ export default function StudyRoom3D({
     const { room: model, sconces, accentGlass } = createStudyModel(ROOM_W, ROOM_D, grain, connected)
     scene.add(model)
     const connector = connected ? createHouseStructure(ROOM_W, ROOM_D, grain) : null
+    const exterior = connected ? createHouseExterior(ROOM_W, ROOM_D) : null
     const upper = connected ? buildRoom({ connected: true }) : null
     const upperLights = []
     if (upper) {
@@ -193,7 +196,7 @@ export default function StudyRoom3D({
         upper.group.add(light)
         upperLights.push(light)
       }
-      scene.add(upper.group, connector.structure)
+      scene.add(upper.group, connector.structure, exterior.group)
     }
 
     // =========================================================================
@@ -1696,6 +1699,8 @@ export default function StudyRoom3D({
         outdoor.setVisible(terrace)
         model.visible = !terrace
         if (connector) connector.structure.visible = !terrace
+        if (exterior) exterior.group.visible = floor === 'house'
+        controls.maxDistance = floor === 'house' ? 51 : 35
         desiredFov = preset === 'overview' || floor === 'house' ? 34 : 38
         renderer.shadowMap.needsUpdate = true
         const newUnlock = activeUnlock.startTime !== lastUnlockTs
@@ -1707,8 +1712,16 @@ export default function StudyRoom3D({
         userDragging = false
 
         if (floor === 'house') {
-          desiredCamPos.set(15.1, 11.9, 22.3)
-          desiredTarget.set(-.65, 4.18, .18)
+          desiredCamPos.set(15.8, 12.1, 23.6)
+          desiredTarget.set(-.28, 3.95, .69)
+          // Keep the shoreline on screen without changing the orientation of the house.
+          const shoreOffset = narrowHouseView.matches ? 2.48 : THREE.MathUtils.clamp((1.12 - camera.aspect) * 1.55, 0, .72)
+          desiredCamPos.x += shoreOffset
+          desiredTarget.x += shoreOffset
+          if (narrowHouseView.matches) {
+            desiredCamPos.y -= .38
+            desiredTarget.y -= .38
+          }
         } else if (floor === 'greenhouse') {
           if (seated) {
             desiredCamPos.set(5.78, UPPER_FLOOR_Y + 3.11, 5.86)
@@ -1754,7 +1767,9 @@ export default function StudyRoom3D({
           desiredCamPos.set(13.5, 11, 15)
           desiredTarget.set(-.23, 1.42, .15)
         }
-        const fitScale = floor === 'house' ? THREE.MathUtils.clamp(1.19 / camera.aspect, .89, 1.37)
+        const fitScale = floor === 'house' ? narrowHouseView.matches
+          ? THREE.MathUtils.clamp(.977 / camera.aspect, 1.38, 1.68)
+          : THREE.MathUtils.clamp(1.19 / camera.aspect, .89, 1.59)
           : floor === 'greenhouse' && seated ? THREE.MathUtils.clamp(.84 / camera.aspect, 1, 1.4)
           : preset === 'overview' ? THREE.MathUtils.clamp(1.22 / camera.aspect, .94, 1.52)
           : THREE.MathUtils.clamp(1.15 / camera.aspect, 1, 1.35)
@@ -1864,6 +1879,7 @@ export default function StudyRoom3D({
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown)
       renderer.domElement.removeEventListener('pointerup', handlePointerUp)
       controls.dispose()
+      exterior?.dispose()
 
       if (upper) {
         upper.dispose()

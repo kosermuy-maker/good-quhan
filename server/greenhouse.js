@@ -1,18 +1,27 @@
-import { FLOWERS, FULL_BLOOM } from '../src/data/greenhouse.js'
+import { FLOWERS, FLOWER_MARKS, FULL_BLOOM } from '../src/data/greenhouse.js'
+import { applyGreenhouseGame, greenhouseGameQueries, greenhouseGameState } from './greenhouse-games.js'
 import { STUDY_ZONE } from '../src/utils/studyClock.js'
 import { getTodayStr } from '../src/utils/storage.js'
 
 const activeSession = 'EXISTS (SELECT 1 FROM sessions WHERE token=? AND role=? AND expires>?)'
 
 export function studyGreenhouse(db, clock = Date.now) {
-  async function snapshot() {
-    const [plants, care] = await db.batch([
+  async function snapshot(role) {
+    const [plants, care, marks, gift, ...games] = await db.batch([
       db.prepare('SELECT species, planted_at AS plantedAt FROM greenhouse_plant WHERE id=1'),
       db.prepare('SELECT day, role, watered_at AS wateredAt FROM greenhouse_care ORDER BY watered_at DESC, role'),
+      db.prepare('SELECT role, mark FROM greenhouse_flower_marks'),
+      db.prepare("SELECT json_extract(data, '$.state.roomRewards.bloomGiftUsed') AS used FROM journal WHERE id=1 AND ?='owner'").bind(role ?? null),
+      ...greenhouseGameQueries(db),
     ])
+    const plant = plants.results[0] ?? null
     return {
-      plant: plants.results[0] ?? null,
+      plant,
       care: care.results,
+      marks: Object.fromEntries(marks.results.map(({ role, mark }) => [role, mark])),
+      ...(role === 'owner' && { bloomGift: gift.results[0]?.used ? 'used'
+        : plant && care.results.length >= FULL_BLOOM ? 'ready' : 'pending' }),
+      games: greenhouseGameState(games),
       today: getTodayStr(new Date(clock()), STUDY_ZONE),
     }
   }
@@ -34,10 +43,19 @@ export function studyGreenhouse(db, clock = Date.now) {
         SELECT ?, ?, ? WHERE ${activeSession}
         AND EXISTS (SELECT 1 FROM greenhouse_plant WHERE id=1)
         AND (SELECT COUNT(*) FROM greenhouse_care)<?`).bind(day, role, now, ...session, FULL_BLOOM).run()
+    } else if (action.type === 'markFlower') {
+      if (typeof action.mark !== 'string' || !Object.hasOwn(FLOWER_MARKS, action.mark)) {
+        return { status: 400, error: '请选择月亮、星星或雨滴。' }
+      }
+      const write = await db.prepare(`INSERT INTO greenhouse_flower_marks (role, mark)
+        SELECT ?, ? WHERE EXISTS (SELECT 1 FROM greenhouse_plant WHERE id=1) AND ${activeSession}
+        ON CONFLICT(role) DO UPDATE SET mark=excluded.mark`).bind(role, action.mark, ...session).run()
+      if (!write.meta.changes) return { status: 409, error: '种下花以后就能留下花签。' }
     } else {
-      return { status: 400, error: '无效的花房操作。' }
+      const result = await applyGreenhouseGame(db, action, session)
+      if (result) return result
     }
-    return snapshot()
+    return snapshot(role)
   }
 
   return { snapshot, update }

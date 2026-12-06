@@ -482,7 +482,8 @@ export default function App({
             <button
               type="button"
               onClick={availableMilkTea ? openMilkTeaWallet : openShop}
-              className="showcase-status absolute bottom-14 right-3 z-20 sm:bottom-5 sm:right-5"
+              className={`showcase-status absolute right-3 z-20 sm:bottom-5 ${floor === 'house'
+                ? 'bottom-3 sm:left-5 sm:right-auto' : 'bottom-14 sm:right-5'}`}
               data-ready={Boolean(availableMilkTea) || milkTeaProgress?.missing === 0}
             >
               <CupSoda className="size-4" aria-hidden="true" />
@@ -522,7 +523,7 @@ export default function App({
         <aside className="relative z-20 w-full lg:w-[440px] xl:w-[470px] lg:h-full flex flex-col bg-[#FAF8F5]/94 backdrop-blur-xl border-t lg:border-t-0 lg:border-l border-[#E7E2DA] shadow-[-20px_0_50px_-20px_rgba(20,16,24,0.28)]">
           {requestGreenhouse && <div className={upstairs ? 'house-greenhouse-panel' : undefined}>
             <Greenhouse role="owner" request={requestGreenhouse} active={upstairs} onPlant={setGreenhousePlant}
-              seated={seated} onSeat={onSeat} />
+              seated={seated} onSeat={onSeat} rewards={rewards} dispatch={dispatch} />
           </div>}
           {!upstairs && <>
           {/* 右侧顶栏：积分 + 音效 + 男朋友控制台 */}

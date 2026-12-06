@@ -1,7 +1,13 @@
 import * as T from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import daisyUrl from '../../assets/greenhouse-daisy.glb?url'
+import hyacinthUrl from '../../assets/greenhouse-hyacinth.glb?url'
 import { STUDY_STAIR } from '../../data/studyStair'
+
+const bloomModels = { daisy: daisyUrl, hyacinth: hyacinthUrl }
+const planterSoilHeight = .448
 
 const palette = {
   edge: 0x313353, stone: 0x555477, trim: 0xf0b999, rim: 0x8a7793,
@@ -410,6 +416,9 @@ export function buildRoom({ connected = false } = {}) {
 
   const plant = new T.Group()
   mainPlanter.add(plant)
+  let disposed = false
+  let activePlant
+  const blooms = new Map()
   if (connected) {
     const sofaHitbox = new T.Mesh(new T.BoxGeometry(2.68, 1.24, 1.27), new T.MeshBasicMaterial({ visible: false }))
     sofaHitbox.position.y = .66
@@ -418,9 +427,41 @@ export function buildRoom({ connected = false } = {}) {
   }
 
   function setPlant(species, level) {
+    if (activePlant?.species === species && activePlant?.level === level) return
+    activePlant = { species, level }
     plant.clear()
     if (!species || !level) return
-    const stems = [0, 2, 4, 6, 8][level]
+    const modelUrl = level === 4 && bloomModels[species]
+    if (modelUrl) {
+      const selection = activePlant
+      if (!blooms.has(species)) {
+        blooms.set(species, import('three/addons/libs/meshopt_decoder.module.js')
+          .then(({ MeshoptDecoder }) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(modelUrl))
+          .then(({ scene }) => {
+            scene.name = `greenhouse-bloom-${species}`
+            scene.position.y = planterSoilHeight
+            scene.traverse((node) => {
+              if (!node.isMesh) return
+              node.castShadow = true
+              node.receiveShadow = true
+            })
+            return scene
+          }).catch((error) => {
+            blooms.delete(species)
+            if (!disposed) console.warn('Could not load greenhouse flower', error)
+            return null
+          }))
+      }
+      void blooms.get(species).then((scene) => {
+        if (disposed || activePlant !== selection || !scene) return
+        plant.clear()
+        plant.add(scene)
+      })
+    }
+
+    // Keep a bud visible while the bloom asset downloads.
+    level = Math.min(level, 3)
+    const stems = [0, 2, 4, 6][level]
     for (let i = 0; i < stems; i++) {
       const angle = i * 2.399
       const spread = .075 + i * .031
@@ -431,31 +472,22 @@ export function buildRoom({ connected = false } = {}) {
       bar([x * .66, .42, z * .66], tip, .024, 'darkLeaf', plant)
       leaf(x - .052, .49 + h * .35, z, .146 + level * .018, .68, 'leafBright', plant)
       leaf(x + .062, .52 + h * .54, z, .130 + level * .020, -.73, 'leaf', plant)
-      if (level < 3) continue
       if (level === 3) {
         ball(...tip, .078, .106, .08, species === 'daisy' ? 'cream' : 0xa38acb, plant)
-        continue
-      }
-      if (species === 'daisy') {
-        ball(...tip, .086, .055, .085, 'amber', plant)
-        for (let j = 0; j < 8; j++) {
-          const a = j * Math.PI / 4
-          const petal = ball(tip[0] + Math.cos(a) * .112, tip[1] - .026, tip[2] + Math.sin(a) * .112,
-            .105, .030, .057, j % 2 ? 0xffe5cd : 0xfff1d6, plant)
-          petal.rotation.y = -a
-        }
-      } else {
-        for (let j = 0; j < 11; j++) {
-          const a = j * 2.4
-          const width = .105 - j * .004
-          ball(tip[0] + Math.cos(a) * width, tip[1] + j * .021 - .04, tip[2] + Math.sin(a) * width,
-            .074, .054, .077, [0xa58acb, 0xc4a5e5, 0xd2b8ed][j % 3], plant)
-        }
       }
     }
   }
 
   function dispose() {
+    disposed = true
+    plant.clear()
+    for (const bloom of blooms.values()) void bloom.then((scene) => {
+      scene?.traverse((node) => {
+        if (!node.isMesh) return
+        node.geometry.dispose()
+        node.material.dispose()
+      })
+    })
     const usedGeometry = new Set(geometries.values())
     const usedMaterials = new Set(materials.values())
     group.traverse((node) => {

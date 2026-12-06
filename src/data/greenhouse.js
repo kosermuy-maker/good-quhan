@@ -5,6 +5,8 @@ export const FLOWERS = {
 
 export const FULL_BLOOM = 14
 
+export const FLOWER_MARKS = { moon: '月亮', star: '星星', rain: '雨滴' }
+
 export function flowerStage(count) {
   if (count >= FULL_BLOOM) return { level: 4, name: '盛开' }
   if (count >= 10) return { level: 3, name: '含苞' }
