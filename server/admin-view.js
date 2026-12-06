@@ -22,8 +22,8 @@ export function studyView(role, response) {
         todayDate: focusStats.todayDate,
         todayMinutes: focusStats.todayMinutes,
       },
-      coupons: coupons.map(({ uid, itemId, name, obtainedAt, used, usedAt, redeemable }) => ({
-        uid, itemId, name, obtainedAt, used, usedAt, redeemable,
+      coupons: coupons.map(({ uid, itemId, name, obtainedAt, used, usedAt, redeemable, game }) => ({
+        uid, itemId, name, obtainedAt, used, usedAt, redeemable, ...(game ? { game } : {}),
       })),
     },
   }

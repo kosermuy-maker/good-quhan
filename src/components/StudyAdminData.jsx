@@ -1,3 +1,4 @@
+import { GAME_FUND_GAMES } from '../data/presets'
 import { DEFAULT_DAILY_TASKS } from '../data/presets'
 import { canUseCoupon } from '../utils/journal'
 import { giftPoints } from '../utils/giftPoints'
@@ -73,7 +74,7 @@ export default function StudyAdminData({ snapshot, timeZone }) {
             <div className="min-w-0 wrap-break-word">
               <p>{coupon.name}</p>
               <p className="text-xs text-[#71645D]">{coupon.obtainedAt ? `获得于 ${coupon.obtainedAt}` : '获得时间未记录'}</p>
-              {coupon.usedAt && <p className="text-xs text-[#71645D]">核销于 {coupon.usedAt}</p>}
+              {coupon.usedAt && <p className="text-xs text-[#71645D]">核销于 {coupon.usedAt}{coupon.game && ` · ${GAME_FUND_GAMES[coupon.game]}`}</p>}
             </div>
             <span className="shrink-0">{coupon.used ? '已用' : canUseCoupon(coupon) ? '可用' : '收藏'}</span>
           </li>

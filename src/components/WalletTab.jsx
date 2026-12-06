@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Check, Copy, X, CupSoda, CakeSlice, Feather, Package, Gift, Utensils, Sparkles } from 'lucide-react'
 import RotatableCard3D from './RotatableCard3D'
 import Modal from './Modal'
+import { GAME_FUND_GAMES, GAME_FUND_ITEM_ID } from '../data/presets'
 import { canUseCoupon } from '../utils/journal'
 
 const ITEM_ICONS = {
@@ -20,6 +21,7 @@ export default function WalletTab({ coupons, history, onUseCoupon, initialCoupon
   const [activeVoucher, setActiveVoucher] = useState(null)
   const [copyStatus, setCopyStatus] = useState('idle')
   const [confirmCoupon, setConfirmCoupon] = useState(null)
+  const [game, setGame] = useState('')
   const [usingCoupon, setUsingCoupon] = useState(false)
 
   const unusedCoupons = coupons.filter(canUseCoupon)
@@ -27,11 +29,14 @@ export default function WalletTab({ coupons, history, onUseCoupon, initialCoupon
   const collectibles = coupons.filter((coupon) => !coupon.used && !canUseCoupon(coupon))
   const archive = subTab === 'used' ? usedCoupons : collectibles
   const featuredCoupon = unusedCoupons.find((coupon) => coupon.uid === selectedUid) ?? unusedCoupons[0]
+  const choosingGame = confirmCoupon?.itemId === GAME_FUND_ITEM_ID
+  const redeemedGame = activeVoucher?.game && GAME_FUND_GAMES[activeVoucher.game]
   const voucherText = activeVoucher?.used
     ? [
         '【QUHAN · 闪卡核销凭证】',
         `礼券名称：${activeVoucher.name}`,
         `礼遇说明：${activeVoucher.subtitle}`,
+        ...(redeemedGame ? [`兑现游戏：${redeemedGame}`] : []),
         `礼券编号：${activeVoucher.code}`,
         `核销时间：${activeVoucher.usedAt}`,
       ].join('\n')
@@ -43,9 +48,9 @@ export default function WalletTab({ coupons, history, onUseCoupon, initialCoupon
   }
 
   const handleUse = async () => {
-    if (!confirmCoupon || usingCoupon) return
+    if (!confirmCoupon || usingCoupon || (choosingGame && !game)) return
     setUsingCoupon(true)
-    const updated = await onUseCoupon(confirmCoupon.uid)
+    const updated = await onUseCoupon(confirmCoupon.uid, choosingGame ? game : undefined)
     setUsingCoupon(false)
     setConfirmCoupon(null)
     if (updated) showVoucher(updated)
@@ -112,7 +117,10 @@ export default function WalletTab({ coupons, history, onUseCoupon, initialCoupon
                   </div>
                   <button
                     type="button"
-                    onClick={() => setConfirmCoupon(featuredCoupon)}
+                    onClick={() => {
+                      setGame('')
+                      setConfirmCoupon(featuredCoupon)
+                    }}
                     className="shrink-0 px-4 py-2.5 rounded-xl bg-[#1C1917] hover:bg-[#292524] text-[#FAF8F5] text-xs font-medium active:scale-95 transition cursor-pointer"
                   >
                     核销兑现此卡
@@ -201,7 +209,7 @@ export default function WalletTab({ coupons, history, onUseCoupon, initialCoupon
                       <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#F2EEE8] text-[#9C7A54]">{c.used ? '已核销' : '纪念卡'}</span>
                     </div>
                     <p className="text-[10px] text-[#A8A29E] mt-0.5 font-mono">
-                      {c.code} · {c.usedAt ?? c.obtainedAt}
+                      {c.code} · {c.usedAt ?? c.obtainedAt}{c.game && ` · ${GAME_FUND_GAMES[c.game]}`}
                     </p>
                   </div>
                   <button
@@ -258,6 +266,13 @@ export default function WalletTab({ coupons, history, onUseCoupon, initialCoupon
         >
           <h4 className="font-serif-cn text-lg font-semibold text-[#1C1917]">核销「{confirmCoupon.name}」？</h4>
           <p className="mt-2 text-xs leading-relaxed text-[#78716C]">确认后会生成核销凭证，礼券会移到已用卡册。</p>
+          {choosingGame && <fieldset className="mt-4 space-y-2 rounded-xl border border-[#EAE4DC] p-3 text-left text-sm">
+            <legend className="px-1 font-medium">选择兑现游戏</legend>
+            {Object.entries(GAME_FUND_GAMES).map(([id, label]) => <label key={id} className="flex min-h-8 items-center gap-2">
+              <input type="radio" name="game-fund" value={id} checked={game === id} onChange={() => setGame(id)} disabled={usingCoupon} />
+              {label}
+            </label>)}
+          </fieldset>}
           <div className="mt-5 flex gap-2.5">
             <button
               type="button"
@@ -270,7 +285,7 @@ export default function WalletTab({ coupons, history, onUseCoupon, initialCoupon
             <button
               type="button"
               onClick={handleUse}
-              disabled={usingCoupon}
+              disabled={usingCoupon || (choosingGame && !game)}
               className="flex-1 rounded-xl bg-[#1C1917] py-2.5 text-xs font-medium text-[#FAF8F5]"
             >
               确认核销
@@ -298,6 +313,7 @@ export default function WalletTab({ coupons, history, onUseCoupon, initialCoupon
             {activeVoucher.used ? '礼券核销凭证' : '纪念闪卡'}
           </h4>
           <RotatableCard3D coupon={activeVoucher} autoSpin={false} />
+          {redeemedGame && <p className="mt-3 text-sm text-[#6C4E33]">兑现游戏 · {redeemedGame}</p>}
 
           {activeVoucher.used && (
             <button

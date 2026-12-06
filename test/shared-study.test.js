@@ -436,7 +436,7 @@ test('reward rollout preserves a pre-update room, reprices only presets and comm
   assert.deepEqual(first.gifts, oldRoom.gifts)
   assert.deepEqual(shopItems.map((item) => item.cost), [200, 270, 215, 145, 325, 360, 540, 81])
   assert.deepEqual(shopItems.at(-1), custom)
-  assert.equal(GACHA_COST, 90)
+  assert.equal(GACHA_COST, 70)
   assert.deepEqual(DECOR_ITEMS.filter(({ limited }) => !limited).map(({ cost }) => cost), [0, 20, 35, 40, 45, 55, 50])
   assert.deepEqual(decor.equipped, oldRoom.state.decor.equipped)
   assert.deepEqual(decor.owned, ['ruby-rug', roomRewards.compensation])
