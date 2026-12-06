@@ -21,6 +21,9 @@ import { createWindowCat } from './room3d/cat'
 import { createOutdoorWorld } from './room3d/environment'
 import { loadRoomDecor } from './room3d/decor'
 import { createPaintedGrain, createStudyModel, studyColors } from './room3d/moonlightStudy'
+import { buildRoom } from './greenhouse/buildRoom'
+import { createHouseStructure } from './room3d/houseStructure'
+import { UPPER_FLOOR_SCALE_X, UPPER_FLOOR_Y } from '../data/moonlightHouse'
 import '../styles/moonlight-study.css'
 
 const ROOM_W = 8.6
@@ -52,6 +55,11 @@ export default function StudyRoom3D({
   bookmarkOverlay,
   bookmarkSpot,
   onInteractObject,
+  houseFloor,
+  onHouseFloor,
+  greenhousePlant,
+  greenhouseSeated,
+  onGreenhouseSeat,
 }) {
   const containerRef = useRef(null)
   const windowOverlayRef = useRef(null)
@@ -66,6 +74,7 @@ export default function StudyRoom3D({
 
   const stateRef = useRef(null)
   const onInteractRef = useRef(onInteractObject)
+  const houseActions = useRef(null)
   useLayoutEffect(() => {
     stateRef.current = {
       goodScore,
@@ -90,12 +99,17 @@ export default function StudyRoom3D({
       windowOverlay,
       bookmarkOverlay,
       bookmarkSpot,
+      houseFloor,
+      greenhousePlant,
+      greenhouseSeated,
     }
     onInteractRef.current = onInteractObject
+    houseActions.current = { onHouseFloor, onGreenhouseSeat }
   }, [
     goodScore, isFocusMode, homeworkLeft, unlockedIds, milkTeaProgress, hasMilkTeaCoupon, lampOn,
     floorLampOn, candleOn, vinylSpinning, cameraView, studyPhase, deskLamp, notebookOpen, notebookUnread, decor,
     visitorView, visitorActive, visitorWaving, visitorCup, windowOverlay, bookmarkOverlay, bookmarkSpot, onInteractObject,
+    houseFloor, onHouseFloor, greenhousePlant, greenhouseSeated, onGreenhouseSeat,
   ])
   const decorStatusRef = useRef(onDecorStatus)
 
@@ -164,8 +178,23 @@ export default function StudyRoom3D({
     const outdoor = createOutdoorWorld(scene, ROOM_W, ROOM_D)
     outdoor.setVisible(false)
     const grain = createPaintedGrain()
-    const { room: model, sconces, accentGlass } = createStudyModel(ROOM_W, ROOM_D, grain)
+    const connected = Boolean(stateRef.current.houseFloor)
+    const { room: model, sconces, accentGlass } = createStudyModel(ROOM_W, ROOM_D, grain, connected)
     scene.add(model)
+    const connector = connected ? createHouseStructure(ROOM_W, ROOM_D, grain) : null
+    const upper = connected ? buildRoom({ connected: true }) : null
+    const upperLights = []
+    if (upper) {
+      upper.group.position.y = UPPER_FLOOR_Y
+      upper.group.scale.x = UPPER_FLOOR_SCALE_X
+      for (const [x, y, z] of [[-3.14, 2.93, -1.54], [-1.36, 2.73, -2.39], [1.31, 2.59, -1.57]]) {
+        const light = new THREE.PointLight(0xffad6d, 8, 4.4, 2)
+        light.position.set(x, y, z)
+        upper.group.add(light)
+        upperLights.push(light)
+      }
+      scene.add(upper.group, connector.structure)
+    }
 
     // =========================================================================
     // 2. 层次化电影灯光系统
@@ -174,7 +203,7 @@ export default function StudyRoom3D({
     scene.add(hemiLight)
 
     const dirLight = new THREE.DirectionalLight(0xb8c8ff, 1.15)
-    dirLight.position.set(-6.2, 10.4, 8.7)
+    dirLight.position.set(-6.2, connected ? 15.5 : 10.4, 8.7)
     dirLight.castShadow = true
     dirLight.shadow.mapSize.setScalar(compact ? 1024 : 2048)
     dirLight.shadow.camera.near = 2
@@ -1309,10 +1338,34 @@ export default function StudyRoom3D({
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1
     }
 
+    function houseHit() {
+      if (!connector) return null
+      const floor = stateRef.current.houseFloor
+      if (floor === 'house') {
+        const hit = raycaster.intersectObjects([connector.study, connector.greenhouse, ...connector.stairs], false)[0]
+        return hit?.object.userData.houseTarget
+      }
+      if (floor === 'greenhouse' && raycaster.intersectObject(upper.sofa, true).length) return 'seat'
+      if (stateRef.current.cameraView?.id !== 'terrace' && raycaster.intersectObjects(connector.stairs, false).length) return 'stairs'
+      return null
+    }
+
     const handlePointerMove = (e) => {
       if (e.pointerType === 'touch') return
       updatePointer(e)
       raycaster.setFromCamera(pointer, camera)
+      const roomTarget = houseHit()
+      if (roomTarget) {
+        const tips = { study: '去一楼书房', greenhouse: '去二楼花房', stairs: '楼梯 · 切换楼层', seat: '沙发 · 坐下看看天窗' }
+        renderer.domElement.style.cursor = 'pointer'
+        setHoveredTip({ actionId: roomTarget, tip: tips[roomTarget] })
+        return
+      }
+      if (stateRef.current.houseFloor === 'house' || stateRef.current.houseFloor === 'greenhouse') {
+        renderer.domElement.style.cursor = 'grab'
+        setHoveredTip(null)
+        return
+      }
       const hit = raycaster.intersectObjects(interactables, false).find(canInteract)
       if (hit) {
         renderer.domElement.style.cursor = 'pointer'
@@ -1334,6 +1387,15 @@ export default function StudyRoom3D({
       if (dist > 6) return
       updatePointer(e)
       raycaster.setFromCamera(pointer, camera)
+      const roomTarget = houseHit()
+      const floor = stateRef.current.houseFloor
+      if (roomTarget === 'seat') return houseActions.current.onGreenhouseSeat?.()
+      if (roomTarget) {
+        return houseActions.current.onHouseFloor?.(roomTarget === 'stairs'
+          ? floor === 'greenhouse' ? 'study' : 'greenhouse'
+          : roomTarget)
+      }
+      if (floor === 'house' || floor === 'greenhouse') return
       const hit = raycaster.intersectObjects(interactables, false).find(canInteract)
       if (hit) {
         const { actionId } = hit.object.userData
@@ -1366,6 +1428,10 @@ export default function StudyRoom3D({
     })
 
     let lastView
+    let lastFloor
+    let lastSeated
+    let lastPlant
+    let desiredFov = camera.fov
     let lastUnlockTs = 0
     let cameraNeedsFit = true
 
@@ -1411,11 +1477,13 @@ export default function StudyRoom3D({
       const reduced = motion.matches
       const frameInterval = reduced ? 80 : compact ? 31 : 0
       if (lastFrame && now - lastFrame < frameInterval) return
-      const delta = lastFrame ? Math.min((now - lastFrame) / 1000, 0.1) : 1 / 60
+      const sinceFrame = lastFrame ? (now - lastFrame) / 1000 : 1 / 60
+      const delta = Math.min(sinceFrame, .1)
+      const cameraBlend = reduced || !painted ? 1 : 1 - Math.exp(-8.5 * Math.min(sinceFrame, .28))
       lastFrame = now
       elapsed += delta
       const t = elapsed
-      const ease = reduced ? 1 : 1 - Math.exp(-delta * 6)
+      const ease = reduced || !painted ? 1 : 1 - Math.exp(-delta * 6)
       const {
         goodScore: score,
         isFocusMode: focusing,
@@ -1429,6 +1497,9 @@ export default function StudyRoom3D({
         candleOn: isCandleOn,
         vinylSpinning: isVinylSpinning,
         cameraView: view,
+        houseFloor: floor,
+        greenhousePlant: plant,
+        greenhouseSeated: seated,
       } = stateRef.current
 
       const catPerch = phase && isLampOn ? deskGroup : windowPerch
@@ -1444,7 +1515,7 @@ export default function StudyRoom3D({
         }
         renderer.shadowMap.needsUpdate = true
       }
-      cat.update(focusing, t, reduced, ease)
+      if (floor !== 'greenhouse' || room.visible) cat.update(focusing, t, reduced, ease)
       if (deskTea.visible !== teaAvailable) renderer.shadowMap.needsUpdate = true
       deskTea.visible = teaAvailable
       mug.visible = mugHandle.visible = !teaAvailable
@@ -1454,7 +1525,7 @@ export default function StudyRoom3D({
       deskDim += ((phase && isLampOn ? 1 : 0) - deskDim) * ease
       const roomLight = 1 - deskDim * .53
       daylight += (targetDaylight - daylight) * ease
-      if (view?.id === 'terrace') outdoor.update(reduced ? 0 : t, daylight)
+      if (view?.id === 'terrace' && (!floor || floor === 'study')) outdoor.update(reduced ? 0 : t, daylight)
       scene.fog.color.lerpColors(nightFog, dawnFog, daylight)
       dirLight.color.lerpColors(nightDir, dawnDir, daylight)
       dirLight.intensity = (.87 + daylight * .94) * roomLight
@@ -1464,6 +1535,16 @@ export default function StudyRoom3D({
       scene.environmentIntensity = (.38 + daylight * .21) * roomLight
       for (const sconce of sconces) sconce.intensity = (3.8 - daylight * 2.7) * roomLight
       accentGlass.emissiveIntensity = (1.13 - daylight * .77) * roomLight
+      if (upper?.group.visible) {
+        for (const light of upperLights) light.intensity = 13 - daylight * 11
+        upper.luminous.emissiveIntensity = 1.45 - daylight * 1.06
+        upper.roundWindow.material.color.setHex(phase === 'night' ? 0x435e90 : phase === 'dusk' ? 0xc694a5 : 0xadcbd4)
+      }
+      if (upper && plant !== lastPlant) {
+        lastPlant = plant
+        upper.setPlant(plant?.species, plant?.level ?? 0)
+        renderer.shadowMap.needsUpdate = true
+      }
 
       // 2. 室内三大交互灯源平滑过渡
       const targetDeskLamp = !phase && isLampOn ? (focusing ? 4.8 : 3.5) : 0.0
@@ -1608,21 +1689,35 @@ export default function StudyRoom3D({
       }
 
       // 9. 相机预设平滑过渡
-      if (view !== lastView || activeUnlock.startTime !== lastUnlockTs || cameraNeedsFit || (view?.id === 'cat' && catMoved)) {
+      if (view !== lastView || floor !== lastFloor || seated !== lastSeated || activeUnlock.startTime !== lastUnlockTs ||
+        cameraNeedsFit || (view?.id === 'cat' && catMoved)) {
         const preset = view?.id ?? 'overview'
-        const terrace = preset === 'terrace'
+        const terrace = preset === 'terrace' && (!floor || floor === 'study')
         outdoor.setVisible(terrace)
         model.visible = !terrace
-        camera.fov = preset === 'overview' ? 34 : 38
-        camera.updateProjectionMatrix()
+        if (connector) connector.structure.visible = !terrace
+        desiredFov = preset === 'overview' || floor === 'house' ? 34 : 38
         renderer.shadowMap.needsUpdate = true
         const newUnlock = activeUnlock.startTime !== lastUnlockTs
         lastView = view
+        lastFloor = floor
+        lastSeated = seated
         lastUnlockTs = activeUnlock.startTime
         cameraNeedsFit = false
         userDragging = false
 
-        if (newUnlock && revealing) {
+        if (floor === 'house') {
+          desiredCamPos.set(15.1, 11.9, 22.3)
+          desiredTarget.set(-.65, 4.18, .18)
+        } else if (floor === 'greenhouse') {
+          if (seated) {
+            desiredCamPos.set(5.78, UPPER_FLOOR_Y + 3.11, 5.86)
+            desiredTarget.set(.59, UPPER_FLOOR_Y + 1.48, -.94)
+          } else {
+            desiredCamPos.set(12.3, UPPER_FLOOR_Y + 8.6, 13.9)
+            desiredTarget.set(-.22, UPPER_FLOOR_Y + 1.55, .10)
+          }
+        } else if (newUnlock && revealing) {
           const rewardZ = rewardNodes[activeUnlock.id].slot.position.z + cabinetGroup.position.z
           desiredCamPos.set(0, 2.8, rewardZ + 2.1)
           desiredTarget.set(3.25, 1.5, rewardZ)
@@ -1659,14 +1754,32 @@ export default function StudyRoom3D({
           desiredCamPos.set(13.5, 11, 15)
           desiredTarget.set(-.23, 1.42, .15)
         }
-        const fitScale = preset === 'overview' ? THREE.MathUtils.clamp(1.22 / camera.aspect, .94, 1.52)
+        const fitScale = floor === 'house' ? THREE.MathUtils.clamp(1.19 / camera.aspect, .89, 1.37)
+          : floor === 'greenhouse' && seated ? THREE.MathUtils.clamp(.84 / camera.aspect, 1, 1.4)
+          : preset === 'overview' ? THREE.MathUtils.clamp(1.22 / camera.aspect, .94, 1.52)
           : THREE.MathUtils.clamp(1.15 / camera.aspect, 1, 1.35)
         desiredCamPos.sub(desiredTarget).multiplyScalar(fitScale).add(desiredTarget)
       }
 
       if (!userDragging) {
-        camera.position.lerp(desiredCamPos, ease)
-        controls.target.lerp(desiredTarget, ease)
+        camera.position.lerp(desiredCamPos, cameraBlend)
+        controls.target.lerp(desiredTarget, cameraBlend)
+      }
+      if (Math.abs(camera.fov - desiredFov) > .02) {
+        camera.fov = THREE.MathUtils.lerp(camera.fov, desiredFov, cameraBlend)
+        camera.updateProjectionMatrix()
+      }
+      if (upper) {
+        const settled = controls.target.distanceToSquared(desiredTarget) < .024
+        const showUpper = floor !== 'study' || (connector.structure.visible && !settled)
+        const showLower = floor !== 'greenhouse' || !settled
+        if (upper.group.visible !== showUpper || room.visible !== showLower) {
+          upper.group.visible = showUpper
+          connector.cap.visible = showUpper
+          room.visible = showLower
+          model.visible = showLower && connector.structure.visible
+          renderer.shadowMap.needsUpdate = true
+        }
       }
       if (lastHomeworkLeft !== hwLeft) {
         renderer.shadowMap.needsUpdate = true
@@ -1752,6 +1865,10 @@ export default function StudyRoom3D({
       renderer.domElement.removeEventListener('pointerup', handlePointerUp)
       controls.dispose()
 
+      if (upper) {
+        upper.dispose()
+        scene.remove(upper.group)
+      }
       const resources = new Set()
       scene.traverse((object) => {
         if (object.geometry) resources.add(object.geometry)
@@ -1783,9 +1900,12 @@ export default function StudyRoom3D({
 
   return (
     <div className="study-model relative w-full h-full select-none"
-      data-light={studyPhase ?? (goodScore < 40 ? 'night' : 'day')}>
-      <div className="study-model-sky" aria-hidden="true"><span /></div>
-      <div ref={containerRef} className="relative w-full h-full" role="region" aria-label="互动 3D 书房"
+      data-floor={houseFloor} data-light={studyPhase ?? (goodScore < 40 ? 'night' : 'day')}>
+      <div className="study-model-sky" aria-hidden="true">
+        <span /><div className="house-clouds"><i /><i /><i /><i /></div>
+        <div className="house-horizon"><i /><i /><i /><i /><i /></div>
+      </div>
+      <div ref={containerRef} className="relative w-full h-full" role="region" aria-label={houseFloor ? '互动 3D 取寒小屋' : '互动 3D 书房'}
         data-webgl={modelReady ? 'ready' : undefined} />
       {sceneUnavailable && (
         <div data-lamp-lit={studyPhase && deskLamp ? true : undefined} className="room-fallback absolute inset-0 grid place-items-center px-6 text-center text-sm text-[#F4DCC4]">

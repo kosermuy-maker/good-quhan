@@ -38,7 +38,7 @@ export function createPaintedGrain() {
   return texture
 }
 
-export function createStudyModel(roomWidth, roomDepth, grain) {
+export function createStudyModel(roomWidth, roomDepth, grain, connected) {
   const room = new THREE.Group()
   const colors = new Map()
   const painted = [STUDY_STAIR.wood, STUDY_STAIR.tread, 0xcfa4a7, 0x6e8f91, 0x8a8297]
@@ -75,25 +75,28 @@ export function createStudyModel(roomWidth, roomDepth, grain) {
   block(0, .01, roomDepth / 2 + .05, roomWidth + .25, .123, .11, STUDY_STAIR.tread, .024)
   block(roomWidth / 2 + .052, .011, 0, .115, .124, roomDepth + .15, STUDY_STAIR.tread, .024)
 
-  // The decorative flight shares the upstairs landing coordinates, direction
-  // and palette. It has no input surface; the existing floor button navigates.
-  const stair = STUDY_STAIR
-  const top = .67
-  for (let i = 0; i < stair.steps; i++) {
-    const y = top - i * stair.rise
-    const z = stair.landingZ + stair.run * i
-    block(stair.centerX, y / 2, z, stair.width, y + .055, stair.run + .045, stair.wood, .02)
-    block(stair.centerX, y + .035, z, stair.width + .05, .072, stair.run + .033, i % 2 ? stair.tread : stair.wood, .017)
-    block(stair.centerX, y + .058, z + stair.run / 2, stair.width + .075, .046, .045, stair.trim, .01)
-  }
-  for (const offset of [-.65, .65]) {
-    const x = stair.centerX + offset
-    rail([x, top + .65, stair.landingZ - .08], [x, top + .65 - stair.rise * 5, stair.landingZ + stair.run * 5 + .14], .068, stair.rail)
-    for (const i of [0, 2, 4, 5]) {
+  if (!connected) {
+    // The decorative flight shares the upstairs landing coordinates, direction
+    // and palette. It has no input surface; the existing floor button navigates.
+    const stair = STUDY_STAIR
+    const top = .67
+    for (let i = 0; i < stair.steps; i++) {
+      const y = top - i * stair.rise
       const z = stair.landingZ + stair.run * i
-      const y = top - stair.rise * i
-      rail([x, y, z], [x, y + .65, z], .057, stair.rail)
+      block(stair.centerX, y / 2, z, stair.width, y + .055, stair.run + .045, stair.wood, .02)
+      block(stair.centerX, y + .035, z, stair.width + .05, .072, stair.run + .033, i % 2 ? stair.tread : stair.wood, .017)
+      block(stair.centerX, y + .058, z + stair.run / 2, stair.width + .075, .046, .045, stair.trim, .01)
     }
+    for (const offset of [-.65, .65]) {
+      const x = stair.centerX + offset
+      rail([x, top + .65, stair.landingZ - .08], [x, top + .65 - stair.rise * 5, stair.landingZ + stair.run * 5 + .14], .068, stair.rail)
+      for (const i of [0, 2, 4, 5]) {
+        const z = stair.landingZ + stair.run * i
+        const y = top - stair.rise * i
+        rail([x, y, z], [x, y + .65, z], .057, stair.rail)
+      }
+    }
+
   }
 
   const accentGlass = new THREE.MeshStandardMaterial({

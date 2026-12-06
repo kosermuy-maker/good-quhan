@@ -47,3 +47,67 @@
     right: 11%;
   }
 }
+
+/* Painterly scenery kept behind the alpha canvas so the model stays crisp. */
+.study-model {
+  background: linear-gradient(180deg, #303969 0%, #465681 24%, #756590 42%, #bb839e 55%, #e9aa9a 67%, #97749a 81%, #343859 100%);
+}
+.study-model[data-light='night'] {
+  background: linear-gradient(180deg, #192141 0%, #293e6a 27%, #4d517d 50%, #886d92 68%, #504e76 79%, #252e50 100%);
+}
+.study-model[data-light='day'] {
+  background: linear-gradient(180deg, #4c7695 0%, #78a2b8 33%, #afb6c3 51%, #ead0bf 69%, #9596b2 100%);
+}
+
+.house-clouds { position: absolute; inset: 0; color: #ffd3c095; filter: blur(1px); }
+.house-clouds i {
+  position: absolute;
+  display: block;
+  min-width: 7rem;
+  width: 26%;
+  height: clamp(16px, 3.8vh, 38px);
+  background: linear-gradient(177deg, currentColor 0%, #e8b5c29c 46%, transparent 95%);
+  clip-path: polygon(0 68%, 7% 59%, 16% 60%, 22% 44%, 33% 37%, 39% 20%, 48% 8%, 59% 14%,
+    64% 33%, 82% 40%, 86% 55%, 100% 68%, 99% 80%, 78% 86%, 59% 82%, 47% 90%, 19% 84%, 8% 82%);
+}
+.house-clouds i:nth-child(1) { top: 32%; left: 3%; transform: rotate(-3deg); }
+.house-clouds i:nth-child(2) { top: 23%; left: 57%; width: 20%; opacity: .52; transform: scaleY(.82); }
+.house-clouds i:nth-child(3) { top: 50%; right: -4%; width: 37%; opacity: .65; transform: rotate(-4deg); }
+.house-clouds i:nth-child(4) { top: 60%; left: -4%; width: 40%; opacity: .48; transform: scaleY(.8); }
+
+.house-horizon {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 61%;
+  height: 23%;
+  overflow: hidden;
+  opacity: .38;
+  background:
+    radial-gradient(ellipse at 103% 60%, #4a4d7d 0%, transparent 35%),
+    radial-gradient(ellipse at -5% 71%, #66517c 0%, transparent 34%);
+  mask-image: linear-gradient(transparent, black 25%, black 58%, transparent);
+}
+.house-horizon i {
+  position: absolute;
+  width: 4.7%;
+  min-width: 24px;
+  height: 28%;
+  bottom: 41%;
+  background:
+    radial-gradient(circle at 29% 51%, #ffd6a8 0 1.4px, transparent 2.1px),
+    radial-gradient(circle at 68% 67%, #ffce8e 0 1.6px, transparent 2.1px),
+    #4b456e;
+  clip-path: polygon(0 24%, 26% 10%, 39% 4%, 57% 13%, 71% 19%, 100% 25%, 94% 100%, 7% 100%);
+}
+.house-horizon i:nth-child(1) { left: 0; }
+.house-horizon i:nth-child(2) { left: 5.5%; bottom: 34%; transform: scale(.84); }
+.house-horizon i:nth-child(3) { right: 0; transform: scale(.93); }
+.house-horizon i:nth-child(4) { right: 5%; bottom: 35%; transform: scale(1.12); }
+.house-horizon i:nth-child(5) { right: 9%; bottom: 44%; transform: scale(.62); }
+
+.study-model[data-light='day'] .study-model-sky { opacity: .75; }
+.study-model[data-light='day'] .study-model-sky span { opacity: .13; }
+.study-model[data-light='day'] .house-horizon i { background: #6c6783; }
+.study-model[data-light='night'] .house-clouds { color: #c8aac35e; opacity: .65; }
+.study-model[data-light='night'] .house-horizon { opacity: .58; }

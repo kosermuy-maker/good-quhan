@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { STUDY_STAIR } from '../../data/studyStair'
 
@@ -14,7 +15,7 @@ const woodColors = [0xb17d72, 0xb98579, 0xa87772, 0xc48b7a]
 const tiles = [0x9189a1, 0xa39ab2, 0x807d99, 0xa89aa2, 0x88849e]
 const random = (index) => ((Math.sin(index * 78.233 + 4.53) * 43758.5453) % 1 + 1) % 1
 
-export function buildRoom() {
+export function buildRoom({ connected = false } = {}) {
   const group = new T.Group()
   const materials = new Map()
   const geometries = new Map()
@@ -113,17 +114,20 @@ export function buildRoom() {
     color: 0x91bac4, transparent: true, opacity: .19, side: T.DoubleSide, depthWrite: false,
   })
 
-  // Layered plinth and a cast shadow anchor the cutaway like a tabletop model.
-  box(0, -.49, 0, 9.44, .57, 6.92, 'edge', .15)
-  box(0, -.228, 0, 9.51, .13, 6.98, 'rim', .042)
-  box(0, -.151, 0, 9.37, .07, 6.84, 'trim', .024)
-  box(0, -.08, 0, 9.28, .13, 6.76, 'stone', .035)
-  const shadow = new T.Mesh(new T.PlaneGeometry(16.4, 12), new T.MeshBasicMaterial({
-    map: shadowMap, transparent: true, depthWrite: false, color: 0x16172f, opacity: .78,
-  }))
-  shadow.position.set(.32, -.82, .48)
-  shadow.rotation.x = -Math.PI / 2
-  group.add(shadow)
+  if (!connected) {
+    // Layered plinth and a cast shadow anchor the cutaway like a tabletop model.
+    box(0, -.49, 0, 9.44, .57, 6.92, 'edge', .15)
+    box(0, -.228, 0, 9.51, .13, 6.98, 'rim', .042)
+    box(0, -.151, 0, 9.37, .07, 6.84, 'trim', .024)
+    box(0, -.08, 0, 9.28, .13, 6.76, 'stone', .035)
+    const shadow = new T.Mesh(new T.PlaneGeometry(16.4, 12), new T.MeshBasicMaterial({
+      map: shadowMap, transparent: true, depthWrite: false, color: 0x16172f, opacity: .78,
+    }))
+    shadow.position.set(.32, -.82, .48)
+    shadow.rotation.x = -Math.PI / 2
+    group.add(shadow)
+
+  }
 
   // A cool stone potting bay and warm oak dais split the two halves of the room.
   for (let row = 0; row < 8; row++) {
@@ -156,12 +160,17 @@ export function buildRoom() {
     }
   }
   for (const z of [-3.2, -2.14, -1.08, -.02, 1.04, 2.10, 2.55]) {
-    bar([-4.52, .03, z], [-4.52, 3.12, z], .105, 'beam')
+    if (!connected || z !== 1.04) bar([-4.52, .03, z], [-4.52, 3.12, z], .105, 'beam')
     bar([-4.54, 3.20, z], [-2.39, 4.52, z], .103, 'beam')
     bar([-2.39, 4.52, z], [-.15, 3.20, z], .098, 'metal')
   }
   for (const height of [.38, 1.11, 2.13, 3.19]) {
-    bar([-4.52, height, -3.23], [-4.52, height, 2.55], .10, 'beam')
+    if (connected && height < 3) {
+      bar([-4.52, height, -3.23], [-4.52, height, .28], .10, 'beam')
+      bar([-4.52, height, 1.47], [-4.52, height, 2.55], .10, 'beam')
+    } else {
+      bar([-4.52, height, -3.23], [-4.52, height, 2.55], .10, 'beam')
+    }
     bar([-4.52, height, -3.22], [-.16, height, -3.22], .095, 'beam')
   }
   bar([-2.39, 4.51, -3.25], [-2.39, 4.51, 2.6], .122, 'beam')
@@ -176,7 +185,7 @@ export function buildRoom() {
     const reflection = box(-3.92, 3.63, z + .19, .57, .015, .045, windowGlass)
     reflection.rotation.z = .55
     reflection.castShadow = false
-    if (i < 4) {
+    if (i < 4 && (!connected || i !== 3)) {
       const side = box(-4.53, 2.24, z, .018, 1.95, 1.02, windowGlass)
       side.castShadow = false
     }
@@ -258,20 +267,23 @@ export function buildRoom() {
     ball(x, y - .05, -3.00, .045, .06, .044, luminous)
   }
 
-  // The greenhouse uses the same left-front landing as the first floor.
-  const stair = STUDY_STAIR
-  for (let i = 0; i < stair.steps; i++) {
-    const y = -.065 - stair.rise * i
-    const z = stair.landingZ + stair.run * i
-    box(stair.centerX, y, z, stair.width, .13, .275, i % 2 ? stair.tread : stair.wood, .023, group, true)
-    box(stair.centerX, y + .043, z + .13, stair.width + .04, .039, .058, stair.trim, .012)
-  }
-  for (const x of [stair.centerX - .64, stair.centerX + .63]) {
-    bar([x, .73, stair.landingZ - .10], [x, .18, stair.landingZ + 1.43], .082, stair.rail)
-    for (const i of [0, 2, 4, 6]) {
-      const z = stair.landingZ - .09 + i * .252
-      bar([x, -.05 - .095 * i, z], [x, .70 - .092 * i, z], .061, stair.rail)
+  if (!connected) {
+    // The greenhouse uses the same left-front landing as the first floor.
+    const stair = STUDY_STAIR
+    for (let i = 0; i < stair.steps; i++) {
+      const y = -.065 - stair.rise * i
+      const z = stair.landingZ + stair.run * i
+      box(stair.centerX, y, z, stair.width, .13, .275, i % 2 ? stair.tread : stair.wood, .023, group, true)
+      box(stair.centerX, y + .043, z + .13, stair.width + .04, .039, .058, stair.trim, .012)
     }
+    for (const x of [stair.centerX - .64, stair.centerX + .63]) {
+      bar([x, .73, stair.landingZ - .10], [x, .18, stair.landingZ + 1.43], .082, stair.rail)
+      for (const i of [0, 2, 4, 6]) {
+        const z = stair.landingZ - .09 + i * .252
+        bar([x, -.05 - .095 * i, z], [x, .70 - .092 * i, z], .061, stair.rail)
+      }
+    }
+
   }
 
   // Upholstery, woven throw, rounded cat bed, and a tea table.
@@ -398,6 +410,12 @@ export function buildRoom() {
 
   const plant = new T.Group()
   mainPlanter.add(plant)
+  if (connected) {
+    const sofaHitbox = new T.Mesh(new T.BoxGeometry(2.68, 1.24, 1.27), new T.MeshBasicMaterial({ visible: false }))
+    sofaHitbox.position.y = .66
+    sofa.add(sofaHitbox)
+    mergeStaticFurnishings(group, geometries)
+  }
 
   function setPlant(species, level) {
     plant.clear()
@@ -453,6 +471,39 @@ export function buildRoom() {
   }
 
   return { group, sofa, setPlant, dispose, roundWindow, luminous }
+}
+
+// Consolidate opaque upper-floor scenery while preserving window sorting,
+// the little sofa hit box and the live flower group.
+function mergeStaticFurnishings(group, sharedGeometries) {
+  const batches = new Map()
+  const shared = new Set(sharedGeometries.values())
+  const retired = new Set()
+  group.updateMatrixWorld(true)
+  group.traverse((node) => {
+    if (!node.isMesh || node.material.transparent || !node.material.visible) return
+    const key = `${node.material.id}:${node.castShadow}:${node.receiveShadow}`
+    if (!batches.has(key)) batches.set(key, [])
+    batches.get(key).push(node)
+  })
+  for (const meshes of batches.values()) {
+    if (meshes.length < 3) continue
+    const pieces = meshes.map(({ geometry, matrixWorld }) =>
+      (geometry.index ? geometry.toNonIndexed() : geometry.clone()).applyMatrix4(matrixWorld))
+    const merged = mergeGeometries(pieces)
+    for (const piece of pieces) piece.dispose()
+    if (!merged) continue
+    const sample = meshes[0]
+    const mesh = new T.Mesh(merged, sample.material)
+    mesh.castShadow = sample.castShadow
+    mesh.receiveShadow = sample.receiveShadow
+    group.add(mesh)
+    for (const source of meshes) {
+      source.removeFromParent()
+      if (!shared.has(source.geometry)) retired.add(source.geometry)
+    }
+  }
+  for (const geometry of retired) geometry.dispose()
 }
 
 function makeGrain() {
