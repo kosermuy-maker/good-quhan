@@ -3,6 +3,8 @@ import { createTerraceStoneTexture } from './textures'
 
 // 打造无虚空沉浸式室外世界：360° 渐变天空穹顶 + 繁星 + 月亮/晨曦太阳 + 云朵 + 法式石栏露台 + 巴黎屋顶天际线 + 远山湖面
 export function createOutdoorWorld(scene, roomWidth, roomDepth) {
+  const world = new THREE.Group()
+  scene.add(world)
   const halfW = roomWidth / 2
   const halfD = roomDepth / 2
 
@@ -49,7 +51,7 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
       `,
     })
   )
-  scene.add(skyDome)
+  world.add(skyDome)
 
   // 2. 3D 星空穹顶（夜晚闪烁，晨曦渐隐）
   const starCount = 420
@@ -72,7 +74,7 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
     depthWrite: false,
   })
   const stars = new THREE.Points(starGeo, starMat)
-  scene.add(stars)
+  world.add(stars)
 
   // 3. 窗外天际发光明月 / 晨曦旭日（在左窗视野黄金位置）
   const celestialGroup = new THREE.Group()
@@ -89,7 +91,7 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
   const moonHalo = new THREE.Mesh(new THREE.SphereGeometry(4.2, 24, 24), moonHaloMat)
   celestialGroup.add(moonHalo)
   celestialGroup.position.set(-38, 12.5, -14)
-  scene.add(celestialGroup)
+  world.add(celestialGroup)
 
   // 4. 漂浮在远空的柔雾云朵群
   const cloudsGroup = new THREE.Group()
@@ -128,7 +130,7 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
     })
     cloudsGroup.add(cg)
   })
-  scene.add(cloudsGroup)
+  world.add(cloudsGroup)
 
   // 5. 广阔城市雾霭大地 & 远景波光河面（向下看也完全没有虚空）
   const groundMat = new THREE.MeshStandardMaterial({
@@ -139,7 +141,7 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
   const groundPlane = new THREE.Mesh(new THREE.CircleGeometry(76, 48), groundMat)
   groundPlane.rotation.x = -Math.PI / 2
   groundPlane.position.y = -6.2
-  scene.add(groundPlane)
+  world.add(groundPlane)
 
   // 远景柔和起伏山丘轮廓圈
   const hillMat = new THREE.MeshStandardMaterial({ color: 0x1c1d30, roughness: 0.95 })
@@ -149,7 +151,7 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
     const hill = new THREE.Mesh(new THREE.ConeGeometry(16 + (i % 4) * 4, 10 + (i % 3) * 4, 7), hillMat)
     hill.position.set(Math.cos(angle) * dist, -2.5, Math.sin(angle) * dist)
     hill.scale.set(1.5, 0.7, 1.1)
-    scene.add(hill)
+    world.add(hill)
   }
 
   // 6. 环绕四周的法式巴黎阁楼建筑群与点点暖光万家灯火
@@ -231,7 +233,7 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
   windowTransforms.lit.forEach((matrix, index) => litWindows.setMatrixAt(index, matrix))
   windowTransforms.dim.forEach((matrix, index) => dimWindows.setMatrixAt(index, matrix))
   cityGroup.add(litWindows, dimWindows)
-  scene.add(cityGroup)
+  world.add(cityGroup)
 
   // 7. 书房正下方真实法式石材楼体基座（不再悬浮！）
   const stoneFacadeMat = new THREE.MeshStandardMaterial({ color: 0xd8cfc2, roughness: 0.78 })
@@ -251,13 +253,13 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
   const buildingPod = new THREE.Mesh(new THREE.BoxGeometry(totalDeckW - 0.3, 6.2, totalDeckD - 0.3), stoneFacadeMat)
   buildingPod.position.set(deckCenterX, -3.28, deckCenterZ)
   buildingPod.receiveShadow = true
-  scene.add(buildingPod)
+  world.add(buildingPod)
 
   // 楼体水平挑檐线脚
   const cornice = new THREE.Mesh(new THREE.BoxGeometry(totalDeckW + 0.22, 0.26, totalDeckD + 0.22), stoneTrimMat)
   cornice.position.set(deckCenterX, -0.15, deckCenterZ)
   cornice.receiveShadow = true
-  scene.add(cornice)
+  world.add(cornice)
 
   // 8. 环绕书房的法式洞石观景露台地面
   const terraceFloor = new THREE.Mesh(
@@ -266,7 +268,7 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
   )
   terraceFloor.position.set(deckCenterX, -0.05, deckCenterZ)
   terraceFloor.receiveShadow = true
-  scene.add(terraceFloor)
+  world.add(terraceFloor)
 
   // 9. 露台法式石柱 + 锻铁栏杆 + 黄铜扶手（沿左边缘、后边缘与前左边缘）
   const balustradeGroup = new THREE.Group()
@@ -330,7 +332,7 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
   addRailingSegment(leftEdgeX, frontEdgeZ, leftEdgeX, backEdgeZ)
   addRailingSegment(leftEdgeX, backEdgeZ, rightEdgeX, backEdgeZ)
   addRailingSegment(leftEdgeX, frontEdgeZ, -halfW - 0.12, frontEdgeZ)
-  scene.add(balustradeGroup)
+  world.add(balustradeGroup)
 
   // 10. 露台浪漫小景：法式咖啡圆桌、铁艺双椅、发光风灯、两盆地中海丝柏/橄榄树、暖光串灯
   const terraceProps = new THREE.Group()
@@ -378,7 +380,7 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
 
   const terraceLanternLight = new THREE.PointLight(0xffb56b, 2.4, 7.5, 1.6)
   terraceLanternLight.position.set(bistroX, 1.15, bistroZ)
-  scene.add(terraceLanternLight)
+  world.add(terraceLanternLight)
 
   // 两把法式细腿铁艺椅
   const buildBistroChair = (cx, cz, rotY) => {
@@ -484,7 +486,7 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
     terraceProps.add(bulb)
   }
 
-  scene.add(terraceProps)
+  world.add(terraceProps)
 
   // 昼夜过渡色彩调色板
   const nightTop = new THREE.Color(0x0b1026)
@@ -507,6 +509,7 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
   const dawnHill = new THREE.Color(0x8c7f88)
 
   return {
+    setVisible(visible) { world.visible = visible },
     update(t, blend) {
       // 1. 360° 天空穹顶昼夜平滑渐变
       skyUniforms.uTopColor.value.lerpColors(nightTop, dawnTop, blend)

@@ -1,0 +1,49 @@
+.study-model {
+  isolation: isolate;
+  background: linear-gradient(180deg, #35416f 0%, #686698 28%, #c391a4 51%, #ebac99 65%, #956f99 82%, #333858 100%);
+}
+
+.study-model[data-light='night'] {
+  background: linear-gradient(180deg, #192445 0%, #354b79 38%, #695982 63%, #84769c 72%, #313758 95%);
+}
+
+.study-model[data-light='day'] {
+  background: linear-gradient(180deg, #507496 0%, #7c9db4 41%, #e2bec2 70%, #8b8aaf 100%);
+}
+
+.study-model-sky {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: .89;
+  background:
+    radial-gradient(circle at 25% 21%, #ffe2bc 0 1px, transparent 1.55px),
+    radial-gradient(circle at 74% 12%, #efc9c9 0 1px, transparent 1.6px),
+    radial-gradient(circle at 57% 13%, #ffe5c7 0 .8px, transparent 1.5px),
+    radial-gradient(circle at 91% 33%, #ffe4bf 0 1px, transparent 1.7px),
+    radial-gradient(ellipse at 6% 36%, #fbc9c34f 0%, transparent 16%),
+    radial-gradient(ellipse at 90% 54%, #f5c5cb58 0%, transparent 19%);
+}
+
+.study-model-sky span {
+  position: absolute;
+  top: 19%;
+  right: 14%;
+  width: clamp(1.6rem, 4.1vw, 3.85rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow: inset -7px -4px #ffddaf;
+  transform: rotate(-22deg);
+  filter: drop-shadow(0 0 12px #ffd6a686);
+}
+
+.study-model[data-light='day'] .study-model-sky {
+  opacity: .23;
+}
+
+@media (max-width: 767px) {
+  .study-model-sky span {
+    top: 15%;
+    right: 11%;
+  }
+}

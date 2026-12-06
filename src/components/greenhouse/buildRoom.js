@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { STUDY_STAIR } from '../../data/studyStair'
 
 const palette = {
   edge: 0x313353, stone: 0x555477, trim: 0xf0b999, rim: 0x8a7793,
@@ -257,16 +258,19 @@ export function buildRoom() {
     ball(x, y - .05, -3.00, .045, .06, .044, luminous)
   }
 
-  // A short stair descends through the cutaway; its rail keeps the silhouette readable.
-  for (let i = 0; i < 6; i++) {
-    const y = -.065 - .102 * i
-    box(-3.44, y, 2.43 + i * .245, 1.28, .13, .275, i % 2 ? 'paleWood' : 'wood', .023, group, true)
-    box(-3.44, y + .043, 2.56 + i * .245, 1.32, .039, .058, 'trim', .012)
+  // The greenhouse uses the same left-front landing as the first floor.
+  const stair = STUDY_STAIR
+  for (let i = 0; i < stair.steps; i++) {
+    const y = -.065 - stair.rise * i
+    const z = stair.landingZ + stair.run * i
+    box(stair.centerX, y, z, stair.width, .13, .275, i % 2 ? stair.tread : stair.wood, .023, group, true)
+    box(stair.centerX, y + .043, z + .13, stair.width + .04, .039, .058, stair.trim, .012)
   }
-  for (const x of [-4.08, -2.81]) {
-    bar([x, .73, 2.33], [x, .18, 3.86], .082, 'beam')
+  for (const x of [stair.centerX - .64, stair.centerX + .63]) {
+    bar([x, .73, stair.landingZ - .10], [x, .18, stair.landingZ + 1.43], .082, stair.rail)
     for (const i of [0, 2, 4, 6]) {
-      bar([x, -.05 - .095 * i, 2.34 + i * .252], [x, .70 - .092 * i, 2.34 + i * .252], .061, 'beam')
+      const z = stair.landingZ - .09 + i * .252
+      bar([x, -.05 - .095 * i, z], [x, .70 - .092 * i, z], .061, stair.rail)
     }
   }
 

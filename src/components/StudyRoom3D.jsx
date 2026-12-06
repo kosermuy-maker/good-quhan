@@ -20,6 +20,8 @@ import {
 import { createWindowCat } from './room3d/cat'
 import { createOutdoorWorld } from './room3d/environment'
 import { loadRoomDecor } from './room3d/decor'
+import { createPaintedGrain, createStudyModel, studyColors } from './room3d/moonlightStudy'
+import '../styles/moonlight-study.css'
 
 const ROOM_W = 8.6
 const ROOM_D = 7.2
@@ -54,6 +56,7 @@ export default function StudyRoom3D({
   const containerRef = useRef(null)
   const windowOverlayRef = useRef(null)
   const bookmarkOverlayRef = useRef(null)
+  const [modelReady, setModelReady] = useState(false)
   const [hoveredTip, setHoveredTip] = useState(null)
   const [sceneUnavailable, setSceneUnavailable] = useState(false)
   const [lampOn, setLampOn] = useState(true)
@@ -115,18 +118,19 @@ export default function StudyRoom3D({
     const scene = new THREE.Scene()
     scene.fog = new THREE.FogExp2(0x1f1d32, 0.014)
 
-    const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 160)
-    camera.position.set(10.2, 7.6, 10.6)
+    const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 160)
+    camera.position.set(13.5, 11, 15)
 
     let renderer
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: compact ? 'default' : 'high-performance' })
+      renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: compact ? 'default' : 'high-performance' })
     } catch {
       decorStatusRef.current?.('error')
       const reportUnavailable = requestAnimationFrame(() => setSceneUnavailable(true))
       return () => cancelAnimationFrame(reportUnavailable)
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, compact ? 1.35 : 1.75))
+    renderer.setClearColor(0, 0)
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, compact ? 1.25 : 1.65))
     renderer.setSize(width, height)
     renderer.transmissionResolutionScale = compact ? 0.5 : 0.8
     renderer.shadowMap.enabled = true
@@ -151,13 +155,17 @@ export default function StudyRoom3D({
     controls.maxPolarAngle = Math.PI / 2.08
     controls.minPolarAngle = Math.PI / 8
     controls.minDistance = 4.2
-    controls.maxDistance = 20.5
+    controls.maxDistance = 35
     controls.target.set(-0.2, 1.3, -0.3)
 
     // =========================================================================
     // 1. 室外沉浸式环境（360°天空、星月、云海、法式石栏露台、巴黎屋顶天际线）
     // =========================================================================
     const outdoor = createOutdoorWorld(scene, ROOM_W, ROOM_D)
+    outdoor.setVisible(false)
+    const grain = createPaintedGrain()
+    const { room: model, sconces, accentGlass } = createStudyModel(ROOM_W, ROOM_D, grain)
+    scene.add(model)
 
     // =========================================================================
     // 2. 层次化电影灯光系统
@@ -166,7 +174,7 @@ export default function StudyRoom3D({
     scene.add(hemiLight)
 
     const dirLight = new THREE.DirectionalLight(0xb8c8ff, 1.15)
-    dirLight.position.set(-11, 11.5, 6.5)
+    dirLight.position.set(-6.2, 10.4, 8.7)
     dirLight.castShadow = true
     dirLight.shadow.mapSize.setScalar(compact ? 1024 : 2048)
     dirLight.shadow.camera.near = 2
@@ -175,7 +183,9 @@ export default function StudyRoom3D({
     dirLight.shadow.camera.right = 9.5
     dirLight.shadow.camera.top = 9.5
     dirLight.shadow.camera.bottom = -9.5
-    dirLight.shadow.bias = -0.0005
+    dirLight.shadow.bias = -0.0004
+    dirLight.shadow.normalBias = .022
+    dirLight.shadow.radius = 2.5
     scene.add(dirLight)
 
     // 书桌复古黄铜台灯暖光
@@ -212,19 +222,20 @@ export default function StudyRoom3D({
     // =========================================================================
     // 3. 共享高定 PBR 材质库
     // =========================================================================
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0xf4efe8, roughness: 0.84 })
-    const wallTrimMat = new THREE.MeshStandardMaterial({ color: 0xe9e1d5, roughness: 0.68 })
-    const walnutMat = new THREE.MeshStandardMaterial({ color: 0x4b3528, roughness: 0.44, metalness: 0.08 })
-    const darkWalnutMat = new THREE.MeshStandardMaterial({ color: 0x34241b, roughness: 0.5, metalness: 0.08 })
+    const wallMat = new THREE.MeshStandardMaterial({ color: studyColors.plaster, map: grain, roughness: .91 })
+    const wallTrimMat = new THREE.MeshStandardMaterial({ color: studyColors.panel, roughness: .81 })
+    const walnutMat = new THREE.MeshStandardMaterial({ color: studyColors.walnut, map: grain, roughness: .69 })
+    const darkWalnutMat = new THREE.MeshStandardMaterial({ color: studyColors.darkWood, roughness: .72 })
+    const windowFrameMat = new THREE.MeshStandardMaterial({ color: studyColors.window, roughness: .80 })
     const brassMat = new THREE.MeshStandardMaterial({ color: 0xd6b07b, metalness: 0.88, roughness: 0.22 })
     const marbleMat = new THREE.MeshStandardMaterial({
       map: createCalacattaMarbleTexture(),
       roughness: 0.22,
       metalness: 0.06,
     })
-    const boucleMat = new THREE.MeshStandardMaterial({ color: 0xf4ede3, roughness: 0.92 })
+    const boucleMat = new THREE.MeshStandardMaterial({ color: studyColors.cotton, map: grain, roughness: .93 })
     const curtainMat = new THREE.MeshStandardMaterial({
-      color: 0xfbf7f0,
+      color: studyColors.curtain,
       roughness: 0.9,
       transparent: true,
       opacity: 0.84,
@@ -251,7 +262,7 @@ export default function StudyRoom3D({
 
     const floor = new THREE.Mesh(
       new THREE.BoxGeometry(ROOM_W - 0.12, 0.06, ROOM_D - 0.12),
-      new THREE.MeshStandardMaterial({ map: createHerringboneWoodTexture(), roughness: 0.48, metalness: 0.04 })
+      new THREE.MeshStandardMaterial({ map: createHerringboneWoodTexture(), color: 0xf7d1df, roughness: .73 })
     )
     floor.position.y = 0.05
     floor.receiveShadow = true
@@ -260,7 +271,7 @@ export default function StudyRoom3D({
     // 宽大奶油编织羊绒地毯（串联书桌与休闲阅读角）
     const rug = new THREE.Mesh(
       new THREE.BoxGeometry(4.6, 0.024, 3.6),
-      new THREE.MeshStandardMaterial({ map: createRugTexture(), roughness: 0.92 })
+      new THREE.MeshStandardMaterial({ map: createRugTexture(), color: 0xe5bccb, roughness: .92 })
     )
     rug.position.set(-1.35, 0.092, 0.95)
     rug.receiveShadow = true
@@ -328,18 +339,18 @@ export default function StudyRoom3D({
     room.add(leftCrown)
 
     // 顶部胡桃木建筑切面装饰梁（增加挑高建筑体量感）
-    const beamBack = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W + 0.24, 0.18, 0.28), darkWalnutMat)
+    const beamBack = new THREE.Mesh(new THREE.BoxGeometry(ROOM_W + 0.24, 0.18, 0.28), windowFrameMat)
     beamBack.position.set(0, WALL_H + 0.08, -HALF_D - 0.05)
     room.add(beamBack)
-    const beamLeft = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, ROOM_D + 0.24), darkWalnutMat)
+    const beamLeft = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, ROOM_D + 0.24), windowFrameMat)
     beamLeft.position.set(-HALF_W - 0.05, WALL_H + 0.08, 0)
     room.add(beamLeft)
 
     // 两扇真·通透法式落地玻璃窗（大理石窗台 + 纤细胡桃木与黄铜窗棂 + 透光玻璃 + 飘逸纱帘）
     const windowGlassMat = new THREE.MeshPhysicalMaterial({
-      color: 0xeef5ff,
-      transmission: 0.88,
-      opacity: 0.22,
+      color: 0xaecad8,
+      transmission: 0.27,
+      opacity: 0.27,
       transparent: true,
       roughness: 0.05,
       ior: 1.45,
@@ -361,16 +372,16 @@ export default function StudyRoom3D({
       wg.add(sill)
 
       // 窗外框与法式十字细窗格
-      const fL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.7, 0.14), walnutMat)
+      const fL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.7, 0.14), windowFrameMat)
       fL.position.set(-0.88, 0, 0)
       const fR = fL.clone()
       fR.position.x = 0.88
-      const fT = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.08, 0.14), walnutMat)
+      const fT = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.08, 0.14), windowFrameMat)
       fT.position.set(0, 1.34, 0)
-      const mV = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.66, 0.06), walnutMat)
-      const mH1 = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.04, 0.06), walnutMat)
+      const mV = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.66, 0.06), windowFrameMat)
+      const mH1 = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.04, 0.06), windowFrameMat)
       mH1.position.y = 0.52
-      const mH2 = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.04, 0.06), walnutMat)
+      const mH2 = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.04, 0.06), windowFrameMat)
       mH2.position.y = -0.42
       // 顶部法式拱形黄铜装饰线
       const archTrim = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.022, 10, 32, Math.PI), brassMat)
@@ -938,8 +949,8 @@ export default function StudyRoom3D({
     iTrunk.rotation.z = -0.08
     iTrunk.castShadow = true
     indoorTree.add(iTrunk)
-    const iLeafMat = new THREE.MeshStandardMaterial({ color: 0x567058, roughness: 0.68 })
-    const iLeafMat2 = new THREE.MeshStandardMaterial({ color: 0x708a6c, roughness: 0.66 })
+    const iLeafMat = new THREE.MeshStandardMaterial({ color: studyColors.leaf, roughness: .78 })
+    const iLeafMat2 = new THREE.MeshStandardMaterial({ color: studyColors.leafTip, roughness: .79 })
     ;[
       [0.05, 2.08, 0, 0.44],
       [-0.3, 1.82, 0.22, 0.34],
@@ -1347,8 +1358,8 @@ export default function StudyRoom3D({
     // =========================================================================
     // 11. 相机预设与主动画循环
     // =========================================================================
-    const desiredCamPos = new THREE.Vector3(10.2, 7.6, 10.6)
-    const desiredTarget = new THREE.Vector3(-0.2, 1.3, -0.3)
+    const desiredCamPos = new THREE.Vector3(13.5, 11, 15)
+    const desiredTarget = new THREE.Vector3(-.2, 1.42, .15)
     let userDragging = false
     controls.addEventListener('start', () => {
       userDragging = true
@@ -1358,11 +1369,11 @@ export default function StudyRoom3D({
     let lastUnlockTs = 0
     let cameraNeedsFit = true
 
-    const nightFog = new THREE.Color(0x232036)
+    const nightFog = new THREE.Color(0x2b2948)
     const dawnFog = new THREE.Color(0xe6cfc2)
     const nightDir = new THREE.Color(0xa6bcff)
     const dawnDir = new THREE.Color(0xffe1bc)
-    const nightHemiSky = new THREE.Color(0x8aa2db)
+    const nightHemiSky = new THREE.Color(0xb1b9f8)
     const dawnHemiSky = new THREE.Color(0xffe9d8)
 
     let animFrame = 0
@@ -1391,6 +1402,7 @@ export default function StudyRoom3D({
     let deskDim = 0
     let drawnProgress = stateRef.current.milkTeaProgress / 100
     let lastHomeworkLeft
+    let painted = false
     const burstOrigin = new THREE.Vector3()
     const showcaseEntries = Object.entries(rewardNodes)
 
@@ -1440,15 +1452,18 @@ export default function StudyRoom3D({
       // 1. 昼夜室外与室内全局光影过渡
       const targetDaylight = phase ? { day: 0.95, dusk: 0.34, night: 0 }[phase] : THREE.MathUtils.clamp(score / 100, 0, 1)
       deskDim += ((phase && isLampOn ? 1 : 0) - deskDim) * ease
-      const roomLight = 1 - deskDim * 0.62
+      const roomLight = 1 - deskDim * .53
       daylight += (targetDaylight - daylight) * ease
-      outdoor.update(reduced ? 0 : t, daylight)
+      if (view?.id === 'terrace') outdoor.update(reduced ? 0 : t, daylight)
       scene.fog.color.lerpColors(nightFog, dawnFog, daylight)
       dirLight.color.lerpColors(nightDir, dawnDir, daylight)
-      dirLight.intensity = (0.6 + daylight * 1.1) * roomLight
+      dirLight.intensity = (.87 + daylight * .94) * roomLight
       hemiLight.color.lerpColors(nightHemiSky, dawnHemiSky, daylight)
-      hemiLight.intensity = (0.38 + daylight * 0.48) * roomLight
-      scene.environmentIntensity = (0.38 + daylight * 0.18) * roomLight
+      hemiLight.intensity = (.62 + daylight * .44) * roomLight
+      hemiLight.groundColor.setHex(0x77698a)
+      scene.environmentIntensity = (.38 + daylight * .21) * roomLight
+      for (const sconce of sconces) sconce.intensity = (3.8 - daylight * 2.7) * roomLight
+      accentGlass.emissiveIntensity = (1.13 - daylight * .77) * roomLight
 
       // 2. 室内三大交互灯源平滑过渡
       const targetDeskLamp = !phase && isLampOn ? (focusing ? 4.8 : 3.5) : 0.0
@@ -1456,7 +1471,7 @@ export default function StudyRoom3D({
       deskLampLight.intensity += (targetDeskLamp - deskLampLight.intensity) * ease
       lampShadeMat.emissiveIntensity += ((isLampOn ? 0.95 : 0.05) - lampShadeMat.emissiveIntensity) * ease
 
-      const targetFloorLamp = isFloorLampOn ? 2.5 * roomLight : 0.0
+      const targetFloorLamp = isFloorLampOn ? 3.65 * roomLight : 0.0
       floorLampLight.intensity += (targetFloorLamp - floorLampLight.intensity) * ease
       flBulbMat.emissiveIntensity += ((isFloorLampOn ? 1.65 : 0.08) - flBulbMat.emissiveIntensity) * ease
 
@@ -1593,8 +1608,14 @@ export default function StudyRoom3D({
       }
 
       // 9. 相机预设平滑过渡
-      if (view !== lastView || activeUnlock.startTime !== lastUnlockTs || cameraNeedsFit || (view.id === 'cat' && catMoved)) {
-        const preset = view.id
+      if (view !== lastView || activeUnlock.startTime !== lastUnlockTs || cameraNeedsFit || (view?.id === 'cat' && catMoved)) {
+        const preset = view?.id ?? 'overview'
+        const terrace = preset === 'terrace'
+        outdoor.setVisible(terrace)
+        model.visible = !terrace
+        camera.fov = preset === 'overview' ? 34 : 38
+        camera.updateProjectionMatrix()
+        renderer.shadowMap.needsUpdate = true
         const newUnlock = activeUnlock.startTime !== lastUnlockTs
         lastView = view
         lastUnlockTs = activeUnlock.startTime
@@ -1635,10 +1656,11 @@ export default function StudyRoom3D({
           desiredCamPos.set(3.8, 3.1, 4.9)
           desiredTarget.set(-4.2, 1.55, -0.25)
         } else {
-          desiredCamPos.set(10.2, 7.6, 10.6)
-          desiredTarget.set(-0.2, 1.3, -0.3)
+          desiredCamPos.set(13.5, 11, 15)
+          desiredTarget.set(-.23, 1.42, .15)
         }
-        const fitScale = THREE.MathUtils.clamp(1.15 / camera.aspect, 1, 1.35)
+        const fitScale = preset === 'overview' ? THREE.MathUtils.clamp(1.22 / camera.aspect, .94, 1.52)
+          : THREE.MathUtils.clamp(1.15 / camera.aspect, 1, 1.35)
         desiredCamPos.sub(desiredTarget).multiplyScalar(fitScale).add(desiredTarget)
       }
 
@@ -1658,6 +1680,10 @@ export default function StudyRoom3D({
         if (settings.bookmarkOverlay) positionOverlay(bookmarkOverlayRef.current, bookmarkPoints[settings.bookmarkSpot])
       }
       renderer.render(scene, camera)
+      if (!painted) {
+        painted = true
+        setModelReady(true)
+      }
     }
 
     const updateLoop = () => {
@@ -1684,6 +1710,8 @@ export default function StudyRoom3D({
       contextLost = true
       updateLoop()
       setSceneUnavailable(true)
+      setModelReady(false)
+      painted = false
     }
     const handleContextRestored = () => {
       const restoredEnvironment = new RoomEnvironment()
@@ -1754,8 +1782,11 @@ export default function StudyRoom3D({
   }, [])
 
   return (
-    <div className="relative w-full h-full select-none">
-      <div ref={containerRef} className="w-full h-full" role="region" aria-label="互动 3D 书房" />
+    <div className="study-model relative w-full h-full select-none"
+      data-light={studyPhase ?? (goodScore < 40 ? 'night' : 'day')}>
+      <div className="study-model-sky" aria-hidden="true"><span /></div>
+      <div ref={containerRef} className="relative w-full h-full" role="region" aria-label="互动 3D 书房"
+        data-webgl={modelReady ? 'ready' : undefined} />
       {sceneUnavailable && (
         <div data-lamp-lit={studyPhase && deskLamp ? true : undefined} className="room-fallback absolute inset-0 grid place-items-center px-6 text-center text-sm text-[#F4DCC4]">
           3D 场景暂不可用，手账、专注与兑换仍可使用。
