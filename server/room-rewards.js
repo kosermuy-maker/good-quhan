@@ -39,9 +39,11 @@ export function updateRoomRewards(state, action, { now, id, draw, timeZone }) {
     details = { delta: 3 }
   }
 
-  if (action.type === 'drawMoon') {
-    if (!rewards.free && !action.allowPoints) return { error: '免费券已用完。本次未扣积分。' }
-    const cost = rewards.free ? 0 : MOON_DRAW_COST
+  const bloomDraw = action.type === 'drawBloomMoon'
+  if (bloomDraw || action.type === 'drawMoon') {
+    if (bloomDraw && rewards.bloomGiftUsed) return { error: '花开礼物已经用过了。' }
+    if (!bloomDraw && !rewards.free && !action.allowPoints) return { error: '免费券已用完。本次未扣积分。' }
+    const cost = bloomDraw || rewards.free ? 0 : MOON_DRAW_COST
     if (next.points < cost) return { error: '当前积分不足。' }
     const days = moonPrize(draw(0, 99))
     const total = rewards.days + days
@@ -54,7 +56,8 @@ export function updateRoomRewards(state, action, { now, id, draw, timeZone }) {
       next = { ...next, coupons: [coupon, ...next.coupons] }
       details.moonCouponIssued = true
     }
-    rewards = { ...rewards, free: rewards.free - Number(!cost), days: total % MOON_CARD_DAYS }
+    rewards = { ...rewards, days: total % MOON_CARD_DAYS,
+      ...(bloomDraw ? { bloomGiftUsed: true } : { free: rewards.free - Number(!cost) }) }
     details = { ...details, moonDays: days, moonCost: cost }
   }
 

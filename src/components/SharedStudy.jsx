@@ -54,6 +54,11 @@ function StudySession({ login, onEnd }) {
     if (!keepalive) accept(data)
     return data
   }, [session, accept])
+  const requestGreenhouse = useCallback(async (body) => {
+    const data = await studyRequest('/greenhouse', { session, body })
+    accept(data)
+    return data
+  }, [session, accept])
   const visitSignals = useVisitSignals(requestVisit, role === 'owner')
 
   useEffect(() => {
@@ -82,13 +87,16 @@ function StudySession({ login, onEnd }) {
     }
   }, [session, accept, notebookVisible])
 
-  return role === 'admin'
-    ? <StudyAdmin snapshot={snapshot} dispatch={dispatch} onLock={lock} timeZone={login.timeZone}
-      loadOlderNotes={loadOlderNotes} onNotebookView={setNotebookVisible} requestVisit={requestVisit} />
-    : <App state={snapshot.state} dispatch={dispatch} gifts={snapshot.gifts} onLock={lock} timeZone={login.timeZone}
+  if (role === 'admin') {
+    return <StudyAdmin snapshot={snapshot} dispatch={dispatch} onLock={lock} timeZone={login.timeZone}
+      loadOlderNotes={loadOlderNotes} onNotebookView={setNotebookVisible} requestVisit={requestVisit}
+      requestGreenhouse={requestGreenhouse} />
+  }
+  return <App state={snapshot.state} dispatch={dispatch} gifts={snapshot.gifts} onLock={lock} timeZone={login.timeZone}
       notes={snapshot.notes} notesReadThrough={snapshot.notesReadThrough} unreadNotes={snapshot.unreadNotes}
       hasOlderNotes={snapshot.hasOlderNotes} loadOlderNotes={loadOlderNotes} onNotebookView={setNotebookVisible}
-      tomorrowGoal={snapshot.tomorrowGoal} lampPaper={snapshot.lampPaper} visitSignals={visitSignals} focusNow={focusNow} />
+      tomorrowGoal={snapshot.tomorrowGoal} lampPaper={snapshot.lampPaper} visitSignals={visitSignals}
+      requestGreenhouse={requestGreenhouse} focusNow={focusNow} />
 }
 
 export default function SharedStudy({ initialInvitation }) {
