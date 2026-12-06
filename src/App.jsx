@@ -312,14 +312,14 @@ export default function App({
     return true
   }
 
-  const handleGachaDraw = () => transact({ type: 'draw' })
+  const handleGachaDraw = () => transact({ type: 'drawStarlight' })
 
   const handleGachaReveal = (result) => {
     celebrateCoupon(result.coupon, result.rarity === 'SSR', result.state.soundEnabled)
   }
 
   const handleUseCoupon = async (id, game) => {
-    const result = await transact({ type: 'useCoupon', id, ...(game ? { game } : {}) })
+    const result = await transact(game ? { type: 'useGameFund', id, game } : { type: 'useCoupon', id })
     if (!result) return null
     playCuteSound('celebrate', result.state.soundEnabled)
     return result.coupon

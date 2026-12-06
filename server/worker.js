@@ -48,7 +48,9 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers })
 
     const timeZone = env.QUHAN_TIME_ZONE || 'Asia/Shanghai'
-    const route = `${req.method} ${new URL(req.url).pathname}`
+    const url = new URL(req.url)
+    const route = `${req.method} ${url.pathname}`
+    const supportsFocusPause = url.searchParams.get('focus') === '2'
     const invites = { owner: env.QUHAN_OWNER_INVITE_SHA256, admin: env.QUHAN_ADMIN_INVITE_SHA256 }
     const entryCodes = { owner: env.QUHAN_OWNER_ENTRY_CODE, admin: env.QUHAN_ADMIN_ENTRY_CODE }
     const credentials = studyCredentials(env.STUDY_DB, invites, entryCodes)
@@ -82,7 +84,7 @@ export default {
           if (reward.status) return reply(reward)
           snapshot = await database.snapshot('owner')
         }
-        return reply(studyView(login.role, { ...login, ...snapshot, timeZone }))
+        return reply(studyView(login.role, { ...login, ...snapshot, timeZone }, supportsFocusPause))
       }
       const secret = req.headers.get('authorization')?.match(/^Bearer ([\w-]{43})$/)?.[1]
       const role = await credentials.authenticate(secret)
@@ -90,7 +92,7 @@ export default {
 
       switch (route) {
         case 'GET /study':
-          return reply(studyView(role, await database.snapshot(role)))
+          return reply(studyView(role, await database.snapshot(role), supportsFocusPause))
         case 'GET /notes':
           return reply(await database.olderNotes(Number(new URL(req.url).searchParams.get('before'))))
         case 'GET /visit':
@@ -101,7 +103,7 @@ export default {
         case 'POST /action': {
           const { action, requestId } = await readBody(req)
           if (!await credentials.authenticate(secret)) return locked()
-          return reply(studyView(role, await database.mutate(role, action, requestId, await digest(secret))))
+          return reply(studyView(role, await database.mutate(role, action, requestId, await digest(secret)), supportsFocusPause))
         }
         case 'POST /lock':
           await credentials.lock(secret)

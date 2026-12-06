@@ -31,9 +31,9 @@ function StudySession({ login, onEnd }) {
 
   const dispatch = useCallback(async (action, requestId = crypto.randomUUID()) => {
     const options = { session, body: { action, requestId } }
-    let data = await studyRequest('/action', options)
+    let data = await studyRequest('/action?focus=2', options)
     // A lost response can be retried with the same identity without applying the action again.
-    if (data.status === 0) data = await studyRequest('/action', options)
+    if (data.status === 0) data = await studyRequest('/action?focus=2', options)
     accept(data)
     return data
   }, [session, accept])
@@ -62,7 +62,7 @@ function StudySession({ login, onEnd }) {
     async function refresh() {
       if (document.hidden || pending) return
       pending = true
-      const data = await studyRequest('/study', { session })
+      const data = await studyRequest('/study?focus=2', { session })
       pending = false
       if (active) accept(data)
     }
@@ -121,7 +121,7 @@ export default function SharedStudy({ initialInvitation }) {
     const form = event.currentTarget
     const code = String(new FormData(form).get('code')).trim()
     setBusy(true)
-    const result = await studyRequest('/unlock', { body: { code, ...(invitation ? { invitation } : { device }) } })
+    const result = await studyRequest('/unlock?focus=2', { body: { code, ...(invitation ? { invitation } : { device }) } })
     setBusy(false)
     if (result.error) {
       setNotice(result.error)

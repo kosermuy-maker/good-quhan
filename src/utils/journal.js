@@ -5,6 +5,10 @@ import { DECOR_ITEMS, DECOR_SLOTS, ownsDecor } from '../data/decor.js'
 
 const LEGACY_TASK_AWARDS = { 'homework-early': 25, 'sleep-early': 30, 'eat-well': 10, 'be-sweet': 10 }
 const FOCUS_TASK_ID = 'focus-session'
+// Older Workers compare the stored deadline directly. During a rollback a saved
+// pause must remain ineligible for settlement, including the ten-second demo.
+const PAUSED_FOCUS_DEADLINE = 8.64e15
+const LEGACY_STARLIGHT_COST = 90
 
 export function formatJournalTime(timestamp, timeZone) {
   return new Date(timestamp).toLocaleString('zh-CN', {
@@ -34,13 +38,16 @@ const GACHA_POOL = [
 
 const gachaWeight = GACHA_POOL.reduce((sum, card) => sum + card.weight, 0)
 
-function pickGachaCard(random) {
+const legacyGachaPool = GACHA_POOL.filter((card) => card.itemId !== GAME_FUND_ITEM_ID)
+  .map((card) => card.rarity === 'SSR' ? { ...card, weight: 5 } : card)
+
+function pickGachaCard(random, pool) {
   let r = random() * gachaWeight
-  for (const card of GACHA_POOL) {
+  for (const card of pool) {
     r -= card.weight
     if (r < 0) return card
   }
-  return GACHA_POOL[0]
+  return pool[0]
 }
 
 function gachaPercent(match) {
@@ -184,8 +191,9 @@ export function applyJournalAction(state, action, {
       const session = state.focusSession
       const deadline = focusDeadline(session)
       if (!session || session.id !== action.id || deadline === null || deadline <= now) return null
-      const { endsAt: _deadline, ...paused } = session
-      return result({ ...state, focusSession: { ...paused, remainingMs: deadline - now } })
+      return result({
+        ...state, focusSession: { ...session, endsAt: PAUSED_FOCUS_DEADLINE, remainingMs: deadline - now },
+      })
     }
     case 'resumeFocus': {
       const session = state.focusSession
@@ -263,26 +271,31 @@ export function applyJournalAction(state, action, {
         coupons: [coupon, ...state.coupons],
       }, { coupon })
     }
-    case 'draw': {
-      if (state.points < GACHA_COST) return { error: `当前积分不足，攒够 ${GACHA_COST} 分就能抽卡。` }
-      const picked = pickGachaCard(random)
+    case 'draw':
+    case 'drawStarlight': {
+      const legacy = action.type === 'draw'
+      const cost = legacy ? LEGACY_STARLIGHT_COST : GACHA_COST
+      if (state.points < cost) return { error: `当前积分不足，攒够 ${cost} 分就能抽卡。` }
+      const picked = pickGachaCard(random, legacy ? legacyGachaPool : GACHA_POOL)
       const rebate = picked.bonusPoints ?? 0
       const reward = { ...picked, redeemable: !rebate }
       const coupon = makeCoupon(state, reward, entry, 'draw')
-      const afterCost = changePoints(state, -GACHA_COST, '星芒闪卡祈愿抽卡', entry)
+      const afterCost = changePoints(state, -cost, '星芒闪卡祈愿抽卡', entry)
       const afterRebate = changePoints(afterCost, rebate, '抽卡彩蛋返利', { ...entry, id: `${id}-rebate` }, 0)
       return result({
         ...afterRebate,
         coupons: [coupon, ...state.coupons],
       }, { coupon, bonusPoints: rebate, rarity: picked.rarity, rarityLabel: picked.rarityLabel })
     }
-    case 'useCoupon': {
+    case 'useCoupon':
+    case 'useGameFund': {
       const owned = state.coupons.find((coupon) => coupon.uid === action.id)
       if (!owned || !canUseCoupon(owned)) return { error: '这张礼券当前无法核销。' }
       const gameFund = owned.itemId === GAME_FUND_ITEM_ID
-      if (gameFund && (typeof action.game !== 'string' || !Object.hasOwn(GAME_FUND_GAMES, action.game))) {
+      if (gameFund && (action.type !== 'useGameFund' || typeof action.game !== 'string' || !Object.hasOwn(GAME_FUND_GAMES, action.game))) {
         return { error: '请先选择刀刀或逆水寒。' }
       }
+      if (!gameFund && action.type === 'useGameFund') return { error: '这张礼券不适用游戏基金。' }
       const coupon = { ...owned, used: true, usedAt: entry.time, ...(gameFund ? { game: action.game } : {}) }
       return result({
         ...state,
