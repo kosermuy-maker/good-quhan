@@ -21,6 +21,8 @@ const rules = {
     setHomework: (a) => text(a.id, 100) && typeof a.done === 'boolean',
     deleteHomework: (a) => text(a.id, 100),
     startFocus: (a) => text(a.modeId, 100),
+    pauseFocus: (a) => text(a.id, 100),
+    resumeFocus: (a) => text(a.id, 100),
     cancelFocus: (a) => text(a.id, 100),
     finishFocus: (a) => text(a.id, 100),
     redeem: (a) => text(a.id, 100),
@@ -205,7 +207,7 @@ export function studyDatabase(db, timeZone) {
 export function ownerRoomView(response) {
   if (!response.state) return response
   const { state } = response
-  return { ...response, state: {
+  return { ...response, serverTime: Date.now(), state: {
     ...state,
     shopItems: currentShopPrices(state.shopItems),
     roomRewards: roomRewardsView(state),

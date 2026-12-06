@@ -1,5 +1,6 @@
 import { CHECK_IN_POINTS, currentShopPrices, DAILY_FORTUNES, DEFAULT_DAILY_TASKS, FOCUS_MODES, GACHA_COST, MYSTERY_REWARDS } from '../data/presets.js'
 import { generateCouponCode, getInitialState, getTodayStr } from './storage.js'
+import { focusDeadline, isFocusPaused } from './focusTimer.js'
 import { DECOR_ITEMS, DECOR_SLOTS, ownsDecor } from '../data/decor.js'
 
 const LEGACY_TASK_AWARDS = { 'homework-early': 25, 'sleep-early': 30, 'eat-well': 10, 'be-sweet': 10 }
@@ -171,17 +172,34 @@ export function applyJournalAction(state, action, {
       if (!mode || state.focusSession) return null
       return result({ ...state, focusSession: { id, modeId: mode.id, endsAt: now + mode.seconds * 1000 } })
     }
-    case 'cancelFocus':
-      if (state.focusSession?.id !== action.id || state.focusSession.endsAt <= now) return null
+    case 'pauseFocus': {
+      const session = state.focusSession
+      const deadline = focusDeadline(session)
+      if (!session || session.id !== action.id || deadline === null || deadline <= now) return null
+      const { endsAt: _deadline, ...paused } = session
+      return result({ ...state, focusSession: { ...paused, remainingMs: deadline - now } })
+    }
+    case 'resumeFocus': {
+      const session = state.focusSession
+      if (!session || session.id !== action.id || !isFocusPaused(session)) return null
+      const { remainingMs, ...running } = session
+      return result({ ...state, focusSession: { ...running, endsAt: now + remainingMs } })
+    }
+    case 'cancelFocus': {
+      const session = state.focusSession
+      if (!session || session.id !== action.id) return null
+      if (!isFocusPaused(session) && (focusDeadline(session) ?? 0) <= now) return null
       return result({ ...state, focusSession: null })
+    }
     case 'finishFocus': {
       const session = state.focusSession
-      if (!session || session.id !== action.id || session.endsAt > now) return null
+      const deadline = focusDeadline(session)
+      if (!session || session.id !== action.id || deadline === null || deadline > now) return null
       const mode = FOCUS_MODES.find((item) => item.id === session.modeId)
       const cleared = { ...state, focusSession: null }
       if (!mode?.minutes) return result(cleared, { demo: true })
 
-      const date = getTodayStr(new Date(session.endsAt), timeZone)
+      const date = getTodayStr(new Date(deadline), timeZone)
       const previousAward = state.focusAwards[date] ?? 0
       const reward = Math.max(0, mode.reward - previousAward)
       const completed = state.completedDailyTasks[date] ?? []

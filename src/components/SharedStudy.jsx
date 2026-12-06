@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen } from 'lucide-react'
 import App from '../App'
 import { DEVICE_KEY, readInvitation, studyRequest } from '../utils/sharedApi'
@@ -18,8 +18,12 @@ function StudySession({ login, onEnd }) {
   const [notebookVisible, setNotebookVisible] = useState(false)
   const { role, session } = login
 
+  const clockOffset = useRef(login.clockOffset ?? 0)
+  const focusNow = useCallback(() => Date.now() + clockOffset.current, [])
+
   const accept = useCallback((data) => {
     if (data.status === 401) onEnd(data.error)
+    if (Number.isFinite(data.serverTime) && data.state) clockOffset.current = data.serverTime - Date.now()
     if (Number.isInteger(data.revision)) {
       setSnapshot((current) => data.revision >= current.revision ? { ...current, ...data } : current)
     }
@@ -70,10 +74,16 @@ function StudySession({ login, onEnd }) {
     if (notebookVisible) void refresh()
     const timer = setInterval(refresh, notebookVisible ? 2500 : 8000)
     document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('online', refresh)
+    window.addEventListener('focus', refresh)
+    window.addEventListener('pageshow', refresh)
     return () => {
       active = false
       clearInterval(timer)
       document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('online', refresh)
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('pageshow', refresh)
     }
   }, [session, accept, notebookVisible])
 
@@ -86,7 +96,7 @@ function StudySession({ login, onEnd }) {
       notes={snapshot.notes} notesReadThrough={snapshot.notesReadThrough} unreadNotes={snapshot.unreadNotes}
       hasOlderNotes={snapshot.hasOlderNotes} loadOlderNotes={loadOlderNotes} onNotebookView={setNotebookVisible}
       tomorrowGoal={snapshot.tomorrowGoal} lampPaper={snapshot.lampPaper} visitSignals={visitSignals}
-      requestGreenhouse={requestGreenhouse} />
+      requestGreenhouse={requestGreenhouse} focusNow={focusNow} />
 }
 
 export default function SharedStudy({ initialInvitation }) {
@@ -138,7 +148,7 @@ export default function SharedStudy({ initialInvitation }) {
     form.reset()
     // Keep the unlock token only in memory. The saved browser credential always needs an entry code.
     const { device: _device, ...session } = result
-    setLogin(session)
+    setLogin({ ...session, clockOffset: Number.isFinite(result.serverTime) ? result.serverTime - Date.now() : 0 })
   }
 
   if (login) return <StudySession login={login} onEnd={end} />
