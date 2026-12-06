@@ -19,6 +19,8 @@ import { BOOKMARK_SPOTS, WEEKLY_FINDINGS } from './data/roomRewards'
 import MoonPuzzle from './components/MoonPuzzle'
 import { studyPhase, studyWeek } from './utils/studyClock'
 import { useJournal } from './utils/useJournal'
+import { focusDeadline, isFocusPaused } from './utils/focusTimer'
+import { useFocusCompletion } from './utils/useFocusCompletion'
 
 const StudyRoom3D = lazy(() => import('./components/StudyRoom3D'))
 const VISIT_EFFECTS_KEY = 'quhan_shared_visit_effects'
@@ -55,7 +57,7 @@ export function LocalStudy() {
 
 export default function App({
   state, dispatch, gifts = [], notes = [], notesReadThrough = 0, unreadNotes = 0, hasOlderNotes,
-  loadOlderNotes, onNotebookView, tomorrowGoal, lampPaper, onLock, timeZone, visitSignals,
+  loadOlderNotes, onNotebookView, tomorrowGoal, lampPaper, onLock, timeZone, visitSignals, focusNow = Date.now,
 }) {
   const [showEntrance, setShowEntrance] = useState(() => onLock
     ? !window.matchMedia('(prefers-reduced-motion: reduce)').matches && state.welcomeCouponStatus === 'pending'
@@ -65,7 +67,7 @@ export default function App({
     setShowEntrance(false)
   }, [])
   const [today, setToday] = useState(() => getTodayStr(undefined, timeZone))
-  const [activeTab, setActiveTab] = useState('home')
+  const [activeTab, setActiveTab] = useState(() => state.focusSession ? 'focus' : 'home')
   const [decorPreview, setDecorPreview] = useState(null)
   const [decorStatus, setDecorStatus] = useState('loading')
   const [deskLamp, setDeskLamp] = useState(false)
@@ -181,39 +183,19 @@ export default function App({
   }, [showEntrance, dispatch, showToast, onLock])
 
   const focusId = state.focusSession?.id
-  const focusDeadline = state.focusSession?.endsAt
-
-  useEffect(() => {
-    if (!focusId) return
-
-    let timer
-    const schedule = () => {
-      clearTimeout(timer)
-      timer = setTimeout(async () => {
-        if (Date.now() < focusDeadline) {
-          schedule()
-          return
-        }
-        const result = await transact({ type: 'finishFocus', id: focusId })
-        if (!result) return
-        if (result.demo) {
-          playCuteSound('pop', result.state.soundEnabled)
-          showToast('体验结束 · 正式专注会计入手账')
-        } else {
-          playCuteSound('celebrate', result.state.soundEnabled)
-          fireGoldConfetti(result.delta > 0)
-          showToast(result.delta ? `专注完成 · +${result.delta} 积分` : '专注完成 · 已记录专注时长')
-        }
-      }, Math.max(0, focusDeadline - Date.now()))
+  const focusEndsAt = focusDeadline(state.focusSession)
+  const focusPaused = isFocusPaused(state.focusSession)
+  const onFocusComplete = useCallback((result) => {
+    if (result.demo) {
+      playCuteSound('pop', result.state.soundEnabled)
+      showToast('体验结束 · 正式专注会计入手账')
+    } else {
+      playCuteSound('celebrate', result.state.soundEnabled)
+      fireGoldConfetti(result.delta > 0)
+      showToast(result.delta ? `专注完成 · +${result.delta} 积分` : '专注完成 · 已记录专注时长')
     }
-
-    schedule()
-    document.addEventListener('visibilitychange', schedule)
-    return () => {
-      clearTimeout(timer)
-      document.removeEventListener('visibilitychange', schedule)
-    }
-  }, [focusId, focusDeadline, showToast, transact])
+  }, [showToast])
+  useFocusCompletion(focusId, focusEndsAt, focusNow, dispatch, onFocusComplete)
 
   const openShop = () => {
     setActiveTab('shop')
@@ -402,7 +384,7 @@ export default function App({
           <Suspense fallback={<div className="room-fallback absolute inset-0" aria-hidden="true" />}>
             <StudyRoom3D
               goodScore={goodScore}
-              isFocusMode={!!focusId}
+              isFocusMode={focusEndsAt !== null}
               hasMilkTeaCoupon={Boolean(availableMilkTea)}
               milkTeaProgress={milkTeaProgress?.percent ?? 0}
               homeworkLeft={homeworkLeft}
@@ -501,7 +483,7 @@ export default function App({
             <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1">
               {[
                 { id: 'home', label: '手账', icon: Sparkles },
-                { id: 'focus', label: '专注', icon: Timer, running: !!focusId },
+                { id: 'focus', label: '专注', icon: Timer, running: focusEndsAt !== null, paused: focusPaused },
                 { id: 'shop', label: '抽卡/阁', icon: ShoppingBag },
                 { id: 'wallet', label: '卡册', icon: Ticket, badge: unusedCount },
                 ...(onLock ? [
@@ -516,7 +498,7 @@ export default function App({
                     key={tab.id}
                     type="button"
                     aria-current={active ? 'page' : undefined}
-                    aria-label={tab.running ? '专注 · 计时中' : undefined}
+                    aria-label={tab.running ? '专注 · 计时中' : tab.paused ? '专注 · 已暂停' : undefined}
                     onClick={() => {
                       if (tab.id === 'notes') return openNotebook()
                       if (tab.id !== 'decor') setDecorPreview(null)
@@ -631,7 +613,10 @@ export default function App({
                 focusStats={state.focusStats}
                 earnedToday={state.focusAwards[today] ?? 0}
                 session={state.focusSession}
+                nowForFocus={focusNow}
                 onStart={handleStartFocus}
+                onPause={(id) => transact({ type: 'pauseFocus', id })}
+                onResume={(id) => transact({ type: 'resumeFocus', id })}
                 onCancel={(id) => transact({ type: 'cancelFocus', id })}
               />
             )}

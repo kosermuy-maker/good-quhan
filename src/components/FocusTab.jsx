@@ -1,23 +1,27 @@
 import React, { useState, useEffect } from 'react'
-import { Play, Square, Hourglass } from 'lucide-react'
+import { Play, Pause, Square, Hourglass } from 'lucide-react'
 import { FOCUS_MODES } from '../data/presets'
 import Modal from './Modal'
+import { focusDeadline, focusRemaining, isFocusPaused } from '../utils/focusTimer'
 
-export default function FocusTab({ today, focusStats, earnedToday, session, onStart, onCancel }) {
+export default function FocusTab({ today, focusStats, earnedToday, session, nowForFocus, onStart, onPause, onResume, onCancel }) {
   const [selectedId, setSelectedId] = useState(session?.modeId ?? 'standard')
-  const [now, setNow] = useState(Date.now)
+  const [now, setNow] = useState(nowForFocus)
+  const [busy, setBusy] = useState(false)
   const [cancelSessionId, setCancelSessionId] = useState(null)
-  const activeMode = FOCUS_MODES.find((mode) => mode.id === (session?.modeId ?? selectedId))
-  const isRunning = !!session
-  const timeLeft = isRunning
-    ? Math.min(activeMode.seconds, Math.max(0, Math.ceil((session.endsAt - now) / 1000)))
+  const activeMode = FOCUS_MODES.find((mode) => mode.id === (session?.modeId ?? selectedId)) ?? FOCUS_MODES[1]
+  const paused = isFocusPaused(session)
+  const deadline = focusDeadline(session)
+  const isRunning = deadline !== null
+  const timeLeft = session
+    ? Math.min(activeMode.seconds, Math.ceil(focusRemaining(session, now) / 1000))
     : activeMode.seconds
   const pendingReward = Math.max(0, activeMode.reward - earnedToday)
   const todayMinutes = focusStats.todayDate === today ? focusStats.todayMinutes : 0
 
   useEffect(() => {
-    if (!isRunning) return
-    const tick = () => setNow(Date.now())
+    if (deadline === null) return
+    const tick = () => setNow(nowForFocus())
     tick()
     const timer = setInterval(tick, 250)
     document.addEventListener('visibilitychange', tick)
@@ -25,10 +29,19 @@ export default function FocusTab({ today, focusStats, earnedToday, session, onSt
       clearInterval(timer)
       document.removeEventListener('visibilitychange', tick)
     }
-  }, [isRunning])
+  }, [deadline, nowForFocus])
+
+  async function run(action) {
+    setBusy(true)
+    try {
+      await action()
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const handleConfirmGiveUp = () => {
-    onCancel(session.id)
+    void run(() => onCancel(session.id))
     setCancelSessionId(null)
   }
 
@@ -60,10 +73,10 @@ export default function FocusTab({ today, focusStats, earnedToday, session, onSt
       {/* 精密极简表盘（无2D小人，联动左侧3D书桌沙漏聚焦） */}
       <section className="rounded-[24px] bg-white border border-[#EAE4DC] p-6 text-center">
         <p className="text-[10px] tracking-[0.2em] uppercase text-[#9C7A54]">
-          {isRunning ? '切换页面后继续计时' : `今日专注已得 ${earnedToday} / 14 分`}
+          {paused ? '重新打开仍会保持暂停' : isRunning ? '重新打开会接上这段计时' : `今日专注已得 ${earnedToday} / 14 分`}
         </p>
         <h2 className="font-serif-cn text-lg font-semibold text-[#1C1917] mt-1">
-          {isRunning ? '黄铜沙漏流转中' : '静心专注结界'}
+          {paused ? '专注已暂停' : isRunning ? '黄铜沙漏流转中' : '静心专注结界'}
         </h2>
 
         <div className="relative aspect-square w-56 max-w-full mx-auto my-5 flex items-center justify-center">
@@ -110,14 +123,14 @@ export default function FocusTab({ today, focusStats, earnedToday, session, onSt
               <button
                 key={m.id}
                 type="button"
-                disabled={isRunning}
+                disabled={Boolean(session) || busy}
                 aria-pressed={active}
                 onClick={() => setSelectedId(m.id)}
                 className={`py-2 px-1 rounded-xl border text-center transition cursor-pointer ${
                   active
                     ? 'bg-[#1C1917] text-[#FAF8F5] border-[#1C1917]'
                     : 'bg-[#FAF8F5] text-[#57534E] border-[#EAE4DC] hover:border-[#C69C6D]'
-                } ${isRunning ? 'opacity-45 cursor-not-allowed' : ''}`}
+                } ${session ? 'opacity-45 cursor-not-allowed' : ''}`}
               >
                 <div className="font-serif-display text-sm font-semibold leading-none">{m.label}</div>
                 <div className={`text-[10px] mt-1 ${active ? 'text-[#C69C6D]' : 'text-[#A8A29E]'}`}>
@@ -128,12 +141,13 @@ export default function FocusTab({ today, focusStats, earnedToday, session, onSt
           })}
         </div>
 
-        {!isRunning ? (
+        {!session ? (
           <button
             type="button"
+            disabled={busy}
             onClick={() => {
-              setNow(Date.now())
-              onStart(activeMode.id)
+              setNow(nowForFocus())
+              void run(() => onStart(activeMode.id))
             }}
             className="w-full py-3 rounded-xl bg-[#1C1917] hover:bg-[#292524] text-[#FAF8F5] text-xs font-medium tracking-wide active:scale-[0.985] transition flex items-center justify-center gap-2 cursor-pointer"
           >
@@ -141,18 +155,33 @@ export default function FocusTab({ today, focusStats, earnedToday, session, onSt
             <span>开启专注 · 聚焦书桌台灯</span>
           </button>
         ) : (
-          <button
-            type="button"
-            onClick={() => setCancelSessionId(session.id)}
-            className="w-full py-3 rounded-xl bg-[#FAF8F5] text-[#78716C] border border-[#E2DBD1] hover:border-[#C9828D] hover:text-[#B95D66] text-xs font-medium transition flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Square className="w-3.5 h-3.5 stroke-[1.8]" />
-            <span>提前解除结界</span>
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={busy || (!paused && timeLeft === 0)}
+              onClick={() => {
+                setNow(nowForFocus())
+                void run(() => paused ? onResume(session.id) : onPause(session.id))
+              }}
+              className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#1C1917] px-2 text-xs font-medium text-white disabled:opacity-45"
+            >
+              {paused ? <Play className="size-3.5" aria-hidden="true" /> : <Pause className="size-3.5" aria-hidden="true" />}
+              {paused ? '继续计时' : '暂停计时'}
+            </button>
+            <button
+              type="button"
+              disabled={busy || (!paused && timeLeft === 0)}
+              onClick={() => setCancelSessionId(session.id)}
+              className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#E2DBD1] bg-[#FAF8F5] px-2 text-xs font-medium text-[#78716C] hover:text-[#9B4E56] disabled:opacity-45"
+            >
+              <Square className="size-3.5" aria-hidden="true" />
+              提前解除结界
+            </button>
+          </div>
         )}
       </section>
 
-      {isRunning && cancelSessionId === session.id && (
+      {session && cancelSessionId === session.id && (
         <Modal label="提前结束专注" onClose={() => setCancelSessionId(null)} className="max-w-xs bg-white p-6 text-center">
             <h4 className="font-serif-cn text-lg font-semibold text-[#1C1917] mt-1.5">确定要解除封印吗？</h4>
             <p className="text-xs text-[#78716C] mt-2 leading-relaxed">
@@ -164,14 +193,14 @@ export default function FocusTab({ today, focusStats, earnedToday, session, onSt
                 onClick={handleConfirmGiveUp}
                 className="flex-1 py-2.5 rounded-xl bg-[#F5F1EB] text-[#78716C] text-xs font-medium cursor-pointer"
               >
-                暂时放弃
+                放弃本次专注
               </button>
               <button
                 type="button"
                 onClick={() => setCancelSessionId(null)}
                 className="flex-1 py-2.5 rounded-xl bg-[#1C1917] text-[#FAF8F5] text-xs font-medium cursor-pointer"
               >
-                继续专注
+                返回计时
               </button>
             </div>
         </Modal>

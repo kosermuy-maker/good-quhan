@@ -144,3 +144,34 @@ test('Beijing Monday resets both finds and the moon puzzle uses the exact prize 
   assert.equal(next.state.roomRewards.free, 2)
   assert.deepEqual([0, 49, 50, 84, 85, 99].map(moonPrize), [3, 3, 5, 5, 8, 8])
 })
+
+test('focus deadlines survive a reopen, and a saved pause stops time until resume', () => {
+  const begin = Date.parse('2026-12-06T15:54:00Z')
+  const options = { timeZone: 'Asia/Shanghai', id: 'one-timer' }
+  const action = (state, type, now) => applyJournalAction(state, { type, id: 'one-timer', modeId: 'quick' }, { ...options, now })
+  const original = { ...getInitialState(), points: 18, totalEarned: 18 }
+  const running = action(original, 'startFocus', begin).state
+  const reopened = JSON.parse(JSON.stringify(running))
+  assert.equal(reopened.focusSession.endsAt, begin + 15 * 60_000)
+  assert.equal(action(reopened, 'finishFocus', begin + 2 * 60_000), null)
+
+  const paused = action(reopened, 'pauseFocus', begin + 3 * 60_000).state
+  const savedPause = JSON.parse(JSON.stringify(paused))
+  assert.deepEqual(savedPause.focusSession, { id: 'one-timer', modeId: 'quick', remainingMs: 12 * 60_000 })
+  assert.equal(action(savedPause, 'finishFocus', begin + 3_600_000), null)
+  assert.equal(action(savedPause, 'pauseFocus', begin + 3_600_000), null)
+  assert.equal(action(savedPause, 'cancelFocus', begin + 3_600_000).state.points, 18)
+
+  const resumedAt = begin + 3_600_000
+  const resumed = action(savedPause, 'resumeFocus', resumedAt).state
+  const deadline = resumed.focusSession.endsAt
+  assert.equal(deadline, resumedAt + 12 * 60_000)
+  assert.equal(action(resumed, 'resumeFocus', resumedAt + 1_000), null)
+  assert.equal(action(resumed, 'pauseFocus', deadline), null)
+  const finished = action(resumed, 'finishFocus', deadline + 86_400_000)
+  assert.equal(finished.delta, 5)
+  assert.equal(finished.state.focusStats.totalSessions, 1)
+  assert.equal(finished.state.focusStats.todayDate, '2026-12-07')
+  assert.equal(finished.state.history.length, 1)
+  assert.equal(action(finished.state, 'finishFocus', deadline + 86_400_000), null)
+})
