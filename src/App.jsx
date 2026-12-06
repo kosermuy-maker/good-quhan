@@ -17,6 +17,9 @@ import { DECOR_ITEMS } from './data/decor'
 import TomorrowGoal from './components/TomorrowGoal'
 import { BOOKMARK_SPOTS, WEEKLY_FINDINGS } from './data/roomRewards'
 import MoonPuzzle from './components/MoonPuzzle'
+import Greenhouse from './components/Greenhouse'
+import HouseFloorNav from './components/HouseFloorNav'
+import { initialHouseView } from './data/moonlightHouse'
 import { studyPhase, studyWeek } from './utils/studyClock'
 import { useJournal } from './utils/useJournal'
 import { focusDeadline, isFocusPaused } from './utils/focusTimer'
@@ -57,7 +60,7 @@ export function LocalStudy() {
 
 export default function App({
   state, dispatch, gifts = [], notes = [], notesReadThrough = 0, unreadNotes = 0, hasOlderNotes,
-  loadOlderNotes, onNotebookView, tomorrowGoal, lampPaper, onLock, timeZone, visitSignals, focusNow = Date.now,
+  loadOlderNotes, onNotebookView, tomorrowGoal, lampPaper, onLock, timeZone, visitSignals, requestGreenhouse, focusNow = Date.now,
 }) {
   const [showEntrance, setShowEntrance] = useState(() => onLock
     ? !window.matchMedia('(prefers-reduced-motion: reduce)').matches && state.welcomeCouponStatus === 'pending'
@@ -71,6 +74,11 @@ export default function App({
   const [decorPreview, setDecorPreview] = useState(null)
   const [decorStatus, setDecorStatus] = useState('loading')
   const [deskLamp, setDeskLamp] = useState(false)
+  const [floor, setFloor] = useState(() => requestGreenhouse ? initialHouseView() : 'study')
+  const [greenhousePlant, setGreenhousePlant] = useState(null)
+  const [seated, setSeated] = useState(false)
+  const upstairs = floor === 'greenhouse'
+  const onSeat = useCallback(() => setSeated((current) => !current), [])
   const [paperOpen, setPaperOpen] = useState(false)
   const [visitDetailsOpen, setVisitDetailsOpen] = useState(false)
   const [visitEffects, setVisitEffects] = useState(() => {
@@ -109,7 +117,15 @@ export default function App({
   const [showAdmin, setShowAdmin] = useState(false)
   const [cameraView, setCameraView] = useState({ id: 'overview' })
   const cameraPreset = cameraView.id
-  const setCameraPreset = useCallback((id) => setCameraView({ id }), [])
+  const setCameraPreset = useCallback((id) => {
+    setFloor('study')
+    setCameraView({ id })
+  }, [])
+  const chooseFloor = useCallback((next) => {
+    setFloor(next)
+    setCameraView({ id: 'overview' })
+    setSeated(false)
+  }, [])
   const previewDecor = (id, slot) => {
     setDecorPreview(id)
     if (id) setCameraPreset({ desk: 'desk', rug: 'decor-rug', window: 'decor-window', cushion: 'decor-cushion' }[slot])
@@ -352,8 +368,8 @@ export default function App({
     setFindingPending(null)
     if (result?.delta) showToast(`${WEEKLY_FINDINGS[finding]} · +${result.delta} 分`)
   }
-  const starVisible = rewards && phase === 'night' && rewards.claimed.star !== week
-  const bookmarkVisible = rewards && rewards.claimed.bookmark !== week
+  const starVisible = floor === 'study' && rewards && phase === 'night' && rewards.claimed.star !== week
+  const bookmarkVisible = floor === 'study' && rewards && rewards.claimed.bookmark !== week
   const windowOverlay = (starVisible || visitorArrival || visitorReaction) && <>
     {visitorArrival && <span key={visitorArrival} className="visit-window-glow" aria-hidden="true" />}
     {visitorReaction && <span key={visitorReaction.sentAt} className="visit-window-emoji" aria-hidden="true">{visitorReaction.emoji}</span>}
@@ -379,7 +395,7 @@ export default function App({
         }`}
       >
         {/* 左侧主舞台：沉浸式 3D 微缩暖光书房 */}
-        <div className={`relative w-full h-[46dvh] lg:h-full lg:flex-1 shrink-0 overflow-hidden ${activeTab === 'decor' ? 'max-lg:sticky max-lg:top-0 max-lg:z-30' : ''}`}
+        <div className={`relative w-full lg:h-full lg:flex-1 shrink-0 overflow-hidden ${requestGreenhouse && floor === 'house' ? 'h-[70dvh]' : 'h-[46dvh]'} ${activeTab === 'decor' ? 'max-lg:sticky max-lg:top-0 max-lg:z-30' : ''}`}
           data-study-phase={onLock ? phase : undefined}>
           <Suspense fallback={<div className="room-fallback absolute inset-0" aria-hidden="true" />}>
             <StudyRoom3D
@@ -391,6 +407,11 @@ export default function App({
               unlockedIds={unlocked3DIds}
               recentUnlock={recentUnlock}
               cameraView={cameraView}
+              houseFloor={requestGreenhouse ? floor : undefined}
+              onHouseFloor={chooseFloor}
+              greenhousePlant={greenhousePlant}
+              greenhouseSeated={seated}
+              onGreenhouseSeat={onSeat}
               studyPhase={onLock ? phase : undefined}
               deskLamp={deskLamp}
               notebookOpen={activeTab === 'notes'}
@@ -398,8 +419,8 @@ export default function App({
               visitorActive={visitorActive}
               visitorWaving={visitorWaving}
               visitorCup={Boolean(visitorCup)}
-              windowOverlay={windowOverlay}
-              bookmarkOverlay={bookmarkOverlay}
+              windowOverlay={!upstairs && windowOverlay}
+              bookmarkOverlay={!upstairs && bookmarkOverlay}
               bookmarkSpot={bookmarkSpot}
               decor={roomDecor}
               onDecorStatus={setDecorStatus}
@@ -407,11 +428,14 @@ export default function App({
             />
           </Suspense>
 
-          {trialItem && decorStatus === 'ready' && <button type="button" aria-label="退出试摆" onClick={() => previewDecor(null)}
-            className="absolute left-3 top-20 z-20 flex min-h-9 items-center gap-2 rounded-full bg-[#3F302D]/90 px-3 text-xs text-[#FFF4E2]">
+          {!upstairs && trialItem && decorStatus === 'ready' && <button type="button" aria-label="退出试摆" onClick={() => previewDecor(null)}
+            className="absolute left-3 top-32 z-20 flex min-h-9 items-center gap-2 rounded-full bg-[#3F302D]/90 px-3 text-xs text-[#FFF4E2]">
             <span>试摆 · {trialItem.name}</span><span className="border-l border-white/30 pl-2">退出</span>
           </button>}
-          {onLock && (
+          {requestGreenhouse && <div className="absolute left-3 top-[5.4rem] z-20 sm:left-5">
+            <HouseFloorNav floor={floor} onChange={chooseFloor} />
+          </div>}
+          {onLock && !upstairs && (
             <button type="button" aria-pressed={deskLamp} onClick={toggleDeskLamp}
               className="absolute right-3 top-20 z-20 flex min-h-11 sm:top-4 items-center gap-2 rounded-full bg-[#FFF3DE] px-3 text-sm font-medium text-[#49332A] focus-visible:ring-2 focus-visible:ring-[#D9A96D]">
               <LampDesk className="size-4" aria-hidden="true" />{deskLamp ? '关闭台灯' : '点亮台灯'}
@@ -431,16 +455,17 @@ export default function App({
                 QUHAN ATELIER · 3D STUDY
               </p>
               <h1 className="font-serif-cn text-sm font-semibold tracking-wide mt-1 leading-none">
-                邪恶驱寒净化书房
+                {floor === 'house' && requestGreenhouse ? '取寒小屋' : upstairs ? '月光花房' : '邪恶驱寒净化书房'}
               </h1>
             </div>
           </div>
 
-          {(availableMilkTea || milkTeaProgress) && (
+          {!upstairs && (availableMilkTea || milkTeaProgress) && (
             <button
               type="button"
               onClick={availableMilkTea ? openMilkTeaWallet : openShop}
-              className="showcase-status absolute bottom-14 right-3 z-20 sm:bottom-5 sm:right-5"
+              className={`showcase-status absolute right-3 z-20 sm:bottom-5 ${floor === 'house'
+                ? 'bottom-3 sm:left-5 sm:right-auto' : 'bottom-14 sm:right-5'}`}
               data-ready={Boolean(availableMilkTea) || milkTeaProgress?.missing === 0}
             >
               <CupSoda className="size-4" aria-hidden="true" />
@@ -449,7 +474,7 @@ export default function App({
           )}
 
           {/* 3D 镜头预设切换器 */}
-          <div className="absolute bottom-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-0.5 sm:bottom-5 sm:left-5 sm:gap-1.5 p-1 rounded-full backdrop-blur-md bg-[#18161F]/75 border border-white/10 text-[#E7DFD3]">
+          {!upstairs && floor !== 'house' && <div className="absolute bottom-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-0.5 sm:bottom-5 sm:left-5 sm:gap-1.5 p-1 rounded-full backdrop-blur-md bg-[#18161F]/75 border border-white/10 text-[#E7DFD3]">
             <span className="hidden sm:inline pl-2.5 pr-1 text-[10px] tracking-widest uppercase text-[#C69C6D] flex items-center gap-1">
               <Eye className="w-3 h-3" />
               视角
@@ -473,11 +498,16 @@ export default function App({
                 {cam.label}
               </button>
             ))}
-          </div>
+          </div>}
         </div>
 
         {/* 右侧悬浮磨砂玻璃控制台（横版主交互区） */}
         <aside className="relative z-20 w-full lg:w-[440px] xl:w-[470px] lg:h-full flex flex-col bg-[#FAF8F5]/94 backdrop-blur-xl border-t lg:border-t-0 lg:border-l border-[#E7E2DA] shadow-[-20px_0_50px_-20px_rgba(20,16,24,0.28)]">
+          {requestGreenhouse && <div className={upstairs ? 'house-greenhouse-panel' : undefined}>
+            <Greenhouse role="owner" request={requestGreenhouse} active={upstairs} onPlant={setGreenhousePlant}
+              seated={seated} onSeat={onSeat} rewards={rewards} dispatch={dispatch} />
+          </div>}
+          {!upstairs && <>
           {/* 右侧顶栏：积分 + 音效 + 男朋友控制台 */}
           <header className="flex shrink-0 items-center justify-between gap-1 border-b border-[#EAE4DC] bg-white/60 px-2 py-3.5 sm:px-5">
             <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1">
@@ -636,6 +666,7 @@ export default function App({
                 coupons={state.coupons} history={state.history} onUseCoupon={handleUseCoupon} />
             )}
           </main>
+          </>}
         </aside>
 
         {welcomeCoupon && <WelcomeCoupon coupon={welcomeCoupon} onClose={() => setWelcomeCoupon(null)} />}

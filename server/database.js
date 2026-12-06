@@ -1,4 +1,5 @@
 import { currentShopPrices } from '../src/data/presets.js'
+import { FULL_BLOOM } from '../src/data/greenhouse.js'
 import { WEEKLY_FINDINGS } from '../src/data/roomRewards.js'
 import { isFocusPaused } from '../src/utils/focusTimer.js'
 import { applyJournalAction, createStarterJournal } from '../src/utils/journal.js'
@@ -35,6 +36,7 @@ const rules = {
     syncRoomRewards: () => true,
     findWeekly: (a) => Object.hasOwn(WEEKLY_FINDINGS, a.finding),
     drawMoon: (a) => typeof a.allowPoints === 'boolean',
+    drawBloomMoon: () => true,
     buyDecor: (a) => text(a.id, 64),
     equipDecor: (a) => (a.id === null || text(a.id, 64)) && text(a.slot, 64),
   },
@@ -61,6 +63,7 @@ function nextRoom(current, action, { now, id, draw, timeZone }) {
   switch (action.type) {
     case 'syncRoomRewards':
     case 'findWeekly':
+    case 'drawBloomMoon':
     case 'drawMoon': {
       const result = updateRoomRewards(state, action, { now, id, draw, timeZone })
       if (result?.error) return { error: { status: 409, error: result.error } }
@@ -163,9 +166,11 @@ export function studyDatabase(db, timeZone) {
       return candidates.get(range)
     }
     for (let attempt = 0; attempt < 8; attempt++) {
-      const [room, receipt] = await db.batch([
+      const [room, receipt, bloom] = await db.batch([
         selectRoom(),
         db.prepare('SELECT payload, result FROM requests WHERE role=? AND id=?').bind(role, requestId),
+        ...(type === 'drawBloomMoon' ? [db.prepare(`SELECT EXISTS (SELECT 1 FROM greenhouse_plant WHERE id=1)
+          AND (SELECT COUNT(*) FROM greenhouse_care)>=? AS ready`).bind(FULL_BLOOM)] : []),
       ])
       const row = room.results[0]
       const current = { ...JSON.parse(row.data), revision: row.revision }
@@ -174,6 +179,7 @@ export function studyDatabase(db, timeZone) {
         if (previous.payload !== payload) return { status: 409, error: '请求编号已被使用。' }
         return { ...JSON.parse(previous.result), ...current }
       }
+      if (bloom && !bloom.results[0].ready) return { status: 409, error: '花盛开后可以使用这份礼物。' }
       const { next, details, error } = nextRoom(current, action, { now: Date.now(), id, draw, timeZone })
       if (error) return error
       if (!next) return { ...details, ...current }

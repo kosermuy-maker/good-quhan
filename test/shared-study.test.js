@@ -494,3 +494,166 @@ test('reward rollout preserves a pre-update room, reprices only presets and comm
   assert.deepEqual(limited.decor.equipped, allOwned.decor.equipped)
   assert.ok(limited.decor.owned.includes('lavender-cushion'))
 })
+
+test('greenhouse games keep both players’ strokes and share the mosaic across sessions', async (t) => {
+  const { unlock, request, restart } = await start(t)
+  const owner = (await unlock('owner')).session
+  const admin = (await unlock('admin')).session
+  const games = (session, body) => request('/greenhouse', { session, body })
+  const drawing = (points, sheet = 0) => ({ type: 'windowStroke', sheet, id: randomUUID(), points })
+  const first = drawing([[100, 200], [150, 250]])
+  const second = drawing([[0, 0]])
+  assert.equal((await games(undefined, first)).status, 401)
+  assert.equal((await games(admin, drawing([[1001, 17]]))).status, 400)
+  await Promise.all([games(owner, first), games(admin, second)])
+  await games(owner, first)
+  const reloaded = (await unlock('admin')).session
+  let view = (await games(reloaded)).games
+  assert.deepEqual(view.window.strokes.map((stroke) => stroke.role).sort(), ['admin', 'owner'])
+  assert.deepEqual(view.window.strokes.find((stroke) => stroke.id === first.id).points, first.points)
+  assert.equal((await games(owner, { type: 'windowNext', sheet: 0 })).games.window.sheet, 1)
+  assert.equal((await games(admin, drawing([[4, 5]]))).status, 409)
+  view = (await games(admin)).games
+  assert.deepEqual(view.window.strokes, [])
+  assert.equal(view.window.previous.length, 2)
+
+  const swap = (session, from, to, revision) => games(session, { type: 'mosaicSwap', from, to, revision })
+  assert.equal((await swap(owner, -1, 0, 0)).status, 400)
+  assert.equal((await games(owner, { type: 'mosaicNext', round: 0, revision: 0 })).status, 409)
+  const raced = await Promise.all([swap(owner, 1, 0, 0), swap(admin, 1, 0, 0)])
+  assert.equal(raced.filter((reply) => reply.status === 409).length, 1)
+  assert.deepEqual((await games(admin)).games.mosaic.cells.slice(0, 2), [1, 0])
+  await swap(admin, 3, 2, 1)
+  await swap(owner, 5, 6, 2)
+  view = (await swap(admin, 7, 8, 3)).games
+  assert.deepEqual(view.mosaic.cells, [1, 0, 1, 0, 0, 0, 1, 0, 1])
+  assert.equal((await games(owner, { type: 'mosaicNext', round: 0, revision: 4 })).games.mosaic.round, 1)
+  await restart()
+  view = (await games(reloaded)).games
+  assert.equal(view.window.previous.length, 2)
+  assert.equal(view.mosaic.round, 1)
+})
+
+test('greenhouse syncs once-per-role Beijing care and leaves a legacy journal intact', async (t) => {
+  const { database, unlock, request, action } = await start(t)
+  const owner = await unlock('owner')
+  const secondOwner = await unlock('owner')
+  const admin = await unlock('admin')
+  const db = await database()
+  await action(admin.session, { type: 'adjustPoints', delta: 250, reason: '合成旧积分' })
+  await action(admin.session, { type: 'sendGift', min: 9, max: 9, message: '合成红包' })
+  await action(owner.session, { type: 'buyDecor', id: 'ruby-rug' })
+  await action(owner.session, { type: 'equipDecor', id: 'ruby-rug', slot: 'rug' })
+  await action(owner.session, { type: 'checkIn' })
+  const old = (await db.prepare('SELECT revision,data FROM journal WHERE id=1').first())
+  const greenhouse = (session, body) => request('/greenhouse', { session, body })
+  assert.equal((await greenhouse()).status, 401)
+  assert.equal((await greenhouse(owner.session)).plant, null)
+  assert.deepEqual((await greenhouse(admin.session, { type: 'water' })).care, [])
+  assert.equal((await greenhouse(admin.session, { type: 'plant', species: 'daisy' })).status, 403)
+  assert.equal((await greenhouse(owner.session, { type: 'plant', species: 'other' })).status, 400)
+  const plant = await greenhouse(owner.session, { type: 'plant', species: 'hyacinth' })
+  assert.equal(plant.plant.species, 'hyacinth')
+  assert.deepEqual((await greenhouse(secondOwner.session, { type: 'plant', species: 'daisy' })).plant, plant.plant)
+  await Promise.all([owner.session, secondOwner.session, admin.session, admin.session].map((session) =>
+    greenhouse(session, { type: 'water' }),
+  ))
+  const firstDay = await greenhouse(secondOwner.session)
+  assert.deepEqual(firstDay.care.map(({ role }) => role).sort(), ['admin', 'owner'])
+  assert.ok(firstDay.care.every(({ day }) => day === firstDay.today))
+
+  const { studyGreenhouse } = await import('../server/greenhouse.js')
+  const { digest: hash } = await import('../server/credentials.js')
+  const ownerHash = await hash(owner.session)
+  // A fixed historical midnight keeps this calendar check independent of session expiry.
+  const nextMidnight = Date.parse('2001-10-04T16:00:00Z')
+  assert.equal((await studyGreenhouse(db, () => nextMidnight - 1000).update('owner', { type: 'water' }, ownerHash)).care.length, 3)
+  const nextDay = await studyGreenhouse(db, () => nextMidnight + 1000).update('owner', { type: 'water' }, ownerHash)
+  assert.equal(nextDay.care.length, 4)
+  assert.ok(nextDay.care.some(({ day }) => day === nextDay.today))
+
+  for (let i = 1; i <= 9; i++) {
+    await db.prepare("INSERT INTO greenhouse_care VALUES (?, 'owner', ?)")
+      .bind(`2000-01-${String(i).padStart(2, '0')}`, i).run()
+  }
+  const tomorrow = studyGreenhouse(db, () => nextMidnight + 86_400_000 + 1000)
+  await Promise.all([
+    tomorrow.update('owner', { type: 'water' }, ownerHash),
+    tomorrow.update('admin', { type: 'water' }, await hash(admin.session)),
+  ])
+  assert.equal((await tomorrow.snapshot()).care.length, 14)
+  assert.deepEqual(await db.prepare('SELECT revision,data FROM journal WHERE id=1').first(), old)
+})
+
+test('one bloom gift survives a full weekly allowance and commits with the existing moon prize', async (t) => {
+  const { database, unlock, request, action, restart } = await start(t)
+  const [owner, second, admin] = await Promise.all([unlock('owner'), unlock('owner'), unlock('admin')])
+  const greenhouse = (session, body) => request('/greenhouse', { session, body })
+  const draw = { type: 'drawBloomMoon' }
+  const db = await database()
+  assert.equal((await greenhouse(owner.session)).bloomGift, 'pending')
+  assert.equal((await action(owner.session, draw)).status, 409)
+  assert.equal((await action(admin.session, draw)).status, 403)
+  await greenhouse(owner.session, { type: 'plant', species: 'daisy' })
+  await action(admin.session, { type: 'adjustPoints', delta: 125, reason: '花开测试' })
+  const room = JSON.parse((await db.prepare('SELECT data FROM journal WHERE id=1').first()).data)
+  room.state.roomRewards = { ...room.state.roomRewards, free: 2, days: 29 }
+  await db.batch([
+    db.prepare('UPDATE journal SET data=?, revision=revision+1 WHERE id=1').bind(JSON.stringify(room)),
+    ...Array.from({ length: 13 }, (_, i) => db.prepare("INSERT INTO greenhouse_care VALUES (?, 'owner', ?)")
+      .bind(`2000-01-${String(i + 1).padStart(2, '0')}`, i)),
+  ])
+  assert.equal((await greenhouse(owner.session)).bloomGift, 'pending')
+  assert.equal((await action(owner.session, draw)).status, 409)
+  const finalCare = await greenhouse(admin.session, { type: 'water' })
+  assert.equal(finalCare.care.length, 14)
+  assert.equal(finalCare.bloomGift, undefined)
+  assert.equal((await greenhouse(second.session)).bloomGift, 'ready')
+
+  // Restart with a fully grown plant and a journal that has never stored the gift flag.
+  await restart()
+  assert.equal((await greenhouse(owner.session)).bloomGift, 'ready')
+  const ids = [randomUUID(), randomUUID()]
+  const results = await Promise.all([action(owner.session, draw, ids[0]), action(second.session, draw, ids[1])])
+  assert.deepEqual(results.map(({ status }) => status).sort(), [200, 409])
+  const index = results.findIndex(({ status }) => status === 200)
+  const prize = results[index]
+  assert.ok([3, 5, 8].includes(prize.moonDays))
+  assert.equal(prize.moonCost, 0)
+  assert.equal(prize.moonCouponIssued, true)
+  assert.equal(prize.state.roomRewards.days, prize.moonDays - 1)
+  assert.equal(prize.state.roomRewards.free, 2)
+  assert.equal(prize.state.points, 125)
+  assert.deepEqual(prize.state.history, room.state.history)
+  assert.equal(prize.state.coupons.filter(({ itemId }) => itemId === 'moon-card').length, 1)
+  assert.equal((await action(second.session, draw, ids[index])).moonDays, prize.moonDays)
+  assert.equal((await action(owner.session, { ...draw, allowPoints: true })).status, 409)
+  assert.equal((await greenhouse(second.session)).bloomGift, 'used')
+  await restart()
+  assert.equal((await greenhouse(owner.session)).bloomGift, 'used')
+  const weekly = await action(owner.session, { type: 'drawMoon', allowPoints: false })
+  assert.equal(weekly.state.roomRewards.free, 1)
+  assert.equal(weekly.state.points, 125)
+})
+
+test('both devices see one preset flower mark per role without changing care or journal', async (t) => {
+  const { database, unlock, request, restart } = await start(t)
+  const [owner, second, admin] = await Promise.all([unlock('owner'), unlock('owner'), unlock('admin')])
+  const greenhouse = (session, body) => request('/greenhouse', { session, body })
+  const mark = (session, value, role) => greenhouse(session, { type: 'markFlower', mark: value, role })
+  assert.equal((await mark(undefined, 'star')).status, 401)
+  assert.equal((await mark(owner.session, 'star')).status, 409)
+  await greenhouse(owner.session, { type: 'plant', species: 'hyacinth' })
+  assert.equal((await mark(admin.session, 'a message instead of a mark')).status, 400)
+  const db = await database()
+  const journal = () => db.prepare('SELECT revision,data FROM journal WHERE id=1').first()
+  const before = await journal()
+  await Promise.all([mark(owner.session, 'moon'), mark(admin.session, 'rain', 'owner')])
+  assert.deepEqual((await greenhouse(second.session)).marks, { owner: 'moon', admin: 'rain' })
+  assert.deepEqual((await mark(second.session, 'star')).marks, { owner: 'star', admin: 'rain' })
+  assert.deepEqual((await mark(second.session, 'star')).marks, { owner: 'star', admin: 'rain' })
+  assert.deepEqual((await greenhouse(admin.session)).care, [])
+  assert.deepEqual(await journal(), before)
+  await restart()
+  assert.deepEqual((await greenhouse(admin.session)).marks, { owner: 'star', admin: 'rain' })
+})

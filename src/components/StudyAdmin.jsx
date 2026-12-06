@@ -10,7 +10,7 @@ const card = 'space-y-3 rounded-2xl border border-[#E7D8CC] bg-white/70 p-5'
 
 const tabs = [['controls', '积分与礼券'], ['notes', '笔记本'], ['data', '书房数据']]
 
-export default function StudyAdmin({ snapshot, dispatch, onLock, timeZone, loadOlderNotes, onNotebookView, requestVisit }) {
+export default function StudyAdmin({ snapshot, dispatch, onLock, timeZone, loadOlderNotes, onNotebookView, requestVisit, requestGreenhouse }) {
   const [tab, setTab] = useState('controls')
   const [visiting, setVisiting] = useState(false)
   const [mode, setMode] = useState('fixed')
@@ -28,7 +28,7 @@ export default function StudyAdmin({ snapshot, dispatch, onLock, timeZone, loadO
     setBusy(false)
   }
 
-  if (visiting) return <StudyVisit requestVisit={requestVisit} timeZone={timeZone}
+  if (visiting) return <StudyVisit requestVisit={requestVisit} requestGreenhouse={requestGreenhouse} timeZone={timeZone}
     onBack={() => { setVisiting(false); onNotebookView(tab === 'notes') }} />
 
   return (
