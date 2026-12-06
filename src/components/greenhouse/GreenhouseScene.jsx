@@ -82,7 +82,7 @@ export default function GreenhouseScene({ phase, seated, species, level, onSeat 
         renderer.getSize(size)
         if (size.x !== width || size.y !== height) renderer.setSize(width, height)
         const ratio = width / height
-        const vertical = view ? Math.max(2.18, 2.68 / ratio) : Math.max(4.44, 6.68 / ratio)
+        const vertical = view ? Math.max(2.18, 2.68 / ratio) : Math.max(4.86, 6.68 / ratio)
         camera.left = -vertical * ratio
         camera.right = vertical * ratio
         camera.top = vertical
