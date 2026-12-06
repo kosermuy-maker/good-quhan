@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Coffee, RefreshCw } from 'lucide-react'
+import { ArrowLeft, Coffee, RefreshCw, Sprout } from 'lucide-react'
+import Greenhouse from './Greenhouse'
 import { studyPhase } from '../utils/studyClock'
 import { VISIT_CUP_LENGTH, VISIT_EMOJIS, VISIT_HEARTBEAT } from '../utils/visits'
 
@@ -7,7 +8,8 @@ const StudyRoom3D = lazy(() => import('./StudyRoom3D'))
 const cameras = [['overview', '全景书房'], ['desk', '书桌特写'], ['cat', '看看小猫']]
 const button = 'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-[#DDCABB] px-3 py-2 text-sm disabled:opacity-45'
 
-export default function StudyVisit({ requestVisit, onBack, timeZone }) {
+export default function StudyVisit({ requestVisit, requestGreenhouse, onBack, timeZone }) {
+  const [upstairs, setUpstairs] = useState(false)
   const [room, setRoom] = useState(null)
   const [phase, setPhase] = useState(studyPhase)
   const [cameraView, setCameraView] = useState({ id: 'overview' })
@@ -88,11 +90,16 @@ export default function StudyVisit({ requestVisit, onBack, timeZone }) {
     timeZone, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
   }).format(room.cup.leftAt)
 
+  if (upstairs) return <Greenhouse role="admin" request={requestGreenhouse} onBack={() => setUpstairs(false)} />
+
   return (
     <main className="min-h-dvh bg-[#F8F1E7] text-[#392B25]">
       <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3">
         <button type="button" className={button} onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" /> 返回后台</button>
         <h1 className="font-serif-cn text-xl font-semibold">探望她的书房</h1>
+        <button type="button" className={button} onClick={() => setUpstairs(true)}>
+          <Sprout className="size-4" aria-hidden="true" /> 去二楼
+        </button>
         <button type="button" className={button} onClick={() => interact('refresh')} disabled={busy || !active}>
           <RefreshCw className="size-4" aria-hidden="true" /> 刷新布置
         </button>

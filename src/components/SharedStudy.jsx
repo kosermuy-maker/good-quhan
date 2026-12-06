@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { BookOpen } from 'lucide-react'
 import App from '../App'
 import { DEVICE_KEY, readInvitation, studyRequest } from '../utils/sharedApi'
+import Greenhouse from './Greenhouse'
 import StudyAdmin from './StudyAdmin'
 import { useVisitSignals } from '../utils/useVisitSignals'
 
@@ -15,6 +16,7 @@ function readDevice() {
 
 function StudySession({ login, onEnd }) {
   const [snapshot, setSnapshot] = useState(login)
+  const [upstairs, setUpstairs] = useState(false)
   const [notebookVisible, setNotebookVisible] = useState(false)
   const { role, session } = login
 
@@ -50,6 +52,11 @@ function StudySession({ login, onEnd }) {
     if (!keepalive) accept(data)
     return data
   }, [session, accept])
+  const requestGreenhouse = useCallback(async (body) => {
+    const data = await studyRequest('/greenhouse', { session, body })
+    accept(data)
+    return data
+  }, [session, accept])
   const visitSignals = useVisitSignals(requestVisit, role === 'owner')
 
   useEffect(() => {
@@ -72,13 +79,19 @@ function StudySession({ login, onEnd }) {
     }
   }, [session, accept, notebookVisible])
 
-  return role === 'admin'
-    ? <StudyAdmin snapshot={snapshot} dispatch={dispatch} onLock={lock} timeZone={login.timeZone}
-      loadOlderNotes={loadOlderNotes} onNotebookView={setNotebookVisible} requestVisit={requestVisit} />
-    : <App state={snapshot.state} dispatch={dispatch} gifts={snapshot.gifts} onLock={lock} timeZone={login.timeZone}
+  if (role === 'admin') {
+    return <StudyAdmin snapshot={snapshot} dispatch={dispatch} onLock={lock} timeZone={login.timeZone}
+      loadOlderNotes={loadOlderNotes} onNotebookView={setNotebookVisible} requestVisit={requestVisit}
+      requestGreenhouse={requestGreenhouse} />
+  }
+  return <>
+    {upstairs && <Greenhouse role="owner" request={requestGreenhouse} onBack={() => setUpstairs(false)} />}
+    <App state={snapshot.state} dispatch={dispatch} gifts={snapshot.gifts} onLock={lock} timeZone={login.timeZone}
       notes={snapshot.notes} notesReadThrough={snapshot.notesReadThrough} unreadNotes={snapshot.unreadNotes}
       hasOlderNotes={snapshot.hasOlderNotes} loadOlderNotes={loadOlderNotes} onNotebookView={setNotebookVisible}
-      tomorrowGoal={snapshot.tomorrowGoal} lampPaper={snapshot.lampPaper} visitSignals={visitSignals} />
+      tomorrowGoal={snapshot.tomorrowGoal} lampPaper={snapshot.lampPaper} visitSignals={visitSignals}
+      upstairs={upstairs} onUpstairs={() => setUpstairs(true)} />
+  </>
 }
 
 export default function SharedStudy({ initialInvitation }) {

@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import confetti from 'canvas-confetti'
-import { Sparkles, Timer, ShoppingBag, Ticket, Volume2, VolumeX, KeyRound, Eye, CupSoda, BookOpen, LampDesk, Armchair, Coffee } from 'lucide-react'
+import { Sparkles, Timer, ShoppingBag, Ticket, Volume2, VolumeX, KeyRound, Eye, CupSoda, BookOpen, LampDesk, Armchair, Coffee, Sprout } from 'lucide-react'
 import WelcomeCoupon from './components/WelcomeCoupon'
 import RoomEntrance from './components/RoomEntrance'
 import HomeTab from './components/HomeTab'
@@ -55,7 +55,7 @@ export function LocalStudy() {
 
 export default function App({
   state, dispatch, gifts = [], notes = [], notesReadThrough = 0, unreadNotes = 0, hasOlderNotes,
-  loadOlderNotes, onNotebookView, tomorrowGoal, lampPaper, onLock, timeZone, visitSignals,
+  loadOlderNotes, onNotebookView, tomorrowGoal, lampPaper, onLock, timeZone, visitSignals, upstairs, onUpstairs,
 }) {
   const [showEntrance, setShowEntrance] = useState(() => onLock
     ? !window.matchMedia('(prefers-reduced-motion: reduce)').matches && state.welcomeCouponStatus === 'pending'
@@ -391,7 +391,8 @@ export default function App({
     <>
       {showEntrance && <RoomEntrance onFinish={finishEntrance} />}
       <div
-        inert={showEntrance}
+        inert={showEntrance || upstairs}
+        style={upstairs ? { display: 'none' } : undefined}
         className={`min-h-dvh overflow-x-clip lg:h-dvh lg:overflow-hidden flex flex-col lg:flex-row transition-colors duration-700 ${
           isNightTheme ? 'bg-[#16141D]' : 'bg-[#F3ECE4]'
         }`}
@@ -399,7 +400,7 @@ export default function App({
         {/* 左侧主舞台：沉浸式 3D 微缩暖光书房 */}
         <div className={`relative w-full h-[46dvh] lg:h-full lg:flex-1 shrink-0 overflow-hidden ${activeTab === 'decor' ? 'max-lg:sticky max-lg:top-0 max-lg:z-30' : ''}`}
           data-study-phase={onLock ? phase : undefined}>
-          <Suspense fallback={<div className="room-fallback absolute inset-0" aria-hidden="true" />}>
+          {!upstairs && <Suspense fallback={<div className="room-fallback absolute inset-0" aria-hidden="true" />}>
             <StudyRoom3D
               goodScore={goodScore}
               isFocusMode={!!focusId}
@@ -423,11 +424,15 @@ export default function App({
               onDecorStatus={setDecorStatus}
               onInteractObject={handleInteract3D}
             />
-          </Suspense>
+          </Suspense>}
 
           {trialItem && decorStatus === 'ready' && <button type="button" aria-label="退出试摆" onClick={() => previewDecor(null)}
-            className="absolute left-3 top-20 z-20 flex min-h-9 items-center gap-2 rounded-full bg-[#3F302D]/90 px-3 text-xs text-[#FFF4E2]">
+            className="absolute left-3 top-32 z-20 flex min-h-9 items-center gap-2 rounded-full bg-[#3F302D]/90 px-3 text-xs text-[#FFF4E2]">
             <span>试摆 · {trialItem.name}</span><span className="border-l border-white/30 pl-2">退出</span>
+          </button>}
+          {onUpstairs && <button type="button" onClick={onUpstairs}
+            className="absolute left-3 top-[5.4rem] z-20 flex min-h-11 items-center gap-2 rounded-full border border-[#E4C0A3]/50 bg-[#24283D]/95 px-3 text-sm text-[#FFF0D8] shadow-md focus-visible:ring-2 focus-visible:ring-[#D9A96D] sm:left-5">
+            <Sprout size={16} aria-hidden="true" /> 去二楼
           </button>}
           {onLock && (
             <button type="button" aria-pressed={deskLamp} onClick={toggleDeskLamp}

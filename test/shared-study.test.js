@@ -494,3 +494,54 @@ test('reward rollout preserves a pre-update room, reprices only presets and comm
   assert.deepEqual(limited.decor.equipped, allOwned.decor.equipped)
   assert.ok(limited.decor.owned.includes('lavender-cushion'))
 })
+
+test('greenhouse syncs once-per-role Beijing care and leaves a legacy journal intact', async (t) => {
+  const { database, unlock, request, action } = await start(t)
+  const owner = await unlock('owner')
+  const secondOwner = await unlock('owner')
+  const admin = await unlock('admin')
+  const db = await database()
+  await action(admin.session, { type: 'adjustPoints', delta: 250, reason: '合成旧积分' })
+  await action(admin.session, { type: 'sendGift', min: 9, max: 9, message: '合成红包' })
+  await action(owner.session, { type: 'buyDecor', id: 'ruby-rug' })
+  await action(owner.session, { type: 'equipDecor', id: 'ruby-rug', slot: 'rug' })
+  await action(owner.session, { type: 'checkIn' })
+  const old = (await db.prepare('SELECT revision,data FROM journal WHERE id=1').first())
+  const greenhouse = (session, body) => request('/greenhouse', { session, body })
+  assert.equal((await greenhouse()).status, 401)
+  assert.equal((await greenhouse(owner.session)).plant, null)
+  assert.deepEqual((await greenhouse(admin.session, { type: 'water' })).care, [])
+  assert.equal((await greenhouse(admin.session, { type: 'plant', species: 'daisy' })).status, 403)
+  assert.equal((await greenhouse(owner.session, { type: 'plant', species: 'other' })).status, 400)
+  const plant = await greenhouse(owner.session, { type: 'plant', species: 'hyacinth' })
+  assert.equal(plant.plant.species, 'hyacinth')
+  assert.deepEqual((await greenhouse(secondOwner.session, { type: 'plant', species: 'daisy' })).plant, plant.plant)
+  await Promise.all([owner.session, secondOwner.session, admin.session, admin.session].map((session) =>
+    greenhouse(session, { type: 'water' }),
+  ))
+  const firstDay = await greenhouse(secondOwner.session)
+  assert.deepEqual(firstDay.care.map(({ role }) => role).sort(), ['admin', 'owner'])
+  assert.ok(firstDay.care.every(({ day }) => day === firstDay.today))
+
+  const { studyGreenhouse } = await import('../server/greenhouse.js')
+  const { digest: hash } = await import('../server/credentials.js')
+  const ownerHash = await hash(owner.session)
+  // A fixed historical midnight keeps this calendar check independent of session expiry.
+  const nextMidnight = Date.parse('2001-10-04T16:00:00Z')
+  assert.equal((await studyGreenhouse(db, () => nextMidnight - 1000).update('owner', { type: 'water' }, ownerHash)).care.length, 3)
+  const nextDay = await studyGreenhouse(db, () => nextMidnight + 1000).update('owner', { type: 'water' }, ownerHash)
+  assert.equal(nextDay.care.length, 4)
+  assert.ok(nextDay.care.some(({ day }) => day === nextDay.today))
+
+  for (let i = 1; i <= 9; i++) {
+    await db.prepare("INSERT INTO greenhouse_care VALUES (?, 'owner', ?)")
+      .bind(`2000-01-${String(i).padStart(2, '0')}`, i).run()
+  }
+  const tomorrow = studyGreenhouse(db, () => nextMidnight + 86_400_000 + 1000)
+  await Promise.all([
+    tomorrow.update('owner', { type: 'water' }, ownerHash),
+    tomorrow.update('admin', { type: 'water' }, await hash(admin.session)),
+  ])
+  assert.equal((await tomorrow.snapshot()).care.length, 14)
+  assert.deepEqual(await db.prepare('SELECT revision,data FROM journal WHERE id=1').first(), old)
+})

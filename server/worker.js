@@ -1,6 +1,7 @@
 import { studyView } from './admin-view.js'
 import { digest, studyCredentials } from './credentials.js'
 import { studyDatabase } from './database.js'
+import { studyGreenhouse } from './greenhouse.js'
 import { studyVisits } from './visits.js'
 
 async function readBody(req) {
@@ -54,6 +55,7 @@ export default {
     const credentials = studyCredentials(env.STUDY_DB, invites, entryCodes)
     const database = studyDatabase(env.STUDY_DB, timeZone)
     const visits = studyVisits(env.STUDY_DB)
+    const greenhouse = studyGreenhouse(env.STUDY_DB)
     const locked = () => reply({ status: 401, error: '书房已锁定，请重新输入入口码。' })
 
     try {
@@ -70,6 +72,8 @@ export default {
           env.STUDY_DB.prepare('SELECT 1 FROM study_visits LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM study_visit_cup LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM study_visit_effects LIMIT 1'),
+          env.STUDY_DB.prepare('SELECT 1 FROM greenhouse_plant LIMIT 1'),
+          env.STUDY_DB.prepare('SELECT 1 FROM greenhouse_care LIMIT 1'),
         ])
         return reply({ ready: true })
       }
@@ -93,6 +97,10 @@ export default {
           return reply(studyView(role, await database.snapshot(role)))
         case 'GET /notes':
           return reply(await database.olderNotes(Number(new URL(req.url).searchParams.get('before'))))
+        case 'GET /greenhouse':
+          return reply(await greenhouse.snapshot())
+        case 'POST /greenhouse':
+          return reply(await greenhouse.update(role, await readBody(req), await digest(secret)))
         case 'GET /visit':
           return reply(await visits.snapshot(role))
         case 'POST /visit':
