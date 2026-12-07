@@ -61,6 +61,8 @@ export default function StudyRoom3D({
   greenhousePlant,
   greenhouseSeated,
   onGreenhouseSeat,
+  greenhouseChime,
+  onGreenhouseChime,
 }) {
   const containerRef = useRef(null)
   const windowOverlayRef = useRef(null)
@@ -103,14 +105,15 @@ export default function StudyRoom3D({
       houseFloor,
       greenhousePlant,
       greenhouseSeated,
+      greenhouseChime,
     }
     onInteractRef.current = onInteractObject
-    houseActions.current = { onHouseFloor, onGreenhouseSeat }
+    houseActions.current = { onHouseFloor, onGreenhouseSeat, onGreenhouseChime }
   }, [
     goodScore, isFocusMode, homeworkLeft, unlockedIds, milkTeaProgress, hasMilkTeaCoupon, lampOn,
     floorLampOn, candleOn, vinylSpinning, cameraView, studyPhase, deskLamp, notebookOpen, notebookUnread, decor,
     visitorView, visitorActive, visitorWaving, visitorCup, windowOverlay, bookmarkOverlay, bookmarkSpot, onInteractObject,
-    houseFloor, onHouseFloor, greenhousePlant, greenhouseSeated, onGreenhouseSeat,
+    houseFloor, onHouseFloor, greenhousePlant, greenhouseSeated, onGreenhouseSeat, greenhouseChime, onGreenhouseChime,
   ])
   const decorStatusRef = useRef(onDecorStatus)
 
@@ -1348,7 +1351,12 @@ export default function StudyRoom3D({
         const hit = raycaster.intersectObjects([connector.study, connector.greenhouse, ...connector.stairs], false)[0]
         return hit?.object.userData.houseTarget
       }
-      if (floor === 'greenhouse' && raycaster.intersectObject(upper.sofa, true).length) return 'seat'
+      if (floor === 'greenhouse') {
+        const signal = stateRef.current.greenhouseChime
+        if (signal?.enabled && (stateRef.current.visitorView || signal.unread)
+          && raycaster.intersectObject(upper.chimeHitbox).length) return 'chime'
+        if (raycaster.intersectObject(upper.sofa, true).length) return 'seat'
+      }
       if (stateRef.current.cameraView?.id !== 'terrace' && raycaster.intersectObjects(connector.stairs, false).length) return 'stairs'
       return null
     }
@@ -1359,7 +1367,7 @@ export default function StudyRoom3D({
       raycaster.setFromCamera(pointer, camera)
       const roomTarget = houseHit()
       if (roomTarget) {
-        const tips = { study: '去一楼书房', greenhouse: '去二楼花房', stairs: '楼梯 · 切换楼层', seat: '沙发 · 坐下看看天窗' }
+        const tips = { study: '去一楼书房', greenhouse: '去二楼花房', stairs: '楼梯 · 切换楼层', seat: '沙发 · 坐下看看天窗', chime: stateRef.current.visitorView ? '风铃 · 留下一声' : '风铃 · 听一下' }
         renderer.domElement.style.cursor = 'pointer'
         setHoveredTip({ actionId: roomTarget, tip: tips[roomTarget] })
         return
@@ -1393,6 +1401,7 @@ export default function StudyRoom3D({
       const roomTarget = houseHit()
       const floor = stateRef.current.houseFloor
       if (roomTarget === 'seat') return houseActions.current.onGreenhouseSeat?.()
+      if (roomTarget === 'chime') return houseActions.current.onGreenhouseChime?.()
       if (roomTarget) {
         return houseActions.current.onHouseFloor?.(roomTarget === 'stairs'
           ? floor === 'greenhouse' ? 'study' : 'greenhouse'
@@ -1503,6 +1512,7 @@ export default function StudyRoom3D({
         houseFloor: floor,
         greenhousePlant: plant,
         greenhouseSeated: seated,
+        greenhouseChime: chime,
       } = stateRef.current
 
       const catPerch = phase && isLampOn ? deskGroup : windowPerch
@@ -1542,6 +1552,13 @@ export default function StudyRoom3D({
         for (const light of upperLights) light.intensity = 13 - daylight * 11
         upper.luminous.emissiveIntensity = 1.45 - daylight * 1.06
         upper.roundWindow.material.color.setHex(phase === 'night' ? 0x435e90 : phase === 'dusk' ? 0xc694a5 : 0xadcbd4)
+      }
+      if (upper?.group.visible) {
+        upper.windChime.visible = Boolean(chime?.enabled)
+        upper.chimeStar.visible = floor === 'greenhouse' && Boolean(chime?.unread)
+        upper.chimeStar.scale.setScalar(reduced ? 1 : 1 + Math.sin(t * 2.15) * .15)
+        const age = chime?.pulse ? Math.max(0, (Date.now() - chime.pulse) / 1000) : Infinity
+        upper.chimePivot.rotation.z = !reduced && age < 2.1 ? Math.sin(age * 7.2) * .32 * Math.exp(-age * 1.65) : 0
       }
       if (upper && plant !== lastPlant) {
         lastPlant = plant

@@ -426,6 +426,40 @@ export function buildRoom({ connected = false } = {}) {
     mergeStaticFurnishings(group, geometries)
   }
 
+  // Attach after static mesh batching so the moving pipes stay separate.
+  const windChime = new T.Group()
+  windChime.position.set(.62, 3.27, -2.83)
+  windChime.visible = false
+  group.add(windChime)
+  const chimePivot = new T.Group()
+  windChime.add(chimePivot)
+  box(0, .025, 0, .32, .05, .15, 'paleWood', .017, windChime)
+  for (const [index, length] of [.29, .36, .25].entries()) {
+    const x = (index - 1) * .107
+    bar([x, 0, 0], [x, -.16, 0], .012, 'paper', chimePivot)
+    shape(new T.CylinderGeometry(.026, .026, length, 10), index === 1 ? 'cream' : 'amber',
+      x, -.145 - length / 2, 0, chimePivot)
+  }
+  bar([0, 0, -.035], [0, -.60, -.035], .011, 'cream', chimePivot)
+  shape(new T.OctahedronGeometry(.092), 'pink', 0, -.61, -.035, chimePivot)
+  const starShape = new T.Shape()
+  starShape.moveTo(0, .145)
+  starShape.lineTo(.042, .043)
+  starShape.lineTo(.137, 0)
+  starShape.lineTo(.042, -.043)
+  starShape.lineTo(0, -.145)
+  starShape.lineTo(-.042, -.043)
+  starShape.lineTo(-.137, 0)
+  starShape.lineTo(-.042, .043)
+  starShape.closePath()
+  const chimeStar = shape(new T.ShapeGeometry(starShape),
+    new T.MeshBasicMaterial({ color: 0xffd58e, side: T.DoubleSide }), .24, -.25, .08, windChime)
+  chimeStar.castShadow = chimeStar.receiveShadow = false
+  chimeStar.visible = false
+  const chimeHitbox = shape(new T.BoxGeometry(.69, .83, .33),
+    new T.MeshBasicMaterial({ visible: false }), .08, -.30, 0, windChime)
+  chimeHitbox.castShadow = chimeHitbox.receiveShadow = false
+
   function setPlant(species, level) {
     if (activePlant?.species === species && activePlant?.level === level) return
     activePlant = { species, level }
@@ -502,7 +536,7 @@ export function buildRoom({ connected = false } = {}) {
     label.map.dispose()
   }
 
-  return { group, sofa, setPlant, dispose, roundWindow, luminous }
+  return { group, sofa, setPlant, dispose, roundWindow, luminous, windChime, chimePivot, chimeStar, chimeHitbox }
 }
 
 // Consolidate opaque upper-floor scenery while preserving window sorting,

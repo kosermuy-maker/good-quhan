@@ -80,6 +80,7 @@ export default {
           env.STUDY_DB.prepare('SELECT 1 FROM greenhouse_strokes LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM greenhouse_mosaic LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM greenhouse_flower_marks LIMIT 1'),
+          env.STUDY_DB.prepare('SELECT 1 FROM greenhouse_wind_chime LIMIT 1'),
         ])
         return reply({ ready: true })
       }

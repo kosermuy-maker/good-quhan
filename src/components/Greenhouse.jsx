@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Armchair, CloudRain, Droplet, Droplets, Gift, Leaf, Moon, Sprout, Star } from 'lucide-react'
+import { Armchair, Bell, CloudRain, Droplet, Droplets, Gift, Leaf, Moon, Sprout, Star } from 'lucide-react'
 import { FLOWERS, FLOWER_MARKS, FULL_BLOOM, flowerStage } from '../data/greenhouse'
 import { STUDY_ZONE } from '../utils/studyClock'
+import { playWindChime } from './greenhouse/chime'
 import { startRain } from './greenhouse/rain'
 import GreenhouseGames from './greenhouse/GreenhouseGames'
 import MoonPuzzle from './MoonPuzzle'
@@ -11,13 +12,17 @@ const dayLabel = new Intl.DateTimeFormat('zh-CN', { timeZone: STUDY_ZONE, month:
 const markIcons = { moon: Moon, star: Star, rain: Droplet }
 const flowerRoles = [['owner', '书房主人'], ['admin', '来访者']]
 
-export default function Greenhouse({ role, request, active, onPlant, seated, onSeat, rewards, dispatch }) {
+export default function Greenhouse({ role, request, active, onPlant, seated, onSeat, rewards, dispatch, chimeButtonRef, onChime }) {
   const [room, setRoom] = useState(null)
   const [choice, setChoice] = useState('daisy')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [loadError, setLoadError] = useState('')
   const [rain, setRain] = useState(false)
+  const [chimeBusy, setChimeBusy] = useState(false)
+  const [chimeNotice, setChimeNotice] = useState('')
+  const [chimePulse, setChimePulse] = useState(0)
+  const chimeAudio = useRef({ stop: null, active: false, epoch: 0 })
   const audio = useRef({ stop: null, revision: 0 })
   const inFlight = useRef(false)
   const manualEpoch = useRef(0)
@@ -28,6 +33,17 @@ export default function Greenhouse({ role, request, active, onPlant, seated, onS
     return () => {
       cancelAnimationFrame(reset)
       sound.revision++
+      sound.stop?.()
+      sound.stop = null
+    }
+  }, [active])
+
+  useEffect(() => {
+    const sound = chimeAudio.current
+    sound.active = active
+    return () => {
+      sound.active = false
+      sound.epoch++
       sound.stop?.()
       sound.stop = null
     }
@@ -96,6 +112,39 @@ export default function Greenhouse({ role, request, active, onPlant, seated, onS
     }
   }
 
+  const chimeAvailable = room != null && Object.hasOwn(room, 'chime')
+  const chimeId = role === 'owner' ? room?.chime?.id : null
+  useEffect(() => {
+    onChime?.({ enabled: chimeAvailable, unread: Boolean(chimeId), pulse: chimePulse })
+  }, [onChime, chimeAvailable, chimeId, chimePulse])
+
+  async function ringOrListen() {
+    if (!active || !chimeAvailable || chimeBusy || inFlight.current) return
+    const sound = chimeAudio.current
+    const epoch = ++sound.epoch
+    setChimeBusy(true)
+    setChimeNotice('')
+    try {
+      if (role === 'admin') {
+        if (await tend({ type: 'ringChime' })) {
+          setChimePulse(Date.now())
+          setChimeNotice('留好啦。她下次来花房，会看见风铃旁的一颗星。')
+        }
+      } else if (chimeId) {
+        sound.stop?.()
+        const stop = await playWindChime()
+        if (!sound.active || sound.epoch !== epoch) return stop()
+        sound.stop = stop
+        setChimePulse(Date.now())
+        if (await tend({ type: 'hearChime', id: chimeId })) setChimeNotice('听到啦。')
+      }
+    } catch {
+      setChimeNotice('这个设备暂时播不了风铃。星星会留在这里。')
+    } finally {
+      setChimeBusy(false)
+    }
+  }
+
   const flower = room?.plant && FLOWERS[room.plant.species]
   const count = room?.care.length ?? 0
   const stage = flowerStage(count)
@@ -121,6 +170,17 @@ export default function Greenhouse({ role, request, active, onPlant, seated, onS
           <CloudRain aria-hidden="true" size={16} /> {rain ? '关闭雨声' : '播放轻雨'}
         </button>
       </div>
+      {chimeAvailable && <section className="greenhouse-wind-chime" aria-labelledby="greenhouse-chime-title" data-unread={Boolean(chimeId)}>
+        <div>
+          <h3 id="greenhouse-chime-title"><Bell size={15} aria-hidden="true" /> 风铃留响</h3>
+          <p className="greenhouse-muted">{role === 'admin' ? '给她留一声风铃。只留最新一声，不会打扰她。'
+            : chimeId ? '他给你留了一声风铃。想听的时候再点。' : '没有新的风铃，花房很安静。'}</p>
+        </div>
+        <button ref={chimeButtonRef} type="button" className="greenhouse-outline" disabled={busy || chimeBusy || (role === 'owner' && !chimeId)} onClick={ringOrListen}>
+          {chimeId && <Star size={14} aria-hidden="true" />} {role === 'admin' ? '轻摇风铃' : '听一下'}
+        </button>
+        {chimeNotice && <p className="greenhouse-muted" role="status">{chimeNotice}</p>}
+      </section>}
       {room?.games && <GreenhouseGames games={room.games} role={role} busy={busy} play={tend} />}
       <div className="greenhouse-pot-mark"><Sprout size={23} aria-hidden="true" /></div>
       <h2 id="greenhouse-pot-title">共享花盆</h2>

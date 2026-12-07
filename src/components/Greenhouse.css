@@ -181,3 +181,31 @@
 @media (prefers-reduced-motion: reduce) {
   .house-floor-nav button { transition: none; }
 }
+
+.greenhouse-wind-chime {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem .8rem;
+  padding: .72rem .85rem;
+  margin-block: .65rem;
+  border: 1px solid #f0c9a92b;
+  border-radius: 1rem;
+  background: #271f3863;
+}
+.greenhouse-wind-chime[data-unread="true"] {
+  border-color: #facf8394;
+  background: #efb56c19;
+}
+.greenhouse-wind-chime h3 {
+  display: flex;
+  align-items: center;
+  gap: .36rem;
+  margin: 0;
+  color: #ffdbab;
+}
+.greenhouse-wind-chime p { margin: .2rem 0 0; }
+.greenhouse-wind-chime button { min-height: 44px; }
+.greenhouse-wind-chime button svg { color: #ffd59c; fill: #ffd59c; }
+.greenhouse-wind-chime [role="status"] { flex-basis: 100%; }
