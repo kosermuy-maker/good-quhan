@@ -76,6 +76,8 @@ export default function App({
   const [deskLamp, setDeskLamp] = useState(false)
   const [floor, setFloor] = useState(() => requestGreenhouse ? initialHouseView() : 'study')
   const [greenhousePlant, setGreenhousePlant] = useState(null)
+  const [greenhouseChime, setGreenhouseChime] = useState(null)
+  const chimeButtonRef = useRef(null)
   const [seated, setSeated] = useState(false)
   const upstairs = floor === 'greenhouse'
   const onSeat = useCallback(() => setSeated((current) => !current), [])
@@ -412,6 +414,8 @@ export default function App({
               greenhousePlant={greenhousePlant}
               greenhouseSeated={seated}
               onGreenhouseSeat={onSeat}
+              greenhouseChime={greenhouseChime}
+              onGreenhouseChime={() => chimeButtonRef.current?.click()}
               studyPhase={onLock ? phase : undefined}
               deskLamp={deskLamp}
               notebookOpen={activeTab === 'notes'}
@@ -505,7 +509,8 @@ export default function App({
         <aside className="relative z-20 w-full lg:w-[440px] xl:w-[470px] lg:h-full flex flex-col bg-[#FAF8F5]/94 backdrop-blur-xl border-t lg:border-t-0 lg:border-l border-[#E7E2DA] shadow-[-20px_0_50px_-20px_rgba(20,16,24,0.28)]">
           {requestGreenhouse && <div className={upstairs ? 'house-greenhouse-panel' : undefined}>
             <Greenhouse role="owner" request={requestGreenhouse} active={upstairs} onPlant={setGreenhousePlant}
-              seated={seated} onSeat={onSeat} rewards={rewards} dispatch={dispatch} />
+              seated={seated} onSeat={onSeat} rewards={rewards} dispatch={dispatch}
+              chimeButtonRef={chimeButtonRef} onChime={setGreenhouseChime} />
           </div>}
           {!upstairs && <>
           {/* 右侧顶栏：积分 + 音效 + 男朋友控制台 */}

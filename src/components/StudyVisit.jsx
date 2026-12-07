@@ -13,6 +13,8 @@ const button = 'inline-flex min-h-10 items-center justify-center gap-1.5 rounded
 export default function StudyVisit({ requestVisit, requestGreenhouse, onBack, timeZone }) {
   const [floor, setFloor] = useState(initialHouseView)
   const [greenhousePlant, setGreenhousePlant] = useState(null)
+  const [greenhouseChime, setGreenhouseChime] = useState(null)
+  const chimeButtonRef = useRef(null)
   const [seated, setSeated] = useState(false)
   const upstairs = floor === 'greenhouse'
   function chooseFloor(value) {
@@ -118,7 +120,8 @@ export default function StudyVisit({ requestVisit, requestGreenhouse, onBack, ti
             <StudyRoom3D cameraView={cameraView} studyPhase={phase} decor={room.equipped}
               visitorView visitorActive={active} visitorCup={Boolean(room.cup)}
               houseFloor={floor} onHouseFloor={chooseFloor} greenhousePlant={greenhousePlant}
-              greenhouseSeated={seated} onGreenhouseSeat={onSeat} />
+              greenhouseSeated={seated} onGreenhouseSeat={onSeat}
+              greenhouseChime={greenhouseChime} onGreenhouseChime={() => chimeButtonRef.current?.click()} />
           </Suspense> : <p className="grid h-full place-items-center text-sm text-white" role="status">正在打开书房…</p>}
           <div className="absolute left-3 top-3 z-20"><HouseFloorNav floor={floor} onChange={chooseFloor} /></div>
           {floor === 'study' && <nav aria-label="探望视角" className="absolute bottom-3 left-3 right-3 z-20 flex w-fit flex-wrap gap-1 rounded-xl bg-[#221c27]/90 p-1 text-[#FFF4E8]">
@@ -128,7 +131,8 @@ export default function StudyVisit({ requestVisit, requestGreenhouse, onBack, ti
           </nav>}
         </div>
         <div className={upstairs ? 'house-greenhouse-panel rounded-2xl' : undefined}>
-          <Greenhouse role="admin" request={requestGreenhouse} active={upstairs} onPlant={setGreenhousePlant} seated={seated} onSeat={onSeat} />
+          <Greenhouse role="admin" request={requestGreenhouse} active={upstairs} onPlant={setGreenhousePlant}
+            seated={seated} onSeat={onSeat} chimeButtonRef={chimeButtonRef} onChime={setGreenhouseChime} />
         {!upstairs && <section className="space-y-4 rounded-2xl border border-[#E8D8C7] bg-[#FFFAF3] p-4">
           <p className="text-sm text-[#674B3D]" role="status">{active ? '来访中' : '等待连上书房'}</p>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="送个小表情">

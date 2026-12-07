@@ -3,15 +3,19 @@ import { applyGreenhouseGame, greenhouseGameQueries, greenhouseGameState } from 
 import { STUDY_ZONE } from '../src/utils/studyClock.js'
 import { getTodayStr } from '../src/utils/storage.js'
 
+const CHIME_COOLDOWN_MS = 60_000
+const CHIME_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+
 const activeSession = 'EXISTS (SELECT 1 FROM sessions WHERE token=? AND role=? AND expires>?)'
 
 export function studyGreenhouse(db, clock = Date.now) {
   async function snapshot(role) {
-    const [plants, care, marks, gift, ...games] = await db.batch([
+    const [plants, care, marks, gift, chime, ...games] = await db.batch([
       db.prepare('SELECT species, planted_at AS plantedAt FROM greenhouse_plant WHERE id=1'),
       db.prepare('SELECT day, role, watered_at AS wateredAt FROM greenhouse_care ORDER BY watered_at DESC, role'),
       db.prepare('SELECT role, mark FROM greenhouse_flower_marks'),
       db.prepare("SELECT json_extract(data, '$.state.roomRewards.bloomGiftUsed') AS used FROM journal WHERE id=1 AND ?='owner'").bind(role ?? null),
+      db.prepare("SELECT chime_id AS id FROM greenhouse_wind_chime WHERE room=1 AND heard_at IS NULL AND ?='owner'").bind(role ?? null),
       ...greenhouseGameQueries(db),
     ])
     const plant = plants.results[0] ?? null
@@ -21,6 +25,7 @@ export function studyGreenhouse(db, clock = Date.now) {
       marks: Object.fromEntries(marks.results.map(({ role, mark }) => [role, mark])),
       ...(role === 'owner' && { bloomGift: gift.results[0]?.used ? 'used'
         : plant && care.results.length >= FULL_BLOOM ? 'ready' : 'pending' }),
+      chime: chime.results[0] ?? null,
       games: greenhouseGameState(games),
       today: getTodayStr(new Date(clock()), STUDY_ZONE),
     }
@@ -51,6 +56,18 @@ export function studyGreenhouse(db, clock = Date.now) {
         SELECT ?, ? WHERE EXISTS (SELECT 1 FROM greenhouse_plant WHERE id=1) AND ${activeSession}
         ON CONFLICT(role) DO UPDATE SET mark=excluded.mark`).bind(role, action.mark, ...session).run()
       if (!write.meta.changes) return { status: 409, error: '种下花以后就能留下花签。' }
+    } else if (action.type === 'ringChime') {
+      if (role !== 'admin') return { status: 403, error: '只有来访者可以留下风铃。' }
+      const result = await db.prepare(`INSERT INTO greenhouse_wind_chime (room, chime_id, rung_at)
+        SELECT 1, ?, ? WHERE ${activeSession}
+        ON CONFLICT(room) DO UPDATE SET chime_id=excluded.chime_id, rung_at=excluded.rung_at, heard_at=NULL
+        WHERE greenhouse_wind_chime.rung_at <= ?`).bind(crypto.randomUUID(), now, ...session, now - CHIME_COOLDOWN_MS).run()
+      if (!result.meta.changes) return { status: 409, error: '刚摇过风铃，等一会儿再留。' }
+    } else if (action.type === 'hearChime') {
+      if (role !== 'owner') return { status: 403, error: '这声风铃是留给书房主人的。' }
+      if (typeof action.id !== 'string' || !CHIME_ID.test(action.id)) return { status: 400, error: '找不到这声风铃。' }
+      await db.prepare(`UPDATE greenhouse_wind_chime SET heard_at=?
+        WHERE room=1 AND chime_id=? AND heard_at IS NULL AND ${activeSession}`).bind(now, action.id, ...session).run()
     } else {
       const result = await applyGreenhouseGame(db, action, session)
       if (result) return result

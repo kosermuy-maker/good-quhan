@@ -657,3 +657,35 @@ test('both devices see one preset flower mark per role without changing care or 
   await restart()
   assert.deepEqual((await greenhouse(admin.session)).marks, { owner: 'star', admin: 'rain' })
 })
+
+test('wind chime waits quietly for the owner and a stale listen cannot clear a newer ring', async (t) => {
+  const { database, unlock, request } = await start(t)
+  const [admin, owner, second] = await Promise.all([unlock('admin'), unlock('owner'), unlock('owner')])
+  const greenhouse = (session, body) => request('/greenhouse', { session, body })
+  const ring = { type: 'ringChime' }
+  const hear = (id) => ({ type: 'hearChime', id })
+  const db = await database()
+  const journal = () => db.prepare('SELECT revision,data FROM journal WHERE id=1').first()
+  const before = await journal()
+  assert.equal((await greenhouse(undefined, ring)).status, 401)
+  assert.equal((await greenhouse(owner.session, ring)).status, 403)
+  assert.equal((await greenhouse(owner.session)).chime, null)
+
+  assert.equal((await greenhouse(admin.session, ring)).status, 200)
+  assert.equal((await greenhouse(admin.session, ring)).status, 409)
+  assert.equal((await greenhouse(admin.session)).chime, null)
+  const first = (await greenhouse(owner.session)).chime.id
+  assert.equal((await greenhouse(second.session)).chime.id, first)
+  assert.equal((await greenhouse(admin.session, hear(first))).status, 403)
+
+  // Age the synthetic record without slowing the test.
+  await db.prepare('UPDATE greenhouse_wind_chime SET rung_at=0').run()
+  assert.equal((await greenhouse(admin.session, ring)).status, 200)
+  const next = (await greenhouse(second.session)).chime.id
+  assert.notEqual(first, next)
+  assert.equal((await greenhouse(owner.session, hear(first))).chime.id, next)
+  assert.equal((await greenhouse(owner.session, hear(next))).chime, null)
+  assert.equal((await greenhouse(second.session)).chime, null)
+  assert.deepEqual((await greenhouse(owner.session)).care, [])
+  assert.deepEqual(await journal(), before)
+})
