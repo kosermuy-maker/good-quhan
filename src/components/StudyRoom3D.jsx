@@ -17,7 +17,9 @@ import {
   createMysteryBoxModel,
   createGlassCloche,
 } from './room3d/rewards'
+import { makeKeepsakeDesktop, makeLinenShade } from './room3d/keepsakeDesk'
 import { createWindowCat } from './room3d/cat'
+import { createWindowOlive, createDeskCatCushion, DESK_CAT_REST } from './room3d/windowNook'
 import { createOutdoorWorld } from './room3d/environment'
 import { loadRoomDecor } from './room3d/decor'
 import { createPaintedGrain, createStudyModel, studyColors } from './room3d/moonlightStudy'
@@ -222,6 +224,16 @@ export default function StudyRoom3D({
     dirLight.shadow.normalBias = .022
     dirLight.shadow.radius = 2.5
     scene.add(dirLight)
+    // A soft reflected sunset fills the cutaway only in the coastal overview.
+    // Keep the desk and greenhouse close-ups on their original lighting.
+    const coastFill = connected ? new THREE.DirectionalLight(0xffc8ac, 0) : null
+    const coastSunTint = new THREE.Color(0xffe1cc)
+    const coastSkyTint = new THREE.Color(0xc0d6ff)
+    if (coastFill) {
+      coastFill.position.set(7.1, 8.4, 5.6)
+      coastFill.visible = false
+      scene.add(coastFill)
+    }
 
     // 书桌复古黄铜台灯暖光
     const deskLampLight = new THREE.PointLight(0xffbd74, 3.6, 8.5, 1.6)
@@ -234,6 +246,26 @@ export default function StudyRoom3D({
     lampPool.position.set(-2.67, 1.72, -2.44)
     lampPool.target.position.set(-2.42, 1.09, -2.03)
     scene.add(lampPool, lampPool.target)
+
+    // Local night accents: keep the bookcase dark without applying a screen-wide filter.
+    const nightDeskKey = new THREE.SpotLight(0xffbd7d, 0, 2.5, Math.PI / 3.25, .79, 1.7)
+    nightDeskKey.position.set(-2.67, 1.68, -2.44)
+    nightDeskKey.target.position.set(-1.97, 1.09, -2.04)
+    nightDeskKey.castShadow = true
+    nightDeskKey.shadow.mapSize.setScalar(compact ? 256 : 512)
+    nightDeskKey.shadow.camera.near = .06
+    nightDeskKey.shadow.bias = -.001
+    nightDeskKey.shadow.normalBias = .014
+    nightDeskKey.shadow.autoUpdate = false
+    nightDeskKey.visible = false
+    scene.add(nightDeskKey, nightDeskKey.target)
+
+    const deskBounce = new THREE.PointLight(0xffa969, 0, 2.2, 2)
+    deskBounce.position.set(-1.42, 1.44, -1.98)
+    const windowMoon = new THREE.SpotLight(0x8eaeff, 0, 4.4, Math.PI / 3.4, .86, 1.69)
+    windowMoon.position.set(-4.16, 2.86, -1.64)
+    windowMoon.target.position.set(-2.84, .94, -1.68)
+    scene.add(deskBounce, windowMoon, windowMoon.target)
 
     // 休闲区弧形落地灯暖光
     const floorLampLight = new THREE.PointLight(0xffcb8c, 2.4, 7.5, 1.6)
@@ -494,11 +526,8 @@ export default function StudyRoom3D({
     deskGroup.position.set(-1.55, 0.08, -2.18)
 
     // 宽大胡桃木桌面（带倒角感多层）
-    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.09, 1.32), walnutMat)
-    deskTop.position.y = 0.98
-    deskTop.castShadow = true
-    deskTop.receiveShadow = true
-    deskGroup.add(deskTop)
+    const { group: deskTop, veneer } = makeKeepsakeDesktop(darkWalnutMat)
+    deskGroup.add(deskTop, createDeskCatCushion(grain))
 
     // 右侧抽屉柜 + 黄铜拉手
     const drawerBank = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.72, 1.12), walnutMat)
@@ -507,12 +536,15 @@ export default function StudyRoom3D({
     drawerBank.receiveShadow = true
     deskGroup.add(drawerBank)
 
+    const drawerPullGeo = new THREE.TorusGeometry(.071, .013, 6, 16, Math.PI)
     ;[0.75, 0.52, 0.29].forEach((dy) => {
-      const face = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.19, 0.03), darkWalnutMat)
+      const face = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.19, 0.03), veneer)
       face.position.set(1.16, dy, 0.57)
       deskGroup.add(face)
-      const pull = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.022, 0.035), brassMat)
-      pull.position.set(1.16, dy, 0.6)
+      const pull = new THREE.Mesh(drawerPullGeo, brassMat)
+      pull.rotation.set(-.4, 0, Math.PI)
+      pull.scale.set(1.12, .62, 1)
+      pull.position.set(1.16, dy + .015, .593)
       deskGroup.add(pull)
     })
 
@@ -667,19 +699,13 @@ export default function StudyRoom3D({
     lampBase.position.y = 0.022
     const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.68, 16), brassMat)
     lampStem.position.y = 0.36
-    const lampShadeMat = new THREE.MeshStandardMaterial({
-      color: 0xfff3de,
-      emissive: 0xffb86c,
-      emissiveIntensity: 0.9,
-      roughness: 0.45,
-      side: THREE.DoubleSide,
-    })
-    const lampShade = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.27, 28, 1, true), lampShadeMat)
-    lampShade.position.y = 0.74
-    lampShade.castShadow = true
+    const lampShade = makeLinenShade()
+    const lampShadeMat = lampShade.material
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(.075, .12, .023, 28), brassMat)
+    crown.position.y = .88
     const lampFinial = new THREE.Mesh(new THREE.SphereGeometry(0.032, 14, 14), brassMat)
     lampFinial.position.y = 0.89
-    lampGroup.add(lampBase, lampStem, lampShade, lampFinial)
+    lampGroup.add(lampBase, lampStem, lampShade, crown, lampFinial)
     registerHitbox(lampShade, 'lamp', '复古黄铜台灯 · 点击开关书桌暖光')
     registerHitbox(lampBase, 'lamp', '复古黄铜台灯 · 点击开关书桌暖光')
     deskGroup.add(lampGroup)
@@ -967,37 +993,8 @@ export default function StudyRoom3D({
     // 7. 区域三（左前角）：奶油羊羔绒阅读休闲角 + 洞石边几香薰蜡烛 + 弧形落地灯 + 室内橄榄树
     // =========================================================================
     // 室内大盆栽橄榄树（后左角）
-    const indoorTree = new THREE.Group()
-    indoorTree.position.set(-3.55, 0.08, -2.75)
-    const planter = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.36, 0.28, 0.56, 24),
-      new THREE.MeshStandardMaterial({ color: 0xece5da, roughness: 0.72 })
-    )
-    planter.position.y = 0.28
-    planter.castShadow = true
-    indoorTree.add(planter)
-    const iTrunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.038, 0.055, 1.55, 10),
-      new THREE.MeshStandardMaterial({ color: 0x5c4636, roughness: 0.85 })
-    )
-    iTrunk.position.y = 1.2
-    iTrunk.rotation.z = -0.08
-    iTrunk.castShadow = true
-    indoorTree.add(iTrunk)
-    const iLeafMat = new THREE.MeshStandardMaterial({ color: studyColors.leaf, roughness: .78 })
-    const iLeafMat2 = new THREE.MeshStandardMaterial({ color: studyColors.leafTip, roughness: .79 })
-    ;[
-      [0.05, 2.08, 0, 0.44],
-      [-0.3, 1.82, 0.22, 0.34],
-      [0.32, 1.88, -0.18, 0.35],
-      [0.12, 2.38, 0.12, 0.3],
-      [-0.22, 2.2, -0.2, 0.28],
-    ].forEach(([lx, ly, lz, r], idx) => {
-      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), idx % 2 === 0 ? iLeafMat : iLeafMat2)
-      puff.position.set(lx, ly, lz)
-      puff.castShadow = true
-      indoorTree.add(puff)
-    })
+    const indoorTree = createWindowOlive()
+    indoorTree.position.set(-3.55, .08, -2.75)
     room.add(indoorTree)
 
     // 奶油圆润软包单人沙发 + 玫瑰绒抱枕 + 搭毯 + 配套圆脚凳
@@ -1478,6 +1475,9 @@ export default function StudyRoom3D({
 
     let daylight = THREE.MathUtils.clamp(stateRef.current.goodScore / 100, 0, 1)
     let deskDim = 0
+    let nightMix = 0
+    let oldPoolIntensity = 0
+    let catShadowParts = 0
     let drawnProgress = stateRef.current.milkTeaProgress / 100
     let lastHomeworkLeft
     let painted = false
@@ -1520,7 +1520,7 @@ export default function StudyRoom3D({
       if (catMoved) {
         catPerch.add(cat.group)
         if (catPerch === deskGroup) {
-          cat.group.position.set(-1.22, 1.025, 0.44)
+          cat.group.position.set(DESK_CAT_REST.x, DESK_CAT_REST.y, DESK_CAT_REST.z)
           cat.group.scale.setScalar(0.78)
         } else {
           cat.group.position.set(-0.3, -1.29, 0.145)
@@ -1529,7 +1529,8 @@ export default function StudyRoom3D({
         renderer.shadowMap.needsUpdate = true
       }
       if (floor !== 'greenhouse' || room.visible) cat.update(focusing, t, reduced, ease)
-      if (deskTea.visible !== teaAvailable) renderer.shadowMap.needsUpdate = true
+      const deskTeaChanged = deskTea.visible !== teaAvailable
+      if (deskTeaChanged) renderer.shadowMap.needsUpdate = true
       deskTea.visible = teaAvailable
       mug.visible = mugHandle.visible = !teaAvailable
 
@@ -1537,17 +1538,39 @@ export default function StudyRoom3D({
       const targetDaylight = phase ? { day: 0.95, dusk: 0.34, night: 0 }[phase] : THREE.MathUtils.clamp(score / 100, 0, 1)
       deskDim += ((phase && isLampOn ? 1 : 0) - deskDim) * ease
       const roomLight = 1 - deskDim * .53
+      const quietNight = phase === 'night' && isLampOn && (!floor || floor === 'study') && view?.id !== 'terrace'
+      nightMix += ((quietNight ? 1 : 0) - nightMix) * ease
+      if (nightMix < .001 && !quietNight) nightMix = 0
+      const ambientLight = roomLight * (1 - .61 * nightMix)
+      const secondaryLight = roomLight * (1 - .88 * nightMix)
+      const shadeRefresh = catMoved || catShadowParts !== cat.group.children.length ||
+        deskTeaChanged || hwLeft !== lastHomeworkLeft || !painted
       daylight += (targetDaylight - daylight) * ease
       if (view?.id === 'terrace' && (!floor || floor === 'study')) outdoor.update(reduced ? 0 : t, daylight)
       scene.fog.color.lerpColors(nightFog, dawnFog, daylight)
       dirLight.color.lerpColors(nightDir, dawnDir, daylight)
-      dirLight.intensity = (.87 + daylight * .94) * roomLight
+      dirLight.intensity = (.87 + daylight * .94) * ambientLight
       hemiLight.color.lerpColors(nightHemiSky, dawnHemiSky, daylight)
-      hemiLight.intensity = (.62 + daylight * .44) * roomLight
+      hemiLight.intensity = (.62 + daylight * .44) * ambientLight
       hemiLight.groundColor.setHex(0x77698a)
-      scene.environmentIntensity = (.38 + daylight * .21) * roomLight
-      for (const sconce of sconces) sconce.intensity = (3.8 - daylight * 2.7) * roomLight
-      accentGlass.emissiveIntensity = (1.13 - daylight * .77) * roomLight
+      scene.environmentIntensity = (.38 + daylight * .21) * roomLight * (1 - .37 * nightMix)
+      if (coastFill) {
+        const coastView = floor === 'house'
+        coastFill.visible = coastView
+        if (coastView) {
+          const twilight = 1 - daylight
+          coastFill.intensity = .28 + twilight * .39
+          dirLight.color.lerp(coastSunTint, .36)
+          dirLight.intensity = 1.23 + daylight * .66
+          hemiLight.color.lerp(coastSkyTint, .56)
+          hemiLight.groundColor.setHex(0xa58d95)
+          hemiLight.intensity = .75 + daylight * .34
+          scene.environmentIntensity = .51 + daylight * .10
+        }
+      }
+      for (const sconce of sconces) sconce.intensity = (3.8 - daylight * 2.7) * secondaryLight
+      accentGlass.emissiveIntensity = (1.13 - daylight * .77) * secondaryLight
+      showcaseLightA.intensity = showcaseLightB.intensity = 2.4 * (1 - .93 * nightMix)
       if (upper?.group.visible) {
         for (const light of upperLights) light.intensity = 13 - daylight * 11
         upper.luminous.emissiveIntensity = 1.45 - daylight * 1.06
@@ -1568,13 +1591,24 @@ export default function StudyRoom3D({
 
       // 2. 室内三大交互灯源平滑过渡
       const targetDeskLamp = !phase && isLampOn ? (focusing ? 4.8 : 3.5) : 0.0
-      lampPool.intensity += ((phase && isLampOn ? 8.6 : 0) - lampPool.intensity) * ease
+      oldPoolIntensity += ((phase && isLampOn ? 8.6 : 0) - oldPoolIntensity) * ease
+      const useNightKey = nightMix > 0
+      if (useNightKey && (!nightDeskKey.visible || shadeRefresh)) {
+        nightDeskKey.shadow.needsUpdate = true
+        renderer.shadowMap.needsUpdate = true
+        catShadowParts = cat.group.children.length
+      }
+      nightDeskKey.visible = useNightKey
+      nightDeskKey.intensity = 10.8 * nightMix
+      deskBounce.intensity = .76 * nightMix
+      windowMoon.intensity = 4.9 * nightMix
+      lampPool.intensity = oldPoolIntensity * (1 - nightMix)
       deskLampLight.intensity += (targetDeskLamp - deskLampLight.intensity) * ease
       lampShadeMat.emissiveIntensity += ((isLampOn ? 0.95 : 0.05) - lampShadeMat.emissiveIntensity) * ease
 
-      const targetFloorLamp = isFloorLampOn ? 3.65 * roomLight : 0.0
+      const targetFloorLamp = isFloorLampOn ? 3.65 * secondaryLight : 0.0
       floorLampLight.intensity += (targetFloorLamp - floorLampLight.intensity) * ease
-      flBulbMat.emissiveIntensity += ((isFloorLampOn ? 1.65 : 0.08) - flBulbMat.emissiveIntensity) * ease
+      flBulbMat.emissiveIntensity += ((isFloorLampOn ? 1.65 * (1 - .88 * nightMix) : 0.08) - flBulbMat.emissiveIntensity) * ease
 
       candleFlame.visible = isCandleOn
       if (isCandleOn && !reduced) {
@@ -1583,9 +1617,9 @@ export default function StudyRoom3D({
           1 + Math.sin(t * 19 + 1) * 0.14,
           1 + Math.cos(t * 12) * 0.08
         )
-        candleLight.intensity = (1.15 + Math.sin(t * 11) * 0.15) * roomLight
+        candleLight.intensity = (1.15 + Math.sin(t * 11) * 0.15) * secondaryLight
       } else {
-        candleLight.intensity += ((isCandleOn ? 1.15 : 0) - candleLight.intensity) * ease
+        candleLight.intensity += ((isCandleOn ? 1.15 * (1 - .88 * nightMix) : 0) - candleLight.intensity) * ease
       }
 
       // 3. 黑胶唱片旋转 & 壁钟实时走时
@@ -1717,7 +1751,7 @@ export default function StudyRoom3D({
         model.visible = !terrace
         if (connector) connector.structure.visible = !terrace
         if (exterior) exterior.group.visible = floor === 'house'
-        controls.maxDistance = floor === 'house' ? 51 : 35
+        controls.maxDistance = floor === 'house' ? 58 : 35
         desiredFov = preset === 'overview' || floor === 'house' ? 34 : 38
         renderer.shadowMap.needsUpdate = true
         const newUnlock = activeUnlock.startTime !== lastUnlockTs
@@ -1729,15 +1763,18 @@ export default function StudyRoom3D({
         userDragging = false
 
         if (floor === 'house') {
-          desiredCamPos.set(15.8, 12.1, 23.6)
-          desiredTarget.set(-.28, 3.95, .69)
-          // Keep the shoreline on screen without changing the orientation of the house.
-          const shoreOffset = narrowHouseView.matches ? 2.48 : THREE.MathUtils.clamp((1.12 - camera.aspect) * 1.55, 0, .72)
+          desiredCamPos.set(15.8, 11.45, 23.6)
+          desiredTarget.set(-.28, 3.30, .69)
+          // Center the front-right beach and leave a margin below the display base.
+          const shoreOffset = narrowHouseView.matches ? 2.28 : THREE.MathUtils.clamp((1.31 - camera.aspect) * 1.45 + .64, .60, 1.55)
           desiredCamPos.x += shoreOffset
           desiredTarget.x += shoreOffset
           if (narrowHouseView.matches) {
-            desiredCamPos.y -= .38
-            desiredTarget.y -= .38
+            desiredCamPos.y -= .14
+            desiredTarget.y -= .14
+          } else {
+            desiredCamPos.y -= .46
+            desiredTarget.y -= .46
           }
         } else if (floor === 'greenhouse') {
           if (seated) {
@@ -1785,8 +1822,8 @@ export default function StudyRoom3D({
           desiredTarget.set(-.23, 1.42, .15)
         }
         const fitScale = floor === 'house' ? narrowHouseView.matches
-          ? THREE.MathUtils.clamp(.977 / camera.aspect, 1.38, 1.68)
-          : THREE.MathUtils.clamp(1.19 / camera.aspect, .89, 1.59)
+          ? THREE.MathUtils.clamp(1.13 / camera.aspect, 1.48, 1.91)
+          : THREE.MathUtils.clamp(1.49 / camera.aspect, 1.14, 1.71)
           : floor === 'greenhouse' && seated ? THREE.MathUtils.clamp(.84 / camera.aspect, 1, 1.4)
           : preset === 'overview' ? THREE.MathUtils.clamp(1.22 / camera.aspect, .94, 1.52)
           : THREE.MathUtils.clamp(1.15 / camera.aspect, 1, 1.35)
@@ -1866,6 +1903,7 @@ export default function StudyRoom3D({
       restoredEnvironment.dispose()
       contextLost = false
       renderer.shadowMap.needsUpdate = true
+      nightDeskKey.shadow.needsUpdate = true
       updateLoop()
       setSceneUnavailable(false)
     }

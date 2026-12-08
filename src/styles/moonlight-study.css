@@ -111,3 +111,62 @@
 .study-model[data-light='day'] .house-horizon i { background: #6c6783; }
 .study-model[data-light='night'] .house-clouds { color: #c8aac35e; opacity: .65; }
 .study-model[data-light='night'] .house-horizon { opacity: .58; }
+
+/* The overview is a seaside display case, not the room's interior sky. */
+.study-model[data-floor='house'] {
+  --coast-glow: #ffd9ab;
+  --coast-cloud: #ffdbbfbd;
+  --coast-high-cloud: #cfb3e38f;
+  background:
+    radial-gradient(ellipse at 29% 60%, var(--coast-glow) 0%, transparent 49%),
+    linear-gradient(180deg, #334578 0%, #627db8 26%, #9a8ec0 43%, #e59fba 58%, #f5c0aa 66%, #9d88a9 84%, #5a628c 100%);
+}
+.study-model[data-floor='house'][data-light='night'] {
+  --coast-glow: #e9b2b8;
+  --coast-cloud: #f5c2cd98;
+  --coast-high-cloud: #b0aae592;
+  background:
+    radial-gradient(ellipse at 29% 61%, var(--coast-glow) 0%, transparent 53%),
+    linear-gradient(180deg, #232d60 1%, #435b9a 30%, #777cb5 47%, #bd8eb7 61%, #d8aabf 71%, #535989 100%);
+}
+.study-model[data-floor='house'][data-light='day'] {
+  --coast-glow: #fff0d0;
+  --coast-cloud: #fff5dfb0;
+  --coast-high-cloud: #ebeffaa8;
+  background:
+    radial-gradient(ellipse at 30% 63%, var(--coast-glow) 0%, transparent 52%),
+    linear-gradient(180deg, #5098be 0%, #82bdd3 37%, #b8d9e5 54%, #f0ded2 74%, #9cabc8 100%);
+}
+.study-model[data-floor='house'] .house-clouds {
+  color: var(--coast-cloud);
+  filter: blur(.5px);
+  opacity: .86;
+}
+.study-model[data-floor='house'] .house-clouds::before,
+.study-model[data-floor='house'] .house-clouds::after {
+  content: '';
+  position: absolute;
+  display: block;
+  height: clamp(16px, 4vh, 40px);
+  width: 29%;
+  background: var(--coast-high-cloud);
+  clip-path: polygon(0 58%, 8% 51%, 19% 31%, 31% 38%, 47% 17%, 60% 21%, 66% 32%, 83% 36%, 96% 55%, 100% 66%, 81% 76%, 67% 72%, 46% 86%, 21% 80%, 9% 70%);
+}
+.study-model[data-floor='house'] .house-clouds::before { left: 8%; top: 13%; transform: rotate(4deg); }
+.study-model[data-floor='house'] .house-clouds::after { right: -3%; top: 29%; transform: rotate(-3deg); }
+.study-model[data-floor='house'] .house-clouds i {
+  background: linear-gradient(175deg, currentColor, var(--coast-high-cloud) 62%, transparent 96%);
+}
+.study-model[data-floor='house'] .house-clouds i:nth-child(1) { top: 29%; left: -2%; }
+.study-model[data-floor='house'] .house-clouds i:nth-child(2) { top: 18%; left: 60%; }
+.study-model[data-floor='house'] .house-clouds i:nth-child(3) { top: 46%; right: -6%; }
+.study-model[data-floor='house'] .house-clouds i:nth-child(4) { top: 53%; left: -9%; }
+.study-model[data-floor='house'] .house-horizon {
+  top: 65%;
+  opacity: .16;
+}
+.study-model[data-floor='house'] .study-model-sky span {
+  right: 12%;
+  top: 13%;
+}
+.study-model[data-floor='house'][data-light='day'] .study-model-sky span { display: none; }
