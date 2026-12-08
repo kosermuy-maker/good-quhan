@@ -224,6 +224,16 @@ export default function StudyRoom3D({
     dirLight.shadow.normalBias = .022
     dirLight.shadow.radius = 2.5
     scene.add(dirLight)
+    // A soft reflected sunset fills the cutaway only in the coastal overview.
+    // Keep the desk and greenhouse close-ups on their original lighting.
+    const coastFill = connected ? new THREE.DirectionalLight(0xffc8ac, 0) : null
+    const coastSunTint = new THREE.Color(0xffe1cc)
+    const coastSkyTint = new THREE.Color(0xc0d6ff)
+    if (coastFill) {
+      coastFill.position.set(7.1, 8.4, 5.6)
+      coastFill.visible = false
+      scene.add(coastFill)
+    }
 
     // 书桌复古黄铜台灯暖光
     const deskLampLight = new THREE.PointLight(0xffbd74, 3.6, 8.5, 1.6)
@@ -1544,6 +1554,20 @@ export default function StudyRoom3D({
       hemiLight.intensity = (.62 + daylight * .44) * ambientLight
       hemiLight.groundColor.setHex(0x77698a)
       scene.environmentIntensity = (.38 + daylight * .21) * roomLight * (1 - .37 * nightMix)
+      if (coastFill) {
+        const coastView = floor === 'house'
+        coastFill.visible = coastView
+        if (coastView) {
+          const twilight = 1 - daylight
+          coastFill.intensity = .28 + twilight * .39
+          dirLight.color.lerp(coastSunTint, .36)
+          dirLight.intensity = 1.23 + daylight * .66
+          hemiLight.color.lerp(coastSkyTint, .56)
+          hemiLight.groundColor.setHex(0xa58d95)
+          hemiLight.intensity = .75 + daylight * .34
+          scene.environmentIntensity = .51 + daylight * .10
+        }
+      }
       for (const sconce of sconces) sconce.intensity = (3.8 - daylight * 2.7) * secondaryLight
       accentGlass.emissiveIntensity = (1.13 - daylight * .77) * secondaryLight
       showcaseLightA.intensity = showcaseLightB.intensity = 2.4 * (1 - .93 * nightMix)
@@ -1727,7 +1751,7 @@ export default function StudyRoom3D({
         model.visible = !terrace
         if (connector) connector.structure.visible = !terrace
         if (exterior) exterior.group.visible = floor === 'house'
-        controls.maxDistance = floor === 'house' ? 51 : 35
+        controls.maxDistance = floor === 'house' ? 58 : 35
         desiredFov = preset === 'overview' || floor === 'house' ? 34 : 38
         renderer.shadowMap.needsUpdate = true
         const newUnlock = activeUnlock.startTime !== lastUnlockTs
@@ -1739,15 +1763,18 @@ export default function StudyRoom3D({
         userDragging = false
 
         if (floor === 'house') {
-          desiredCamPos.set(15.8, 12.1, 23.6)
-          desiredTarget.set(-.28, 3.95, .69)
-          // Keep the shoreline on screen without changing the orientation of the house.
-          const shoreOffset = narrowHouseView.matches ? 2.48 : THREE.MathUtils.clamp((1.12 - camera.aspect) * 1.55, 0, .72)
+          desiredCamPos.set(15.8, 11.45, 23.6)
+          desiredTarget.set(-.28, 3.30, .69)
+          // Center the front-right beach and leave a margin below the display base.
+          const shoreOffset = narrowHouseView.matches ? 2.28 : THREE.MathUtils.clamp((1.31 - camera.aspect) * 1.45 + .64, .60, 1.55)
           desiredCamPos.x += shoreOffset
           desiredTarget.x += shoreOffset
           if (narrowHouseView.matches) {
-            desiredCamPos.y -= .38
-            desiredTarget.y -= .38
+            desiredCamPos.y -= .14
+            desiredTarget.y -= .14
+          } else {
+            desiredCamPos.y -= .46
+            desiredTarget.y -= .46
           }
         } else if (floor === 'greenhouse') {
           if (seated) {
@@ -1795,8 +1822,8 @@ export default function StudyRoom3D({
           desiredTarget.set(-.23, 1.42, .15)
         }
         const fitScale = floor === 'house' ? narrowHouseView.matches
-          ? THREE.MathUtils.clamp(.977 / camera.aspect, 1.38, 1.68)
-          : THREE.MathUtils.clamp(1.19 / camera.aspect, .89, 1.59)
+          ? THREE.MathUtils.clamp(1.13 / camera.aspect, 1.48, 1.91)
+          : THREE.MathUtils.clamp(1.49 / camera.aspect, 1.14, 1.71)
           : floor === 'greenhouse' && seated ? THREE.MathUtils.clamp(.84 / camera.aspect, 1, 1.4)
           : preset === 'overview' ? THREE.MathUtils.clamp(1.22 / camera.aspect, .94, 1.52)
           : THREE.MathUtils.clamp(1.15 / camera.aspect, 1, 1.35)
