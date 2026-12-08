@@ -18,6 +18,7 @@ import {
   createGlassCloche,
 } from './room3d/rewards'
 import { createWindowCat } from './room3d/cat'
+import { createWindowOlive, createDeskCatCushion, DESK_CAT_REST } from './room3d/windowNook'
 import { createOutdoorWorld } from './room3d/environment'
 import { loadRoomDecor } from './room3d/decor'
 import { createPaintedGrain, createStudyModel, studyColors } from './room3d/moonlightStudy'
@@ -498,7 +499,7 @@ export default function StudyRoom3D({
     deskTop.position.y = 0.98
     deskTop.castShadow = true
     deskTop.receiveShadow = true
-    deskGroup.add(deskTop)
+    deskGroup.add(deskTop, createDeskCatCushion(grain))
 
     // 右侧抽屉柜 + 黄铜拉手
     const drawerBank = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.72, 1.12), walnutMat)
@@ -967,37 +968,8 @@ export default function StudyRoom3D({
     // 7. 区域三（左前角）：奶油羊羔绒阅读休闲角 + 洞石边几香薰蜡烛 + 弧形落地灯 + 室内橄榄树
     // =========================================================================
     // 室内大盆栽橄榄树（后左角）
-    const indoorTree = new THREE.Group()
-    indoorTree.position.set(-3.55, 0.08, -2.75)
-    const planter = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.36, 0.28, 0.56, 24),
-      new THREE.MeshStandardMaterial({ color: 0xece5da, roughness: 0.72 })
-    )
-    planter.position.y = 0.28
-    planter.castShadow = true
-    indoorTree.add(planter)
-    const iTrunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.038, 0.055, 1.55, 10),
-      new THREE.MeshStandardMaterial({ color: 0x5c4636, roughness: 0.85 })
-    )
-    iTrunk.position.y = 1.2
-    iTrunk.rotation.z = -0.08
-    iTrunk.castShadow = true
-    indoorTree.add(iTrunk)
-    const iLeafMat = new THREE.MeshStandardMaterial({ color: studyColors.leaf, roughness: .78 })
-    const iLeafMat2 = new THREE.MeshStandardMaterial({ color: studyColors.leafTip, roughness: .79 })
-    ;[
-      [0.05, 2.08, 0, 0.44],
-      [-0.3, 1.82, 0.22, 0.34],
-      [0.32, 1.88, -0.18, 0.35],
-      [0.12, 2.38, 0.12, 0.3],
-      [-0.22, 2.2, -0.2, 0.28],
-    ].forEach(([lx, ly, lz, r], idx) => {
-      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), idx % 2 === 0 ? iLeafMat : iLeafMat2)
-      puff.position.set(lx, ly, lz)
-      puff.castShadow = true
-      indoorTree.add(puff)
-    })
+    const indoorTree = createWindowOlive()
+    indoorTree.position.set(-3.55, .08, -2.75)
     room.add(indoorTree)
 
     // 奶油圆润软包单人沙发 + 玫瑰绒抱枕 + 搭毯 + 配套圆脚凳
@@ -1520,7 +1492,7 @@ export default function StudyRoom3D({
       if (catMoved) {
         catPerch.add(cat.group)
         if (catPerch === deskGroup) {
-          cat.group.position.set(-1.22, 1.025, 0.44)
+          cat.group.position.set(DESK_CAT_REST.x, DESK_CAT_REST.y, DESK_CAT_REST.z)
           cat.group.scale.setScalar(0.78)
         } else {
           cat.group.position.set(-0.3, -1.29, 0.145)
