@@ -236,6 +236,26 @@ export default function StudyRoom3D({
     lampPool.target.position.set(-2.42, 1.09, -2.03)
     scene.add(lampPool, lampPool.target)
 
+    // Local night accents: keep the bookcase dark without applying a screen-wide filter.
+    const nightDeskKey = new THREE.SpotLight(0xffbd7d, 0, 2.5, Math.PI / 3.25, .79, 1.7)
+    nightDeskKey.position.set(-2.67, 1.68, -2.44)
+    nightDeskKey.target.position.set(-1.97, 1.09, -2.04)
+    nightDeskKey.castShadow = true
+    nightDeskKey.shadow.mapSize.setScalar(compact ? 256 : 512)
+    nightDeskKey.shadow.camera.near = .06
+    nightDeskKey.shadow.bias = -.001
+    nightDeskKey.shadow.normalBias = .014
+    nightDeskKey.shadow.autoUpdate = false
+    nightDeskKey.visible = false
+    scene.add(nightDeskKey, nightDeskKey.target)
+
+    const deskBounce = new THREE.PointLight(0xffa969, 0, 2.2, 2)
+    deskBounce.position.set(-1.42, 1.44, -1.98)
+    const windowMoon = new THREE.SpotLight(0x8eaeff, 0, 4.4, Math.PI / 3.4, .86, 1.69)
+    windowMoon.position.set(-4.16, 2.86, -1.64)
+    windowMoon.target.position.set(-2.84, .94, -1.68)
+    scene.add(deskBounce, windowMoon, windowMoon.target)
+
     // 休闲区弧形落地灯暖光
     const floorLampLight = new THREE.PointLight(0xffcb8c, 2.4, 7.5, 1.6)
     floorLampLight.position.set(-2.2, 2.55, 1.55)
@@ -1450,6 +1470,9 @@ export default function StudyRoom3D({
 
     let daylight = THREE.MathUtils.clamp(stateRef.current.goodScore / 100, 0, 1)
     let deskDim = 0
+    let nightMix = 0
+    let oldPoolIntensity = 0
+    let catShadowParts = 0
     let drawnProgress = stateRef.current.milkTeaProgress / 100
     let lastHomeworkLeft
     let painted = false
@@ -1501,7 +1524,8 @@ export default function StudyRoom3D({
         renderer.shadowMap.needsUpdate = true
       }
       if (floor !== 'greenhouse' || room.visible) cat.update(focusing, t, reduced, ease)
-      if (deskTea.visible !== teaAvailable) renderer.shadowMap.needsUpdate = true
+      const deskTeaChanged = deskTea.visible !== teaAvailable
+      if (deskTeaChanged) renderer.shadowMap.needsUpdate = true
       deskTea.visible = teaAvailable
       mug.visible = mugHandle.visible = !teaAvailable
 
@@ -1509,17 +1533,25 @@ export default function StudyRoom3D({
       const targetDaylight = phase ? { day: 0.95, dusk: 0.34, night: 0 }[phase] : THREE.MathUtils.clamp(score / 100, 0, 1)
       deskDim += ((phase && isLampOn ? 1 : 0) - deskDim) * ease
       const roomLight = 1 - deskDim * .53
+      const quietNight = phase === 'night' && isLampOn && (!floor || floor === 'study') && view?.id !== 'terrace'
+      nightMix += ((quietNight ? 1 : 0) - nightMix) * ease
+      if (nightMix < .001 && !quietNight) nightMix = 0
+      const ambientLight = roomLight * (1 - .61 * nightMix)
+      const secondaryLight = roomLight * (1 - .88 * nightMix)
+      const shadeRefresh = catMoved || catShadowParts !== cat.group.children.length ||
+        deskTeaChanged || hwLeft !== lastHomeworkLeft || !painted
       daylight += (targetDaylight - daylight) * ease
       if (view?.id === 'terrace' && (!floor || floor === 'study')) outdoor.update(reduced ? 0 : t, daylight)
       scene.fog.color.lerpColors(nightFog, dawnFog, daylight)
       dirLight.color.lerpColors(nightDir, dawnDir, daylight)
-      dirLight.intensity = (.87 + daylight * .94) * roomLight
+      dirLight.intensity = (.87 + daylight * .94) * ambientLight
       hemiLight.color.lerpColors(nightHemiSky, dawnHemiSky, daylight)
-      hemiLight.intensity = (.62 + daylight * .44) * roomLight
+      hemiLight.intensity = (.62 + daylight * .44) * ambientLight
       hemiLight.groundColor.setHex(0x77698a)
-      scene.environmentIntensity = (.38 + daylight * .21) * roomLight
-      for (const sconce of sconces) sconce.intensity = (3.8 - daylight * 2.7) * roomLight
-      accentGlass.emissiveIntensity = (1.13 - daylight * .77) * roomLight
+      scene.environmentIntensity = (.38 + daylight * .21) * roomLight * (1 - .37 * nightMix)
+      for (const sconce of sconces) sconce.intensity = (3.8 - daylight * 2.7) * secondaryLight
+      accentGlass.emissiveIntensity = (1.13 - daylight * .77) * secondaryLight
+      showcaseLightA.intensity = showcaseLightB.intensity = 2.4 * (1 - .93 * nightMix)
       if (upper?.group.visible) {
         for (const light of upperLights) light.intensity = 13 - daylight * 11
         upper.luminous.emissiveIntensity = 1.45 - daylight * 1.06
@@ -1540,13 +1572,24 @@ export default function StudyRoom3D({
 
       // 2. 室内三大交互灯源平滑过渡
       const targetDeskLamp = !phase && isLampOn ? (focusing ? 4.8 : 3.5) : 0.0
-      lampPool.intensity += ((phase && isLampOn ? 8.6 : 0) - lampPool.intensity) * ease
+      oldPoolIntensity += ((phase && isLampOn ? 8.6 : 0) - oldPoolIntensity) * ease
+      const useNightKey = nightMix > 0
+      if (useNightKey && (!nightDeskKey.visible || shadeRefresh)) {
+        nightDeskKey.shadow.needsUpdate = true
+        renderer.shadowMap.needsUpdate = true
+        catShadowParts = cat.group.children.length
+      }
+      nightDeskKey.visible = useNightKey
+      nightDeskKey.intensity = 10.8 * nightMix
+      deskBounce.intensity = .76 * nightMix
+      windowMoon.intensity = 4.9 * nightMix
+      lampPool.intensity = oldPoolIntensity * (1 - nightMix)
       deskLampLight.intensity += (targetDeskLamp - deskLampLight.intensity) * ease
       lampShadeMat.emissiveIntensity += ((isLampOn ? 0.95 : 0.05) - lampShadeMat.emissiveIntensity) * ease
 
-      const targetFloorLamp = isFloorLampOn ? 3.65 * roomLight : 0.0
+      const targetFloorLamp = isFloorLampOn ? 3.65 * secondaryLight : 0.0
       floorLampLight.intensity += (targetFloorLamp - floorLampLight.intensity) * ease
-      flBulbMat.emissiveIntensity += ((isFloorLampOn ? 1.65 : 0.08) - flBulbMat.emissiveIntensity) * ease
+      flBulbMat.emissiveIntensity += ((isFloorLampOn ? 1.65 * (1 - .88 * nightMix) : 0.08) - flBulbMat.emissiveIntensity) * ease
 
       candleFlame.visible = isCandleOn
       if (isCandleOn && !reduced) {
@@ -1555,9 +1598,9 @@ export default function StudyRoom3D({
           1 + Math.sin(t * 19 + 1) * 0.14,
           1 + Math.cos(t * 12) * 0.08
         )
-        candleLight.intensity = (1.15 + Math.sin(t * 11) * 0.15) * roomLight
+        candleLight.intensity = (1.15 + Math.sin(t * 11) * 0.15) * secondaryLight
       } else {
-        candleLight.intensity += ((isCandleOn ? 1.15 : 0) - candleLight.intensity) * ease
+        candleLight.intensity += ((isCandleOn ? 1.15 * (1 - .88 * nightMix) : 0) - candleLight.intensity) * ease
       }
 
       // 3. 黑胶唱片旋转 & 壁钟实时走时
@@ -1838,6 +1881,7 @@ export default function StudyRoom3D({
       restoredEnvironment.dispose()
       contextLost = false
       renderer.shadowMap.needsUpdate = true
+      nightDeskKey.shadow.needsUpdate = true
       updateLoop()
       setSceneUnavailable(false)
     }
