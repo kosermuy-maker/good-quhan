@@ -70,6 +70,33 @@ export function buildRoom({ connected = false } = {}) {
     return body
   }
 
+  // A turned clay blank, with broad pressed flutes rather than strips glued
+  // on top. sin/cos repeat across the UV seam; one continuous side mesh.
+  function thrownProfile(profile, segments = 48, ribs = 0) {
+    const geom = new T.LatheGeometry(profile.map(([r, h]) => new T.Vector2(r, h)), segments)
+    if (!ribs) return geom
+    const positions = geom.attributes.position
+    for (let i = 0; i <= segments; i++) {
+      const a = 2 * Math.PI * i / segments
+      const flute = (.5 - .5 * Math.cos(a * ribs)) ** 1.5
+      for (let j = 0; j < profile.length; j++) {
+        const [radius, height, depth = 0] = profile[j]
+        const r = radius - depth * flute
+        positions.setXYZ(i * profile.length + j, Math.sin(a) * r, height, Math.cos(a) * r)
+      }
+    }
+    geom.computeVertexNormals()
+    // Indexed lathe geometry has duplicated first/last columns for the UVs.
+    const n = geom.attributes.normal
+    for (let j = 0; j < profile.length; j++) {
+      const k = segments * profile.length + j
+      const seam = new T.Vector3(n.getX(j) + n.getX(k), n.getY(j) + n.getY(k), n.getZ(j) + n.getZ(k)).normalize()
+      n.setXYZ(j, seam.x, seam.y, seam.z)
+      n.setXYZ(k, seam.x, seam.y, seam.z)
+    }
+    return geom
+  }
+
   function bar(from, to, thickness, color, parent) {
     const a = new T.Vector3(...from), b = new T.Vector3(...to)
     const delta = b.clone().sub(a)
@@ -165,6 +192,11 @@ export function buildRoom({ connected = false } = {}) {
       bar([x + .425, .54, -3.179], [x + .425, 3.17, -3.179], .038, 'metal')
     }
   }
+  // Timber liners catch the light independently of the darker iron structure.
+  box(-2.36, .44, -3.12, 4.40, .12, .26, 'paleWood', .024, group, true)
+  for (const x of [-4.51, -2.79, -1.07, -.21]) {
+    box(x, 1.80, -3.13, .103, 2.74, .10, 'wood', .016, group, true)
+  }
   for (const z of [-3.2, -2.14, -1.08, -.02, 1.04, 2.10, 2.55]) {
     if (!connected || z !== 1.04) bar([-4.52, .03, z], [-4.52, 3.12, z], .105, 'beam')
     bar([-4.54, 3.20, z], [-2.39, 4.52, z], .103, 'beam')
@@ -208,14 +240,31 @@ export function buildRoom({ connected = false } = {}) {
   const roundWindow = shape(new T.CircleGeometry(.82, 40), new T.MeshBasicMaterial({ color: 0x657da3 }),
     2.77, 2.05, -3.009)
   roundWindow.castShadow = false
-  const surround = shape(new T.TorusGeometry(.84, .074, 8, 40), 'paleWood', 2.77, 2.05, -2.970)
-  surround.castShadow = false
-  for (const a of [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4]) {
-    const muntin = box(2.77, 2.05, -2.95, 1.61, .042, .035, 'beam')
-    muntin.rotation.z = a
+  // Turned walnut casing: a shadowed back plate, broad convex shoulder,
+  // then a thin inner bead against the glass. Keep the animated pane separate.
+  const casing = thrownProfile([
+    [.79, .018], [.96, .018], [.98, .032], [.98, .064], [.94, .079],
+    [.915, .102], [.878, .135], [.84, .145], [.803, .135], [.777, .109], [.777, .018],
+  ])
+  casing.rotateX(Math.PI / 2)
+  shape(casing, 'wood', 2.77, 2.05, -3.035, group, true)
+  shape(new T.TorusGeometry(.793, .031, 8, 48), 'trim', 2.77, 2.05, -2.913)
+  shape(new T.TorusGeometry(.953, .018, 6, 48), 'paleWood', 2.77, 2.05, -2.960)
+  // Two curved tracery pieces cradle a bud rather than bisecting the view
+  // with straight spokes. These are wood, not extra layers of tinted glass.
+  for (const side of [-1, 1]) {
+    const pts = [[0,-.77], [.07,-.35], [.27,-.04], [.39,.29], [.48,.60]]
+    const arch = new T.CatmullRomCurve3(pts.map(([x, y]) => new T.Vector3(side * x, y, 0)))
+    shape(new T.TubeGeometry(arch, 16, .037, 6, false), 'beam', 2.77, 2.05, -2.95)
   }
-  shape(new T.TorusGeometry(.55, .022, 6, 36), 'metal', 2.77, 2.05, -2.946)
-  box(2.77, 1.06, -2.94, 1.98, .095, .27, 'paleWood', .025)
+  const fan = new T.TorusGeometry(.57, .020, 6, 24, Math.PI)
+  shape(fan, 'paleWood', 2.77, 2.05, -2.962)
+  box(2.77, 2.05, -2.963, 1.56, .043, .047, 'beam', .006)
+  box(2.77, 1.04, -2.98, 1.98, .12, .20, 'walnut', .023, group, true)
+  box(2.77, 1.105, -2.91, 2.10, .085, .39, 'paleWood', .030, group, true)
+  for (const x of [2.05, 3.49]) {
+    box(x, .958, -2.943, .115, .17, .16, 'wood', .024)
+  }
 
   // Table, garden supplies, narrow shelf, and pendant lamps.
   box(-2.51, .79, -.36, 2.83, .14, 1.67, 'paleWood', .065, group, true)
@@ -231,8 +280,28 @@ export function buildRoom({ connected = false } = {}) {
   const mainPlanter = new T.Group()
   mainPlanter.position.set(-2.36, .90, -.28)
   group.add(mainPlanter)
-  pot(0, 0, 0, .54, .43, 0xcf8170, mainPlanter)
-  shape(new T.CylinderGeometry(.48, .55, .057, 18), 'trim', 0, .032, 0, mainPlanter)
+  // The hero planter keeps the original soil plane at .448 and the same
+  // clearance around the flower, but has a real hollow lip and a turned foot.
+  const glaze = new T.MeshStandardMaterial({ color: 0x6eb5a3, roughness: .37 })
+  const slip = new T.MeshStandardMaterial({ color: 0xf0cfa4, roughness: .46 })
+  shape(thrownProfile([
+    [.08,.014], [.44,.014], [.51,.033], [.535,.055], [.535,.073],
+    [.515,.088], [.492,.09], [.483,.065], [.34,.056],
+  ]), 'paleWood', 0, 0, 0, mainPlanter)
+  shape(thrownProfile([
+    [.30,.052], [.343,.058], [.35,.10], [.32,.12],
+  ]), 0xb67860, 0, 0, 0, mainPlanter)
+  shape(thrownProfile([
+    [.32,.093], [.36,.107,.008], [.424,.142,.021], [.491,.215,.041],
+    [.514,.277,.050], [.525,.339,.046], [.518,.378,.026], [.515,.399,.005],
+    [.512,.417], [.478,.428], [.469,.415],
+  ], 72, 12), glaze, 0, 0, 0, mainPlanter)
+  shape(thrownProfile([
+    [.505,.383], [.528,.392], [.55,.411], [.552,.437], [.541,.454],
+    [.511,.462], [.487,.456], [.478,.440], [.472,.415],
+  ]), slip, 0, 0, 0, mainPlanter)
+  shape(new T.CylinderGeometry(.479, .475, .024, 40), 0x49323e,
+    0, planterSoilHeight - .012, 0, mainPlanter)
   box(-3.43, .88, .11, .34, .063, .43, 'paper', .017).rotation.y = -.34
   box(-3.42, .915, .065, .235, .017, .036, 'teal', .005).rotation.y = -.34
   const waterCan = new T.Group()

@@ -17,6 +17,7 @@ import {
   createMysteryBoxModel,
   createGlassCloche,
 } from './room3d/rewards'
+import { makeKeepsakeDesktop, makeLinenShade } from './room3d/keepsakeDesk'
 import { createWindowCat } from './room3d/cat'
 import { createWindowOlive, createDeskCatCushion, DESK_CAT_REST } from './room3d/windowNook'
 import { createOutdoorWorld } from './room3d/environment'
@@ -515,10 +516,7 @@ export default function StudyRoom3D({
     deskGroup.position.set(-1.55, 0.08, -2.18)
 
     // 宽大胡桃木桌面（带倒角感多层）
-    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.09, 1.32), walnutMat)
-    deskTop.position.y = 0.98
-    deskTop.castShadow = true
-    deskTop.receiveShadow = true
+    const { group: deskTop, veneer } = makeKeepsakeDesktop(darkWalnutMat)
     deskGroup.add(deskTop, createDeskCatCushion(grain))
 
     // 右侧抽屉柜 + 黄铜拉手
@@ -528,12 +526,15 @@ export default function StudyRoom3D({
     drawerBank.receiveShadow = true
     deskGroup.add(drawerBank)
 
+    const drawerPullGeo = new THREE.TorusGeometry(.071, .013, 6, 16, Math.PI)
     ;[0.75, 0.52, 0.29].forEach((dy) => {
-      const face = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.19, 0.03), darkWalnutMat)
+      const face = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.19, 0.03), veneer)
       face.position.set(1.16, dy, 0.57)
       deskGroup.add(face)
-      const pull = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.022, 0.035), brassMat)
-      pull.position.set(1.16, dy, 0.6)
+      const pull = new THREE.Mesh(drawerPullGeo, brassMat)
+      pull.rotation.set(-.4, 0, Math.PI)
+      pull.scale.set(1.12, .62, 1)
+      pull.position.set(1.16, dy + .015, .593)
       deskGroup.add(pull)
     })
 
@@ -688,19 +689,13 @@ export default function StudyRoom3D({
     lampBase.position.y = 0.022
     const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.68, 16), brassMat)
     lampStem.position.y = 0.36
-    const lampShadeMat = new THREE.MeshStandardMaterial({
-      color: 0xfff3de,
-      emissive: 0xffb86c,
-      emissiveIntensity: 0.9,
-      roughness: 0.45,
-      side: THREE.DoubleSide,
-    })
-    const lampShade = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.27, 28, 1, true), lampShadeMat)
-    lampShade.position.y = 0.74
-    lampShade.castShadow = true
+    const lampShade = makeLinenShade()
+    const lampShadeMat = lampShade.material
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(.075, .12, .023, 28), brassMat)
+    crown.position.y = .88
     const lampFinial = new THREE.Mesh(new THREE.SphereGeometry(0.032, 14, 14), brassMat)
     lampFinial.position.y = 0.89
-    lampGroup.add(lampBase, lampStem, lampShade, lampFinial)
+    lampGroup.add(lampBase, lampStem, lampShade, crown, lampFinial)
     registerHitbox(lampShade, 'lamp', '复古黄铜台灯 · 点击开关书桌暖光')
     registerHitbox(lampBase, 'lamp', '复古黄铜台灯 · 点击开关书桌暖光')
     deskGroup.add(lampGroup)
