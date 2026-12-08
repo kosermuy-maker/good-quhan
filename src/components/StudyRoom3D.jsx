@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import {
   createHerringboneWoodTexture,
@@ -17,6 +18,7 @@ import {
   createMysteryBoxModel,
   createGlassCloche,
 } from './room3d/rewards'
+import { createDeskWoodMaterial, createPleatedShade, createDeskContactShadows } from './room3d/deskFinishes'
 import { createWindowCat } from './room3d/cat'
 import { createOutdoorWorld } from './room3d/environment'
 import { loadRoomDecor } from './room3d/decor'
@@ -229,10 +231,10 @@ export default function StudyRoom3D({
     deskLampLight.castShadow = !compact
     deskLampLight.shadow.bias = -0.001
     scene.add(deskLampLight)
-    const lampPool = new THREE.SpotLight(0xffc783, 0, 2.3, Math.PI / 4, 0.78, 2)
+    const lampPool = new THREE.SpotLight(0xffc48b, 0, 3.55, Math.PI / 3.2, .87, 1.65)
     lampPool.visible = Boolean(stateRef.current.studyPhase)
-    lampPool.position.set(-2.67, 1.72, -2.44)
-    lampPool.target.position.set(-2.42, 1.09, -2.03)
+    lampPool.position.set(-2.67, 1.70, -2.44)
+    lampPool.target.position.set(-1.68, 1.09, -1.98)
     scene.add(lampPool, lampPool.target)
 
     // 休闲区弧形落地灯暖光
@@ -494,11 +496,12 @@ export default function StudyRoom3D({
     deskGroup.position.set(-1.55, 0.08, -2.18)
 
     // 宽大胡桃木桌面（带倒角感多层）
-    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.09, 1.32), walnutMat)
+    const deskTop = new THREE.Mesh(new RoundedBoxGeometry(3.25, .09, 1.32, 3, .031), createDeskWoodMaterial())
     deskTop.position.y = 0.98
     deskTop.castShadow = true
     deskTop.receiveShadow = true
     deskGroup.add(deskTop)
+    const deskShadowMat = createDeskContactShadows(deskGroup)
 
     // 右侧抽屉柜 + 黄铜拉手
     const drawerBank = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.72, 1.12), walnutMat)
@@ -668,18 +671,27 @@ export default function StudyRoom3D({
     const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.68, 16), brassMat)
     lampStem.position.y = 0.36
     const lampShadeMat = new THREE.MeshStandardMaterial({
-      color: 0xfff3de,
-      emissive: 0xffb86c,
-      emissiveIntensity: 0.9,
-      roughness: 0.45,
+      color: 0xffead1,
+      emissive: 0xffbb78,
+      emissiveIntensity: .42,
+      roughness: .9,
       side: THREE.DoubleSide,
     })
-    const lampShade = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.27, 28, 1, true), lampShadeMat)
+    const lampShade = new THREE.Mesh(createPleatedShade(), lampShadeMat)
     lampShade.position.y = 0.74
     lampShade.castShadow = true
     const lampFinial = new THREE.Mesh(new THREE.SphereGeometry(0.032, 14, 14), brassMat)
     lampFinial.position.y = 0.89
-    lampGroup.add(lampBase, lampStem, lampShade, lampFinial)
+    const shadeTrim = new THREE.Mesh(new THREE.TorusGeometry(.274, .012, 8, 72), brassMat)
+    shadeTrim.rotation.x = Math.PI / 2
+    shadeTrim.position.y = .605
+    const innerShadeMat = new THREE.MeshStandardMaterial({
+      color: 0xf4d5a5, emissive: 0xffb860, emissiveIntensity: 0, roughness: .84, side: THREE.DoubleSide,
+    })
+    const innerShade = new THREE.Mesh(new THREE.CircleGeometry(.252, 48), innerShadeMat)
+    innerShade.rotation.x = Math.PI / 2
+    innerShade.position.y = .614
+    lampGroup.add(lampBase, lampStem, lampShade, lampFinial, shadeTrim, innerShade)
     registerHitbox(lampShade, 'lamp', '复古黄铜台灯 · 点击开关书桌暖光')
     registerHitbox(lampBase, 'lamp', '复古黄铜台灯 · 点击开关书桌暖光')
     deskGroup.add(lampGroup)
@@ -1568,9 +1580,11 @@ export default function StudyRoom3D({
 
       // 2. 室内三大交互灯源平滑过渡
       const targetDeskLamp = !phase && isLampOn ? (focusing ? 4.8 : 3.5) : 0.0
-      lampPool.intensity += ((phase && isLampOn ? 8.6 : 0) - lampPool.intensity) * ease
+      lampPool.intensity += ((phase && isLampOn ? 6.8 + (1 - daylight) * 1.4 : 0) - lampPool.intensity) * ease
+      deskShadowMat.opacity = .18 + deskDim * .35
       deskLampLight.intensity += (targetDeskLamp - deskLampLight.intensity) * ease
-      lampShadeMat.emissiveIntensity += ((isLampOn ? 0.95 : 0.05) - lampShadeMat.emissiveIntensity) * ease
+      lampShadeMat.emissiveIntensity += ((isLampOn ? .44 : .02) - lampShadeMat.emissiveIntensity) * ease
+      innerShadeMat.emissiveIntensity += ((isLampOn ? 1.18 : .02) - innerShadeMat.emissiveIntensity) * ease
 
       const targetFloorLamp = isFloorLampOn ? 3.65 * roomLight : 0.0
       floorLampLight.intensity += (targetFloorLamp - floorLampLight.intensity) * ease
