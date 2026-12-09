@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>瓶中潮汐 · 一间微缩潮汐邮局</title>
+<meta name="description" content="在一只玻璃瓶里，点亮灯塔，寄一艘小帆船，找一封来自海底的信。">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body data-night="false" data-dive="false" data-lamp="false" data-launch="false" data-open="false">
+<div class="page">
+  <header class="top">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M4 20c3 0 4-2.5 7-2.5s4 2.5 7 2.5 4-2.5 7-2.5 3 1.3 4 1.5M4 25c3 0 4-2.5 7-2.5s4 2.5 7 2.5 4-2.5 7-2.5 3 1.3 4 1.5M17 6V16m-7-2L17 6l6 8z" /></svg></span> 潮汐邮局 <span class="brand-index">VOL. 01</span></div>
+    <div class="time-select" role="group" aria-label="光线">
+      <button class="mode-button" type="button" data-time="dusk" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 17h18M5 21h14M7 17a5 5 0 0 1 10 0M12 4v3M4 9l2 2m14-2-2 2"/></svg>暮色</button>
+      <button class="mode-button" type="button" data-time="night" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20 15.3A8 8 0 0 1 8.7 4 8.5 8.5 0 1 0 20 15.3z"/></svg>星夜</button>
+    </div>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="page-title">
+      <div><p class="eyebrow"><span></span> THE BOTTLE POST <b>01 / 01</b></p><h1 id="page-title">瓶中潮汐<span>。</span></h1></div>
+      <p class="intro-copy">一片装在玻璃瓶里的海。<br>点亮灯塔，让故事里的信顺着潮水远行。</p>
+    </section>
+    <section class="exhibit" aria-labelledby="exhibit-title">
+      <h2 id="exhibit-title" class="sr-only">可互动的瓶中小海</h2>
+      <div class="stage" id="stage">
+        <div class="ambient" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <svg class="fallback" viewBox="0 0 880 440" role="img" aria-label="玻璃瓶里有发光的小海、灯塔与纸帆船"><defs>
+          <linearGradient id="fs-sea" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#61deca"/><stop offset="1" stop-color="#13516d"/></linearGradient>
+          <linearGradient id="fs-glass" x2=".3" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#c4f0e9" stop-opacity=".28"/><stop offset="1" stop-color="#85daca" stop-opacity=".06"/></linearGradient>
+          <linearGradient id="fs-wood" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#bb8053"/><stop offset="1" stop-color="#5c3937"/></linearGradient>
+          <clipPath id="fs-clip"><path d="M120 208Q120 99 189 99H583Q633 101 655 146L680 169H739V249H680L655 270Q632 324 583 325H188Q120 324 120 208Z"/></clipPath>
+        </defs>
+        <ellipse cx="441" cy="369" rx="330" ry="19" fill="#131122" opacity=".45"/>
+        <path d="M177 342h468l24 13v14H161v-16z" fill="url(#fs-wood)"/><path d="M201 343v-30q22 9 45 0v30m331 0v-30q22 9 45 0v30" fill="#936443"/>
+        <path d="M722 174h49q21 2 22 17v40q-2 16-22 17h-49z" fill="#b67a4d"/><path d="M738 172v76m30-70v62" stroke="#88553a" opacity=".6" stroke-width="3"/>
+        <path d="M120 208Q120 99 189 99H583Q633 101 655 146L680 169H739V249H680L655 270Q632 324 583 325H188Q120 324 120 208Z" fill="url(#fs-glass)" stroke="#bfede9" stroke-opacity=".65" stroke-width="4"/>
+        <g clip-path="url(#fs-clip)">
+          <path d="M108 222q45 11 95 1t96 0 102 0 113-1 123 2 117-2v118H108z" fill="url(#fs-sea)"/>
+          <path d="M150 315q49-22 90-9t113 0 94 2 110-9 100 2v30H150" fill="#467e74"/>
+          <path d="M169 267q64-16 115 0m231 18q53-13 94 0m-246 28q62-14 96 0" fill="none" stroke="#8be8d3" stroke-opacity=".27" stroke-width="3"/>
+          <path d="M266 225q16-25 47-23l91 7 43 15q-17 11-86 12-73-2-95-11z" fill="#ecd197"/>
+          <path d="M317 211l9-67h18l9 67z" fill="#f4e2bc"/><path d="M322 173h26l3 15h-31zm4-29h18v10h-19z" fill="#bb6a5d"/>
+          <path d="M321 146h27v-15h-27z" fill="#bc8869"/><path d="M319 132l16-16 16 16z" fill="#bd5e53"/>
+          <path class="fs-beam" d="M339 136l130-22v47z" fill="#fce0a1" opacity="0"/><rect class="fs-lamp" x="328" y="133" width="13" height="12" fill="#e2a96f"/>
+          <path d="M399 210l-7-33m3 2q-16-14-26-5m26 4q2-21 22-17m-22 18q24-9 30 4" fill="none" stroke="#548972" stroke-linecap="round" stroke-width="4"/>
+          <g class="fs-boat"><path d="M500 229h62l-12 13h-37z" fill="#a75c51"/><path d="M528 184v45m1-42 18 36h-18z" fill="#fbebcd" stroke="#fbebcd" stroke-width="2"/><path d="M525 188l-20 34h20" fill="#d6ece0"/></g>
+          <path d="M216 302v-31m0 17l-16-12m17 20 17-23m3 31v-16" fill="none" stroke="#e59486" stroke-width="5" stroke-linecap="round"/>
+          <path d="M536 296h37v14h-37z" fill="#a8784e" stroke="#eac187" stroke-width="2"/><path class="fs-chest" d="M536 294q5-12 18-12t19 12z" fill="#d0a472" stroke="#efc68c" stroke-width="2"/>
+        </g>
+        <path d="M151 151q8-29 39-29h375m-402 160q13 25 42 27h58m412-118h53" fill="none" stroke="#e0f9ee" stroke-linecap="round" stroke-width="4" opacity=".52"/>
+        </svg>
+        <div class="specimen"><span></span> 一号标本 <b>·</b> PRIVATE COLLECTION</div>
+        <p class="scene-caption" id="scene-caption">黄昏时，瓶口还留着一点太阳。</p>
+        <div class="stage-toolbar">
+          <div class="depth-select" role="group" aria-label="观察视角">
+            <button type="button" data-depth="surface" aria-pressed="true">水面</button>
+            <button type="button" data-depth="floor" aria-pressed="false">海底</button>
+          </div>
+          <button type="button" class="reset" id="reset" aria-label="重置观察角度" title="重置观察角度"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 1 2.5 5.8M4 12V5m0 7h7"/></svg></button>
+        </div>
+      </div>
+      <div class="index-strip"><span><b>01</b><i></i>玻璃、潮水与一座小岛</span><span id="viewer-tip">拖动旋转 <i></i> 点击瓶里的物件</span></div>
+    </section>
+    <section class="console" aria-labelledby="console-title">
+      <div class="console-top"><h2 id="console-title">今日航线<span>POST DESK</span></h2><p id="dispatch-status" role="status" aria-live="polite">邮局营业中，灯塔等你点亮。</p></div>
+      <div class="actions">
+        <button type="button" class="action" data-action="lamp" aria-pressed="false"><span class="action-icon"><svg viewBox="0 0 32 32"><path d="M10 27h12l-2.5-14h-7zM11 13h10V8H11zM10 8l6-5 6 5M14 9v3m4-3v3M6 9 2 7m4 5H2m24-3 4-2m-4 5h4"/></svg></span><span><strong>点亮灯塔</strong><small>给船留一束光</small></span><b>01</b></button>
+        <button type="button" class="action" data-action="boat"><span class="action-icon"><svg viewBox="0 0 32 32"><path d="M4 22h24l-4 6H9zM15 21V4L7 20h8m3-13 7 13h-7"/></svg></span><span><strong>寄出帆船</strong><small>把今天寄到海上</small></span><b>02</b></button>
+        <button type="button" class="action" data-action="chest" aria-pressed="false"><span class="action-icon"><svg viewBox="0 0 32 32"><path d="M5 14a5 5 0 0 1 5-5h12a5 5 0 0 1 5 5v11H5zm0 3h22m-14 2h6v-4h-6zm-2-8v5m9-5v5"/></svg></span><span><strong>打开海底邮匣</strong><small>看看潮水留下什么</small></span><b>03</b></button>
+      </div>
+      <div class="letter" id="letter" hidden>
+        <span class="postmark" aria-hidden="true"><svg viewBox="0 0 34 34"><path d="M4 9h26v17H4zM4 10l13 9 13-9m-21 4-5 6m20-6 6 6"/></svg></span>
+        <div><strong id="letter-title"></strong><p id="letter-copy"></p></div>
+        <button type="button" id="close-letter" aria-label="收起明信片">×</button>
+      </div>
+    </section>
+  </main>
+  <footer><span>瓶中潮汐 <i></i> 一间微缩的海上邮局</span><span>49°　N　·　灯火常亮</span></footer>
+</div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
