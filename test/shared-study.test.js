@@ -693,7 +693,7 @@ test('wind chime waits quietly for the owner and a stale listen cannot clear a n
 test('admin freezes spending, not earning or using owned gifts; thaw keeps the exact balance', async (t) => {
   const { unlock, action, request, restart } = await start(t)
   const [admin, owner] = await Promise.all([unlock('admin'), unlock('owner')])
-  const set = (session, frozen, key) => action(session, { type: 'setPointsFrozen', frozen }, key)
+  const set = (session, frozen, key, note) => action(session, { type: 'setPointsFrozen', frozen, note }, key)
   const spend = (type, rest = {}) => action(owner.session, { type, ...rest })
   assert.equal(owner.state.pointsFrozen, false)
   assert.equal((await set(owner.session, true)).status, 403)
@@ -701,12 +701,26 @@ test('admin freezes spending, not earning or using owned gifts; thaw keeps the e
   await action(admin.session, { type: 'adjustPoints', delta: 750, reason: '测试余额' })
   const key = randomUUID()
   const before = await request('/study', { session: owner.session })
-  assert.equal((await set(admin.session, true, key)).state.pointsFrozen, true)
+  assert.equal((await set(admin.session, true, key, '先歇一下')).state.pointsFrozen, true)
   for (const [type, args] of [['draw'], ['drawStarlight'], ['redeem', { id: 'milk-tea' }], ['buyDecor', { id: 'ruby-rug' }]]) {
     assert.match((await spend(type, args)).error, /冻结/)
   }
   const frozen = await request('/study', { session: owner.session })
-  assert.deepEqual(frozen.state, { ...before.state, pointsFrozen: true })
+  const { pointsMail, ...frozenState } = frozen.state
+  const { pointsMail: emptyInbox, ...beforeState } = before.state
+  assert.deepEqual(emptyInbox, [])
+  assert.deepEqual(frozenState, { ...beforeState, pointsFrozen: true })
+  const [check] = pointsMail
+  assert.equal(check.points, 750)
+  assert.equal(check.note, '先歇一下')
+  assert.equal(check.kind, 'freeze')
+  assert.equal(check.read, false)
+  assert.equal(await action(admin.session, { type: 'readPointsMail', id: check.id }).then(r => r.status), 403)
+  await set(admin.session, true)
+  assert.equal(await request('/study', { session: owner.session }).then(r => r.state.pointsMail.length), 1)
+  const opened = await action(owner.session, { type: 'readPointsMail', id: check.id })
+  assert.equal(opened.state.pointsMail[0].read, true)
+  assert.equal(opened.state.points, 750)
   assert.equal((await spend('drawMoon', { allowPoints: true })).moonCost, 0)
   assert.match((await spend('drawMoon', { allowPoints: true })).error, /冻结/)
   assert.equal((await spend('useCoupon', { id: owner.state.coupons[0].uid })).coupon.used, true)
@@ -715,10 +729,37 @@ test('admin freezes spending, not earning or using owned gifts; thaw keeps the e
   assert.ok(earned.state.points > before.state.points)
   await restart()
   assert.equal((await request('/study', { session: admin.session })).state.pointsFrozen, true)
-  const thaw = await set(admin.session, false)
+  const thaw = await set(admin.session, false, undefined, '留这一刻')
   assert.equal(thaw.state.points, earned.state.points)
   assert.equal(thaw.state.pointsFrozen, false)
-  assert.equal((await set(admin.session, true, key)).state.pointsFrozen, false)
+  assert.equal((await set(admin.session, true, key, '先歇一下')).state.pointsFrozen, false)
+  const inbox = (await request('/study', { session: owner.session })).state.pointsMail
+  assert.deepEqual(inbox.map(({ kind, points, note, read }) => [kind, points, note, read]), [
+    ['thaw', earned.state.points, '留这一刻', false], ['freeze', 750, '先歇一下', true],
+  ])
   const bought = await spend('buyDecor', { id: 'ruby-rug' })
   assert.equal(bought.state.points, earned.state.points - 35)
+})
+
+test('only admin can send a goodnight letter; retry and opening never change the balance', async (t) => {
+  const { unlock, action, request } = await start(t)
+  const [admin, owner] = await Promise.all([unlock('admin'), unlock('owner')])
+  const letter = { type: 'sendGoodnightMail', note: '  晚安，今天辛苦啦。  ' }
+  const key = randomUUID()
+  assert.equal((await action(owner.session, letter)).status, 403)
+  assert.equal((await action(admin.session, { ...letter, note: '  ' })).status, 400)
+  const sent = await action(admin.session, letter, key)
+  assert.equal(sent.status, 200)
+  assert.equal((await action(admin.session, letter, key)).mailId, sent.mailId)
+  const snapshot = await request('/study', { session: owner.session })
+  assert.equal(snapshot.state.pointsMail.length, 1)
+  assert.deepEqual(snapshot.state.pointsMail[0], {
+    id: sent.mailId, kind: 'goodnight', note: '晚安，今天辛苦啦。',
+    sentAt: snapshot.state.pointsMail[0].sentAt, read: false,
+  })
+  assert.equal(snapshot.state.points, owner.state.points)
+  assert.equal(snapshot.state.pointsFrozen, false)
+  const opened = await action(owner.session, { type: 'readPointsMail', id: sent.mailId })
+  assert.equal(opened.state.pointsMail[0].read, true)
+  assert.equal(opened.state.points, owner.state.points)
 })

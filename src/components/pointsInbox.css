@@ -1,0 +1,26 @@
+.points-inbox{display:grid;gap:.75rem;color:#413930}
+.points-inbox>header{display:flex;align-items:center;gap:.55rem;color:#544737}
+.points-inbox h2{font-weight:650;letter-spacing:.06em}
+.points-mail-empty{padding:1rem;border:1px dashed #dfd2c1;border-radius:1rem;font-size:.84rem;color:#695c4e}
+.points-mail{overflow:hidden;border-radius:.9rem;border:1px solid #b8cdd0;background:#f3fafb;color:#204855}
+.points-mail[data-kind=thaw]{border-color:#d9c39a;background:#fff9ea;color:#65491e}
+.points-mail[data-kind=goodnight]{border-color:#c9bdd7;background:#fcf7ff;color:#4b3a62}
+.points-mail-row{width:100%;display:flex;align-items:center;gap:.65rem;text-align:left;padding:.8rem}
+.points-mail-row:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
+.points-mail-row strong,.points-mail-row small{display:block}
+.points-mail-row strong{font-size:.9rem}
+.points-mail-row small,.points-mail-open{font-size:.74rem}
+.points-mail-open{margin-left:auto;white-space:nowrap}
+.points-mail-new{font-size:.65rem;margin-left:.45em;color:inherit;font-weight:500}
+.points-mail-check{position:relative;margin:0 .7rem .7rem;padding:1rem;border:1px dashed currentColor;border-radius:.5rem;background:radial-gradient(ellipse at 20% 0%,#fff,#fff6);animation:points-inbox-open .3s ease-out both}
+.points-mail-check>small{letter-spacing:.12em;font-size:.67rem}
+.points-mail-balances{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin:.65rem 0 .35rem}
+.points-mail-balances>div{min-width:0}
+.points-mail-balances dt,.points-mail-balances dd span{font-size:.77rem}
+.points-mail-balances dd{line-height:1.2;font-size:clamp(1.15rem,5.3vw,1.8rem);font-variant-numeric:tabular-nums;font-family:Georgia,serif;overflow-wrap:anywhere}
+.points-mail-stamp{position:absolute;top:.8rem;right:.65rem;border:1px solid currentColor;border-radius:.28rem;padding:.15rem .35rem;font-size:.65rem;transform:rotate(-8deg)}
+.points-mail-check blockquote{margin:.7rem 0;border-left:2px solid currentColor;padding-left:.55rem;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.83rem}
+.points-mail-check footer{margin-top:.7rem;border-top:1px solid #c3c3b888;padding-top:.58rem;font-size:.73rem}
+.points-mail-check button{margin-top:.5rem;text-decoration:underline;font-size:.75rem}
+@keyframes points-inbox-open{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.points-mail-check{animation:none}}

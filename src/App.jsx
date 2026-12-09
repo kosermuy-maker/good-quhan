@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import confetti from 'canvas-confetti'
-import { Sparkles, Timer, ShoppingBag, Ticket, Volume2, VolumeX, KeyRound, Eye, CupSoda, BookOpen, LampDesk, Armchair, Coffee } from 'lucide-react'
+import { Sparkles, Timer, ShoppingBag, Ticket, Volume2, VolumeX, KeyRound, Eye, CupSoda, BookOpen, LampDesk, Armchair, Coffee, Mail } from 'lucide-react'
 import WelcomeCoupon from './components/WelcomeCoupon'
 import RoomEntrance from './components/RoomEntrance'
 import HomeTab from './components/HomeTab'
@@ -13,6 +13,7 @@ import { canUseCoupon, getRewardProgress } from './utils/journal'
 import StudyGifts from './components/StudyGifts'
 import StudyNotes from './components/StudyNotes'
 import PointsSeal from './components/PointsSeal'
+import PointsInbox from './components/PointsInbox'
 import StudyDecor from './components/StudyDecor'
 import { DECOR_ITEMS } from './data/decor'
 import TomorrowGoal from './components/TomorrowGoal'
@@ -72,6 +73,7 @@ export default function App({
   }, [])
   const [today, setToday] = useState(() => getTodayStr(undefined, timeZone))
   const [activeTab, setActiveTab] = useState(() => state.focusSession ? 'focus' : 'home')
+  const inboxUnread = Boolean(state.pointsMail?.some((letter) => !letter.read))
   const [decorPreview, setDecorPreview] = useState(null)
   const [decorStatus, setDecorStatus] = useState('loading')
   const [deskLamp, setDeskLamp] = useState(false)
@@ -141,6 +143,15 @@ export default function App({
     setCameraPreset('notebook')
     requestAnimationFrame(() => panelRef.current?.scrollIntoView({ block: 'nearest' }))
   }, [setCameraPreset])
+  const openInbox = useCallback(() => {
+    setDecorPreview(null)
+    setActiveTab('inbox')
+    requestAnimationFrame(() => {
+      const heading = document.getElementById('points-inbox-heading')
+      heading?.focus({ preventScroll: true })
+      heading?.scrollIntoView({ block: 'nearest' })
+    })
+  }, [])
   const openVisitDetails = useCallback(() => {
     setVisitDetailsOpen(true)
     requestAnimationFrame(() => panelRef.current?.scrollIntoView({ block: 'nearest' }))
@@ -426,6 +437,8 @@ export default function App({
               deskLamp={deskLamp}
               notebookOpen={activeTab === 'notes'}
               notebookUnread={unreadNotes > 0}
+              inboxUnread={inboxUnread}
+              onOpenInbox={openInbox}
               visitorActive={visitorActive}
               visitorWaving={visitorWaving}
               visitorCup={Boolean(visitorCup)}
@@ -530,6 +543,7 @@ export default function App({
                 { id: 'wallet', label: '卡册', icon: Ticket, badge: unusedCount },
                 ...(onLock ? [
                   { id: 'notes', label: '笔记本', icon: BookOpen, badge: unreadNotes },
+                  { id: 'inbox', label: '收件箱', icon: Mail, dot: inboxUnread },
                   { id: 'decor', label: '装扮', icon: Armchair },
                 ] : []),
               ].map((tab) => {
@@ -540,9 +554,10 @@ export default function App({
                     key={tab.id}
                     type="button"
                     aria-current={active ? 'page' : undefined}
-                    aria-label={tab.running ? '专注 · 计时中' : tab.paused ? '专注 · 已暂停' : undefined}
+                    aria-label={tab.running ? '专注 · 计时中' : tab.paused ? '专注 · 已暂停' : tab.dot ? '收件箱 · 有新信' : undefined}
                     onClick={() => {
                       if (tab.id === 'notes') return openNotebook()
+                      if (tab.id === 'inbox') return openInbox()
                       if (tab.id !== 'decor') setDecorPreview(null)
                       setActiveTab(tab.id)
                       if (tab.id === 'shop' || tab.id === 'wallet') setCameraPreset('showcase')
@@ -558,6 +573,7 @@ export default function App({
                     <Icon className={`h-3.5 w-3.5 stroke-[1.7] ${onLock ? 'hidden' : ''}`} />
                     <span>{tab.label}</span>
                     {tab.running && <span className="size-1.5 rounded-full bg-[#C69C6D]" aria-hidden="true" />}
+                    {tab.dot && <span className="size-1.5 rounded-full bg-[#8FBDCA]" aria-hidden="true" />}
                     {tab.badge > 0 && (
                       <span className="ml-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#C69C6D] text-white text-[9px] font-semibold flex items-center justify-center">
                         {tab.badge}
@@ -632,6 +648,8 @@ export default function App({
             )}
             {onLock && activeTab === 'notes' && <StudyNotes role="owner" notes={notes} readThrough={notesReadThrough}
               hasOlderNotes={hasOlderNotes} loadOlderNotes={loadOlderNotes} dispatch={dispatch} timeZone={timeZone} />}
+            {onLock && activeTab === 'inbox' && <PointsInbox letters={state.pointsMail ?? []}
+              frozen={state.pointsFrozen === true} points={state.points} dispatch={dispatch} />}
             {onLock && activeTab === 'decor' && <StudyDecor frozen={state.pointsFrozen} points={state.points} decor={state.decor}
               preview={decorPreview} onPreview={previewDecor} dispatch={dispatch} sceneStatus={decorStatus} compensation={rewards?.compensation} />}
             {activeTab === 'home' && (
