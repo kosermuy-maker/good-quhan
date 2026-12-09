@@ -1,0 +1,6 @@
+/* The button's center follows a projected tabletop point. The transparent
+   hit area stays comfortable on a phone while the paper itself stays small. */
+.desk-inbox-letter{position:absolute;z-index:6;visibility:hidden;display:grid;place-items:center;width:44px;height:44px;transform:translate(-50%,-52%);padding:0;border:0;border-radius:9px;background:none;cursor:pointer;touch-action:manipulation}
+.desk-inbox-letter svg{width:35px;height:auto;transform:rotate(-10deg) skewX(-4deg);filter:drop-shadow(0 2px 2px #462d2480)}
+.desk-inbox-letter:hover svg,.desk-inbox-letter:focus-visible svg{filter:drop-shadow(0 2px 3px #462d2480) brightness(1.07)}
+.desk-inbox-letter:focus-visible{outline:2px solid #fff1b2;box-shadow:0 0 0 4px #795439}

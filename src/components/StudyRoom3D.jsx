@@ -32,6 +32,7 @@ import { UPPER_FLOOR_SCALE_X, UPPER_FLOOR_Y } from '../data/moonlightHouse'
 import { WEATHER, coastWeatherAt, makeCoastWeather } from './room3d/coastalWeather'
 import '../styles/moonlight-study.css'
 import './room3d/coastalWeather.css'
+import './room3d/deskEnvelope.css'
 
 const weatherIcons = { sun: Sun, cloud: Cloud, mist: CloudFog, rain: CloudDrizzle, snow: Snowflake }
 
@@ -54,6 +55,8 @@ export default function StudyRoom3D({
   deskLamp = false,
   notebookOpen = false,
   notebookUnread = false,
+  inboxUnread = false,
+  onOpenInbox,
   decor,
   onDecorStatus,
   visitorView = false,
@@ -77,12 +80,15 @@ export default function StudyRoom3D({
   const containerRef = useRef(null)
   const windowOverlayRef = useRef(null)
   const bookmarkOverlayRef = useRef(null)
+  const deskEnvelopeRef = useRef(null)
   const [modelReady, setModelReady] = useState(false)
   const [localSky, setLocalSky] = useState('auto')
   const [sharedSky, setSharedSky] = useState(() => coastWeatherAt())
   const weather = localSky === 'auto' ? sharedSky : localSky
   const WeatherIcon = weatherIcons[weather]
   const isShore = houseFloor === 'house' || Boolean(coastStage)
+  const showDeskLetter = modelReady && inboxUnread && onOpenInbox && !visitorView && !coastStage &&
+    houseFloor === 'study' && ['overview', 'desk', 'notebook'].includes(cameraView?.id ?? 'overview')
   const outdoors = isShore || (houseFloor === 'study' && cameraView?.id === 'terrace')
   useEffect(() => {
     const syncSky = () => setSharedSky(coastWeatherAt())
@@ -1517,6 +1523,8 @@ export default function StudyRoom3D({
     let elapsed = 0
     let inViewport = true
     let contextLost = false
+    // Pin the envelope to the front left corner of the writing desk as the camera moves.
+    const deskLetterPoint = deskGroup.localToWorld(new THREE.Vector3(-1.38, 1.12, .57))
     const windowPoint = new THREE.Vector3(-HALF_W + .28, 2.55, -1.1)
     const bookmarkPoints = [
       new THREE.Vector3(1.02, 1.02, -2.93),
@@ -1945,8 +1953,9 @@ export default function StudyRoom3D({
 
       if (coast) camera.lookAt(controls.target)
       else controls.update()
-      if (settings.windowOverlay || settings.bookmarkOverlay) {
+      if (settings.windowOverlay || settings.bookmarkOverlay || deskEnvelopeRef.current) {
         camera.updateMatrixWorld()
+        if (deskEnvelopeRef.current) positionOverlay(deskEnvelopeRef.current, deskLetterPoint)
         if (settings.windowOverlay) positionOverlay(windowOverlayRef.current, windowPoint)
         if (settings.bookmarkOverlay) positionOverlay(bookmarkOverlayRef.current, bookmarkPoints[settings.bookmarkSpot])
       }
@@ -2107,6 +2116,16 @@ export default function StudyRoom3D({
       {houseFloor === 'greenhouse' && <BottleTideTrigger triggerRef={bottleTideTrigger} onClick={openBottleTide} />}
       {showBottleTide && <BottleTideDialog triggerRef={bottleTideTrigger} onClose={closeBottleTide} phase={studyPhase} />}
 
+      {showDeskLetter && <button type="button" ref={deskEnvelopeRef} className="desk-inbox-letter"
+        aria-label="打开桌边信封，查看收件箱" title="桌边有新信，打开收件箱" onClick={onOpenInbox}>
+        <svg viewBox="0 0 44 32" aria-hidden="true">
+          <path d="M3.5 5 Q3.5 3.5 5.5 3.5 H38 Q40 3.5 40 5.5 V26.5 Q40 28.5 38 28.5 H5.5 Q3.5 28.5 3.5 26.5Z" fill="#efd7ae" stroke="#846441" strokeWidth="1.4" />
+          <path d="m5 26 13.3-11.4m20 11.4L25.7 14.7" fill="none" stroke="#c19e71" strokeWidth="1.1" />
+          <path d="M4.4 4.9 20 17q2 1.5 4 0L39.4 4.9" fill="#fff0d2" stroke="#a7825c" strokeWidth="1.25" strokeLinejoin="round" />
+          <path d="m22 13.4 2 .7 1.5 1.6-.1 2.1-1.2 1.6-2.3.8-2-.5-1.5-1.6.1-2.2 1.5-1.8Z" fill="#9e4e42" stroke="#824234" strokeWidth=".65" />
+          <path d="m20.7 16.4 1 1.2 1.7-2" fill="none" stroke="#f3c6a1" strokeWidth=".8" />
+        </svg>
+      </button>}
       {windowOverlay && <div ref={windowOverlayRef} className="room-marker room-marker-window">{windowOverlay}</div>}
       {bookmarkOverlay && <div ref={bookmarkOverlayRef} className="room-marker room-marker-bookmark"
         data-spot={bookmarkSpot}>{bookmarkOverlay}</div>}
