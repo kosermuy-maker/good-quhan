@@ -1,0 +1,81 @@
+.bottle-tide-trigger {
+  position: absolute;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: .48rem;
+  min-height: 44px;
+  padding: .5rem .85rem;
+  border: 1px solid #a4cfc16b;
+  border-radius: 999px;
+  background: #1e343bd9;
+  color: #eef6ed;
+  font-size: .83rem;
+  cursor: pointer;
+  box-shadow: 0 4px 17px #18212650;
+  backdrop-filter: blur(9px);
+}
+.bottle-tide-trigger:hover { background: #30505a; }
+.bottle-tide-trigger svg { color: #adeddf; }
+.bottle-tide-trigger:focus-visible,
+.bottle-tide-dialog button:focus-visible { outline: 2px solid #ffdbac; outline-offset: 3px; }
+.bottle-tide-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(73rem, calc(100vw - 2rem));
+  max-width: none;
+  height: min(53rem, calc(100dvh - 2rem));
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  color: #fff0df;
+  background: #191525;
+  border: 1px solid #d8a88a91;
+  border-radius: 1.05rem;
+  box-shadow: 0 2rem 6rem #0a0715c0;
+}
+.bottle-tide-dialog:not([open]) { display: none; }
+.bottle-tide-dialog::backdrop { background: #110f1bcc; backdrop-filter: blur(6px); }
+.bottle-tide-dialog-inner { height: 100%; display: flex; flex-direction: column; position: relative; }
+.bottle-tide-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .8rem;
+  padding: .2rem .9rem .2rem 1.25rem;
+  background: #261d2c;
+  border-bottom: 1px solid #e9bb9829;
+}
+.bottle-tide-dialog h2 { font-size: .88rem; margin: 0; letter-spacing: .11em; }
+.bottle-tide-dialog h2 span { color: #e5b688; }
+.bottle-tide-dialog button {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: .25rem .8rem;
+  border-radius: 2rem;
+  background: #563a3d;
+  color: #fff0df;
+  font-size: .85rem;
+  cursor: pointer;
+}
+.bottle-tide-dialog button:hover { background: #714d50; }
+.bottle-tide-dialog iframe { width: 100%; min-height: 0; flex: 1; border: 0; background: #191525; }
+.bottle-tide-dialog p {
+  position: absolute;
+  inset: 45% 0 auto;
+  text-align: center;
+  margin: 0 .8rem;
+  pointer-events: none;
+}
+body:has(.bottle-tide-dialog[open]) { overflow: hidden; }
+@media (max-width: 700px) {
+  .bottle-tide-trigger { bottom: .6rem; right: .6rem; }
+  .bottle-tide-dialog { width: 100vw; height: 100dvh; margin: auto; border: 0; border-radius: 0; }
+  .bottle-tide-dialog header { padding: max(.16rem, env(safe-area-inset-top)) .6rem .2rem .9rem; }
+}

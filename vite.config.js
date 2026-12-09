@@ -1,4 +1,5 @@
 import { defineConfig, loadEnv } from 'vite'
+import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import production from './config/production.json' with { type: 'json' }
@@ -23,6 +24,10 @@ export default defineConfig(({ command, mode }) => {
     plugins: [react(), tailwindcss()],
     build: {
       rolldownOptions: {
+        input: {
+          cottage: fileURLToPath(new URL('./index.html', import.meta.url)),
+          bottleTide: fileURLToPath(new URL('./experiences/bottle-tide/index.html', import.meta.url)),
+        },
         output: {
           codeSplitting: {
             groups: [{ name: 'three-core', test: /three[\\/]build[\\/]three\.core\.js$/ }],

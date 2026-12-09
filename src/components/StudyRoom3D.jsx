@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
@@ -24,6 +24,7 @@ import { createOutdoorWorld } from './room3d/environment'
 import { loadRoomDecor } from './room3d/decor'
 import { createPaintedGrain, createStudyModel, studyColors } from './room3d/moonlightStudy'
 import { buildRoom } from './greenhouse/buildRoom'
+import BottleTideDialog, { BottleTideTrigger } from './BottleTideDialog'
 import { createHouseStructure } from './room3d/houseStructure'
 import { createHouseExterior } from './room3d/houseExterior'
 import { UPPER_FLOOR_SCALE_X, UPPER_FLOOR_Y } from '../data/moonlightHouse'
@@ -76,6 +77,20 @@ export default function StudyRoom3D({
   const [floorLampOn, setFloorLampOn] = useState(true)
   const [candleOn, setCandleOn] = useState(true)
   const [vinylSpinning, setVinylSpinning] = useState(true)
+  const [bottleTideOpen, setBottleTideOpen] = useState(false)
+  const bottleTideTrigger = useRef(null)
+  const renderPaused = useRef(false)
+  const updateLoopRef = useRef(null)
+  const showBottleTide = houseFloor === 'greenhouse' && bottleTideOpen
+  const openBottleTide = useCallback(() => {
+    setHoveredTip(null)
+    setBottleTideOpen(true)
+  }, [])
+  const closeBottleTide = useCallback(() => setBottleTideOpen(false), [])
+  useLayoutEffect(() => {
+    renderPaused.current = showBottleTide
+    updateLoopRef.current?.()
+  }, [showBottleTide])
 
   const stateRef = useRef(null)
   const onInteractRef = useRef(onInteractObject)
@@ -1352,6 +1367,7 @@ export default function StudyRoom3D({
         const signal = stateRef.current.greenhouseChime
         if (signal?.enabled && (stateRef.current.visitorView || signal.unread)
           && raycaster.intersectObject(upper.chimeHitbox).length) return 'chime'
+        if (upper.tideBottle && raycaster.intersectObject(upper.tideBottle.hitbox).length) return 'bottle-tide'
         if (raycaster.intersectObject(upper.sofa, true).length) return 'seat'
       }
       if (stateRef.current.cameraView?.id !== 'terrace' && raycaster.intersectObjects(connector.stairs, false).length) return 'stairs'
@@ -1364,7 +1380,7 @@ export default function StudyRoom3D({
       raycaster.setFromCamera(pointer, camera)
       const roomTarget = houseHit()
       if (roomTarget) {
-        const tips = { study: '去一楼书房', greenhouse: '去二楼花房', stairs: '楼梯 · 切换楼层', seat: '沙发 · 坐下看看天窗', chime: stateRef.current.visitorView ? '风铃 · 留下一声' : '风铃 · 听一下' }
+        const tips = { study: '去一楼书房', greenhouse: '去二楼花房', stairs: '楼梯 · 切换楼层', seat: '沙发 · 坐下看看天窗', 'bottle-tide': '窗边小海 · 走近看看', chime: stateRef.current.visitorView ? '风铃 · 留下一声' : '风铃 · 听一下' }
         renderer.domElement.style.cursor = 'pointer'
         setHoveredTip({ actionId: roomTarget, tip: tips[roomTarget] })
         return
@@ -1399,6 +1415,7 @@ export default function StudyRoom3D({
       const floor = stateRef.current.houseFloor
       if (roomTarget === 'seat') return houseActions.current.onGreenhouseSeat?.()
       if (roomTarget === 'chime') return houseActions.current.onGreenhouseChime?.()
+      if (roomTarget === 'bottle-tide') return openBottleTide()
       if (roomTarget) {
         return houseActions.current.onHouseFloor?.(roomTarget === 'stairs'
           ? floor === 'greenhouse' ? 'study' : 'greenhouse'
@@ -1575,6 +1592,7 @@ export default function StudyRoom3D({
         for (const light of upperLights) light.intensity = 13 - daylight * 11
         upper.luminous.emissiveIntensity = 1.45 - daylight * 1.06
         upper.roundWindow.material.color.setHex(phase === 'night' ? 0x435e90 : phase === 'dusk' ? 0xc694a5 : 0xadcbd4)
+        upper.tideBottle?.setLight(daylight)
       }
       if (upper?.group.visible) {
         upper.windChime.visible = Boolean(chime?.enabled)
@@ -1869,7 +1887,7 @@ export default function StudyRoom3D({
     }
 
     const updateLoop = () => {
-      const shouldRender = inViewport && !document.hidden && !contextLost
+      const shouldRender = inViewport && !document.hidden && !contextLost && !renderPaused.current
       if (shouldRender && !animFrame) {
         lastFrame = 0
         animFrame = requestAnimationFrame(animate)
@@ -1918,9 +1936,11 @@ export default function StudyRoom3D({
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost)
     renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored)
     renderer.shadowMap.needsUpdate = true
+    updateLoopRef.current = updateLoop
     updateLoop()
 
     return () => {
+      updateLoopRef.current = null
       destroyed = true
       cat.dispose()
       cancelAnimationFrame(animFrame)
@@ -1967,7 +1987,7 @@ export default function StudyRoom3D({
         container.removeChild(renderer.domElement)
       }
     }
-  }, [])
+  }, [openBottleTide])
 
   return (
     <div className="study-model relative w-full h-full select-none"
@@ -1983,6 +2003,9 @@ export default function StudyRoom3D({
           3D 场景暂不可用，手账、专注与兑换仍可使用。
         </div>
       )}
+
+      {houseFloor === 'greenhouse' && <BottleTideTrigger triggerRef={bottleTideTrigger} onClick={openBottleTide} />}
+      {showBottleTide && <BottleTideDialog triggerRef={bottleTideTrigger} onClose={closeBottleTide} phase={studyPhase} />}
 
       {windowOverlay && <div ref={windowOverlayRef} className="room-marker room-marker-window">{windowOverlay}</div>}
       {bookmarkOverlay && <div ref={bookmarkOverlayRef} className="room-marker room-marker-bookmark"

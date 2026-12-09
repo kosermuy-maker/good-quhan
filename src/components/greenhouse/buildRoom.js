@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import daisyUrl from '../../assets/greenhouse-daisy.glb?url'
 import hyacinthUrl from '../../assets/greenhouse-hyacinth.glb?url'
 import { STUDY_STAIR } from '../../data/studyStair'
+import { createWindowTideBottle } from './windowTideBottle'
 
 const bloomModels = { daisy: daisyUrl, hyacinth: hyacinthUrl }
 const planterSoilHeight = .448
@@ -265,6 +266,10 @@ export function buildRoom({ connected = false } = {}) {
   for (const x of [2.05, 3.49]) {
     box(x, .958, -2.943, .115, .17, .16, 'wood', .024)
   }
+  if (connected) {
+    pot(2.36, 1.148, -2.873, .128, .18, 'rose')
+    foliage(2.36, 1.328, -2.873, .235, 1.72)
+  }
 
   // Table, garden supplies, narrow shelf, and pendant lamps.
   box(-2.51, .79, -.36, 2.83, .14, 1.67, 'paleWood', .065, group, true)
@@ -495,6 +500,9 @@ export function buildRoom({ connected = false } = {}) {
     mergeStaticFurnishings(group, geometries)
   }
 
+  // The glass and its night tints stay out of the static geometry batches.
+  const tideBottle = connected ? createWindowTideBottle(group) : null
+
   // Attach after static mesh batching so the moving pipes stay separate.
   const windChime = new T.Group()
   windChime.position.set(.62, 3.27, -2.83)
@@ -605,7 +613,7 @@ export function buildRoom({ connected = false } = {}) {
     label.map.dispose()
   }
 
-  return { group, sofa, setPlant, dispose, roundWindow, luminous, windChime, chimePivot, chimeStar, chimeHitbox }
+  return { group, sofa, setPlant, dispose, roundWindow, luminous, windChime, chimePivot, chimeStar, chimeHitbox, tideBottle }
 }
 
 // Consolidate opaque upper-floor scenery while preserving window sorting,
