@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { MOON_CARD_DAYS, MOON_DRAW_COST } from '../data/roomRewards'
 
-export default function MoonPuzzle({ rewards, points, dispatch, openWallet, bloomGift }) {
+export default function MoonPuzzle({ frozen, rewards, points, dispatch, openWallet, bloomGift }) {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [confirm, setConfirm] = useState(false)
@@ -10,7 +10,7 @@ export default function MoonPuzzle({ rewards, points, dispatch, openWallet, bloo
   const giftMode = bloomGift !== undefined
 
   async function draw(allowPoints) {
-    if (inFlight.current) return
+    if (inFlight.current || (allowPoints && frozen && !rewards.free)) return
     inFlight.current = true
     setBusy(true)
     const action = giftMode ? { type: 'drawBloomMoon' } : { type: 'drawMoon', allowPoints }
@@ -38,14 +38,14 @@ export default function MoonPuzzle({ rewards, points, dispatch, openWallet, bloo
         onClick={() => draw(false)}>{bloomGift === 'used' ? '花开礼物已使用' : '使用花开礼物免费拼一次'}</button> : <>
         <p className="text-xs leading-relaxed">每抽获得 3 天（50%）、5 天（35%）或 8 天（15%）。首抽赠券，之后每周补一张，最多攒两张。每满 30 天可凭卡册礼券兑换，多出的天数继续保留。</p>
         <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={busy || (!rewards.free && points < MOON_DRAW_COST)}
+          <button type="button" disabled={busy || (!rewards.free && (frozen || points < MOON_DRAW_COST))}
             className="min-h-10 rounded-lg bg-[#574231] px-3 text-sm text-white disabled:opacity-50"
             onClick={() => rewards.free ? draw(false) : setConfirm(true)}>
-            {rewards.free ? '使用免费券拼一次' : `用 ${MOON_DRAW_COST} 积分拼一次`}
+            {rewards.free ? '使用免费券拼一次' : frozen ? '积分已冻结' : `用 ${MOON_DRAW_COST} 积分拼一次`}
           </button>
           <button type="button" className="min-h-10 rounded-lg border border-[#BCA68E] px-3 text-sm" onClick={openWallet}>查看卡册</button>
         </div>
-        {confirm && !rewards.free && <div className="flex flex-wrap items-center gap-2 text-sm">
+        {confirm && !frozen && !rewards.free && <div className="flex flex-wrap items-center gap-2 text-sm">
           <span>确认使用 {MOON_DRAW_COST} 分？</span>
           <button type="button" className="min-h-9 rounded-lg bg-[#574231] px-3 text-white" disabled={busy}
             onClick={() => draw(true)}>确认用积分</button>

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Armchair, ArrowLeft, Cloud, CloudDrizzle, CloudFog, Footprints, Snowflake, Sun } from 'lucide-react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
@@ -28,7 +29,11 @@ import BottleTideDialog, { BottleTideTrigger } from './BottleTideDialog'
 import { createHouseStructure } from './room3d/houseStructure'
 import { createHouseExterior } from './room3d/houseExterior'
 import { UPPER_FLOOR_SCALE_X, UPPER_FLOOR_Y } from '../data/moonlightHouse'
+import { WEATHER, coastWeatherAt, makeCoastWeather } from './room3d/coastalWeather'
 import '../styles/moonlight-study.css'
+import './room3d/coastalWeather.css'
+
+const weatherIcons = { sun: Sun, cloud: Cloud, mist: CloudFog, rain: CloudDrizzle, snow: Snowflake }
 
 const ROOM_W = 8.6
 const ROOM_D = 7.2
@@ -61,6 +66,8 @@ export default function StudyRoom3D({
   onInteractObject,
   houseFloor,
   onHouseFloor,
+  coastStage,
+  onCoastStage,
   greenhousePlant,
   greenhouseSeated,
   onGreenhouseSeat,
@@ -71,6 +78,21 @@ export default function StudyRoom3D({
   const windowOverlayRef = useRef(null)
   const bookmarkOverlayRef = useRef(null)
   const [modelReady, setModelReady] = useState(false)
+  const [localSky, setLocalSky] = useState('auto')
+  const [sharedSky, setSharedSky] = useState(() => coastWeatherAt())
+  const weather = localSky === 'auto' ? sharedSky : localSky
+  const WeatherIcon = weatherIcons[weather]
+  const isShore = houseFloor === 'house' || Boolean(coastStage)
+  const outdoors = isShore || (houseFloor === 'study' && cameraView?.id === 'terrace')
+  useEffect(() => {
+    const syncSky = () => setSharedSky(coastWeatherAt())
+    const timer = window.setInterval(syncSky, 30_000)
+    document.addEventListener('visibilitychange', syncSky)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', syncSky)
+    }
+  }, [])
   const [hoveredTip, setHoveredTip] = useState(null)
   const [sceneUnavailable, setSceneUnavailable] = useState(false)
   const [lampOn, setLampOn] = useState(true)
@@ -87,6 +109,10 @@ export default function StudyRoom3D({
     setBottleTideOpen(true)
   }, [])
   const closeBottleTide = useCallback(() => setBottleTideOpen(false), [])
+  const changeCoastStage = useCallback((stage) => {
+    setHoveredTip(null)
+    onCoastStage?.(stage === 'walking' && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'bench' : stage)
+  }, [onCoastStage])
   useLayoutEffect(() => {
     renderPaused.current = showBottleTide
     updateLoopRef.current?.()
@@ -97,7 +123,7 @@ export default function StudyRoom3D({
   const houseActions = useRef(null)
   useLayoutEffect(() => {
     stateRef.current = {
-      goodScore,
+      weather, goodScore,
       isFocusMode,
       homeworkLeft,
       unlockedIds,
@@ -120,6 +146,7 @@ export default function StudyRoom3D({
       bookmarkOverlay,
       bookmarkSpot,
       houseFloor,
+      coastStage,
       greenhousePlant,
       greenhouseSeated,
       greenhouseChime,
@@ -127,10 +154,10 @@ export default function StudyRoom3D({
     onInteractRef.current = onInteractObject
     houseActions.current = { onHouseFloor, onGreenhouseSeat, onGreenhouseChime }
   }, [
-    goodScore, isFocusMode, homeworkLeft, unlockedIds, milkTeaProgress, hasMilkTeaCoupon, lampOn,
+    weather, goodScore, isFocusMode, homeworkLeft, unlockedIds, milkTeaProgress, hasMilkTeaCoupon, lampOn,
     floorLampOn, candleOn, vinylSpinning, cameraView, studyPhase, deskLamp, notebookOpen, notebookUnread, decor,
     visitorView, visitorActive, visitorWaving, visitorCup, windowOverlay, bookmarkOverlay, bookmarkSpot, onInteractObject,
-    houseFloor, onHouseFloor, greenhousePlant, greenhouseSeated, onGreenhouseSeat, greenhouseChime, onGreenhouseChime,
+    houseFloor, onHouseFloor, coastStage, greenhousePlant, greenhouseSeated, onGreenhouseSeat, greenhouseChime, onGreenhouseChime,
   ])
   const decorStatusRef = useRef(onDecorStatus)
 
@@ -204,7 +231,9 @@ export default function StudyRoom3D({
     const { room: model, sconces, accentGlass } = createStudyModel(ROOM_W, ROOM_D, grain, connected)
     scene.add(model)
     const connector = connected ? createHouseStructure(ROOM_W, ROOM_D, grain) : null
-    const exterior = connected ? createHouseExterior(ROOM_W, ROOM_D) : null
+    const exterior = connected ? createHouseExterior(ROOM_W, ROOM_D, connector.stairExit) : null
+    const weatherField = exterior && makeCoastWeather({compact, width: ROOM_W, depth: ROOM_D, shore: exterior.shore})
+    if (weatherField) scene.add(weatherField.group)
     const upper = connected ? buildRoom({ connected: true }) : null
     const upperLights = []
     if (upper) {
@@ -1358,7 +1387,10 @@ export default function StudyRoom3D({
 
     function houseHit() {
       if (!connector) return null
-      const floor = stateRef.current.houseFloor
+      const { houseFloor: floor, coastStage: coast } = stateRef.current
+      if (coast) {
+        return coast === 'bench' && raycaster.intersectObject(exterior.bench, true).length ? 'coast-seat' : null
+      }
       if (floor === 'house') {
         const hit = raycaster.intersectObjects([connector.study, connector.greenhouse, ...connector.stairs], false)[0]
         return hit?.object.userData.houseTarget
@@ -1380,9 +1412,14 @@ export default function StudyRoom3D({
       raycaster.setFromCamera(pointer, camera)
       const roomTarget = houseHit()
       if (roomTarget) {
-        const tips = { study: '去一楼书房', greenhouse: '去二楼花房', stairs: '楼梯 · 切换楼层', seat: '沙发 · 坐下看看天窗', 'bottle-tide': '窗边小海 · 走近看看', chime: stateRef.current.visitorView ? '风铃 · 留下一声' : '风铃 · 听一下' }
+        const tips = { study: '去一楼书房', greenhouse: '去二楼花房', stairs: '楼梯 · 切换楼层', seat: '沙发 · 坐下看看天窗', 'bottle-tide': '窗边小海 · 走近看看', 'coast-seat': '长椅 · 坐下回望小屋', chime: stateRef.current.visitorView ? '风铃 · 留下一声' : '风铃 · 听一下' }
         renderer.domElement.style.cursor = 'pointer'
         setHoveredTip({ actionId: roomTarget, tip: tips[roomTarget] })
+        return
+      }
+      if (stateRef.current.coastStage) {
+        renderer.domElement.style.cursor = ''
+        setHoveredTip(null)
         return
       }
       if (stateRef.current.houseFloor === 'house' || stateRef.current.houseFloor === 'greenhouse') {
@@ -1413,6 +1450,10 @@ export default function StudyRoom3D({
       raycaster.setFromCamera(pointer, camera)
       const roomTarget = houseHit()
       const floor = stateRef.current.houseFloor
+      if (stateRef.current.coastStage) {
+        if (roomTarget === 'coast-seat') changeCoastStage('seated')
+        return
+      }
       if (roomTarget === 'seat') return houseActions.current.onGreenhouseSeat?.()
       if (roomTarget === 'chime') return houseActions.current.onGreenhouseChime?.()
       if (roomTarget === 'bottle-tide') return openBottleTide()
@@ -1455,6 +1496,9 @@ export default function StudyRoom3D({
 
     let lastView
     let lastFloor
+    let lastCoastStage
+    let walkElapsed = 0
+    const walkPoint = new THREE.Vector2()
     let lastSeated
     let lastPlant
     let desiredFov = camera.fov
@@ -1527,6 +1571,7 @@ export default function StudyRoom3D({
         vinylSpinning: isVinylSpinning,
         cameraView: view,
         houseFloor: floor,
+        coastStage: coast,
         greenhousePlant: plant,
         greenhouseSeated: seated,
         greenhouseChime: chime,
@@ -1555,7 +1600,7 @@ export default function StudyRoom3D({
       const targetDaylight = phase ? { day: 0.95, dusk: 0.34, night: 0 }[phase] : THREE.MathUtils.clamp(score / 100, 0, 1)
       deskDim += ((phase && isLampOn ? 1 : 0) - deskDim) * ease
       const roomLight = 1 - deskDim * .53
-      const quietNight = phase === 'night' && isLampOn && (!floor || floor === 'study') && view?.id !== 'terrace'
+      const quietNight = phase === 'night' && isLampOn && (!floor || floor === 'study') && view?.id !== 'terrace' && !coast
       nightMix += ((quietNight ? 1 : 0) - nightMix) * ease
       if (nightMix < .001 && !quietNight) nightMix = 0
       const ambientLight = roomLight * (1 - .61 * nightMix)
@@ -1563,7 +1608,9 @@ export default function StudyRoom3D({
       const shadeRefresh = catMoved || catShadowParts !== cat.group.children.length ||
         deskTeaChanged || hwLeft !== lastHomeworkLeft || !painted
       daylight += (targetDaylight - daylight) * ease
-      if (view?.id === 'terrace' && (!floor || floor === 'study')) outdoor.update(reduced ? 0 : t, daylight)
+      const terraceWeather = view?.id === 'terrace' && (!floor || floor === 'study') && !coast
+      const kind = stateRef.current.weather
+      if (terraceWeather) outdoor.update(reduced ? 0 : t, daylight, connected ? WEATHER[kind].cover : 0)
       scene.fog.color.lerpColors(nightFog, dawnFog, daylight)
       dirLight.color.lerpColors(nightDir, dawnDir, daylight)
       dirLight.intensity = (.87 + daylight * .94) * ambientLight
@@ -1572,7 +1619,7 @@ export default function StudyRoom3D({
       hemiLight.groundColor.setHex(0x77698a)
       scene.environmentIntensity = (.38 + daylight * .21) * roomLight * (1 - .37 * nightMix)
       if (coastFill) {
-        const coastView = floor === 'house'
+        const coastView = floor === 'house' || Boolean(coast)
         coastFill.visible = coastView
         if (coastView) {
           const twilight = 1 - daylight
@@ -1585,6 +1632,8 @@ export default function StudyRoom3D({
           scene.environmentIntensity = .51 + daylight * .10
         }
       }
+      weatherField?.update(kind, floor === 'house' || coast ? 'shore' : terraceWeather ? 'terrace' : null,
+        t, daylight, reduced, scene.fog, dirLight, hemiLight)
       for (const sconce of sconces) sconce.intensity = (3.8 - daylight * 2.7) * secondaryLight
       accentGlass.emissiveIntensity = (1.13 - daylight * .77) * secondaryLight
       showcaseLightA.intensity = showcaseLightB.intensity = 2.4 * (1 - .93 * nightMix)
@@ -1761,26 +1810,37 @@ export default function StudyRoom3D({
       }
 
       // 9. 相机预设平滑过渡
-      if (view !== lastView || floor !== lastFloor || seated !== lastSeated || activeUnlock.startTime !== lastUnlockTs ||
+      if (view !== lastView || floor !== lastFloor || coast !== lastCoastStage || seated !== lastSeated || activeUnlock.startTime !== lastUnlockTs ||
         cameraNeedsFit || (view?.id === 'cat' && catMoved)) {
         const preset = view?.id ?? 'overview'
-        const terrace = preset === 'terrace' && (!floor || floor === 'study')
+        const terrace = preset === 'terrace' && (!floor || floor === 'study') && !coast
         outdoor.setVisible(terrace)
         model.visible = !terrace
         if (connector) connector.structure.visible = !terrace
-        if (exterior) exterior.group.visible = floor === 'house'
+        if (exterior) exterior.group.visible = floor === 'house' || Boolean(coast)
+        controls.enabled = !coast
         controls.maxDistance = floor === 'house' ? 58 : 35
         desiredFov = preset === 'overview' || floor === 'house' ? 34 : 38
         renderer.shadowMap.needsUpdate = true
         const newUnlock = activeUnlock.startTime !== lastUnlockTs
         lastView = view
         lastFloor = floor
+        if (coast === 'walking' && coast !== lastCoastStage) walkElapsed = 0
+        lastCoastStage = coast
         lastSeated = seated
         lastUnlockTs = activeUnlock.startTime
         cameraNeedsFit = false
         userDragging = false
 
-        if (floor === 'house') {
+        if (coast === 'seated') {
+          desiredCamPos.copy(exterior.seatedView)
+          desiredTarget.set(-.92, 3.28, .25)
+          desiredFov = Math.max(46, THREE.MathUtils.radToDeg(2 * Math.atan(.56 / camera.aspect)))
+        } else if (coast) {
+          desiredCamPos.copy(exterior.benchView)
+          desiredTarget.copy(exterior.benchFocus)
+          desiredFov = 41
+        } else if (floor === 'house') {
           desiredCamPos.set(15.8, 11.45, 23.6)
           desiredTarget.set(-.28, 3.30, .69)
           // Center the front-right beach and leave a margin below the display base.
@@ -1845,9 +1905,19 @@ export default function StudyRoom3D({
           : floor === 'greenhouse' && seated ? THREE.MathUtils.clamp(.84 / camera.aspect, 1, 1.4)
           : preset === 'overview' ? THREE.MathUtils.clamp(1.22 / camera.aspect, .94, 1.52)
           : THREE.MathUtils.clamp(1.15 / camera.aspect, 1, 1.35)
-        desiredCamPos.sub(desiredTarget).multiplyScalar(fitScale).add(desiredTarget)
+        if (!coast) desiredCamPos.sub(desiredTarget).multiplyScalar(fitScale).add(desiredTarget)
       }
 
+      if (coast === 'walking') {
+        const duration = 6
+        walkElapsed += sinceFrame
+        const progress = Math.min(walkElapsed / duration, 1)
+        exterior.walk.getPointAt(THREE.MathUtils.smoothstep(progress, 0, 1), walkPoint)
+        const endBlend = THREE.MathUtils.smoothstep(progress, .72, 1)
+        desiredCamPos.set(walkPoint.x + 1.05, 3.05, walkPoint.y + 4.75).lerp(exterior.benchView, endBlend)
+        desiredTarget.set(walkPoint.x + .64, .47, walkPoint.y - .43).lerp(exterior.benchFocus, endBlend)
+        if (reduced || progress === 1) onCoastStage?.((current) => current === 'walking' ? 'bench' : current)
+      }
       if (!userDragging) {
         camera.position.lerp(desiredCamPos, cameraBlend)
         controls.target.lerp(desiredTarget, cameraBlend)
@@ -1858,7 +1928,7 @@ export default function StudyRoom3D({
       }
       if (upper) {
         const settled = controls.target.distanceToSquared(desiredTarget) < .024
-        const showUpper = floor !== 'study' || (connector.structure.visible && !settled)
+        const showUpper = Boolean(coast) || floor !== 'study' || (connector.structure.visible && !settled)
         const showLower = floor !== 'greenhouse' || !settled
         if (upper.group.visible !== showUpper || room.visible !== showLower) {
           upper.group.visible = showUpper
@@ -1873,7 +1943,8 @@ export default function StudyRoom3D({
         lastHomeworkLeft = hwLeft
       }
 
-      controls.update()
+      if (coast) camera.lookAt(controls.target)
+      else controls.update()
       if (settings.windowOverlay || settings.bookmarkOverlay) {
         camera.updateMatrixWorld()
         if (settings.windowOverlay) positionOverlay(windowOverlayRef.current, windowPoint)
@@ -1954,7 +2025,6 @@ export default function StudyRoom3D({
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown)
       renderer.domElement.removeEventListener('pointerup', handlePointerUp)
       controls.dispose()
-      exterior?.dispose()
 
       if (upper) {
         upper.dispose()
@@ -1987,20 +2057,50 @@ export default function StudyRoom3D({
         container.removeChild(renderer.domElement)
       }
     }
-  }, [openBottleTide])
+  }, [openBottleTide, changeCoastStage, onCoastStage])
 
+  const coastAction = {
+    walking: [Footprints, '直接到长椅', 'bench'],
+    bench: [Armchair, '坐下回望小屋', 'seated'],
+    seated: [ArrowLeft, '返回小屋', null],
+  }[coastStage] || [Footprints, '沿海散步', 'walking']
+  const [CoastIcon, coastLabel, nextCoastStage] = coastAction
   return (
     <div className="study-model relative w-full h-full select-none"
-      data-floor={houseFloor} data-light={studyPhase ?? (goodScore < 40 ? 'night' : 'day')}>
+      data-floor={coastStage ? 'house' : houseFloor} data-coast={coastStage}
+      data-weather={outdoors ? weather : undefined} data-light={studyPhase ?? (goodScore < 40 ? 'night' : 'day')}>
       <div className="study-model-sky" aria-hidden="true">
         <span /><div className="house-clouds"><i /><i /><i /><i /></div>
         <div className="house-horizon"><i /><i /><i /><i /><i /></div>
       </div>
+      {isShore && <div className="coast-weather-sky" aria-hidden="true" />}
       <div ref={containerRef} className="relative w-full h-full" role="region" aria-label={houseFloor ? '互动 3D 取寒小屋' : '互动 3D 书房'}
         data-webgl={modelReady ? 'ready' : undefined} />
+      {modelReady && outdoors && <label className="coast-weather-sign" title="每四小时随小屋换天，也可以暂时试一种">
+        <WeatherIcon aria-hidden="true" />
+        <span>{WEATHER[weather].name}</span><small>{localSky === 'auto' ? '小屋天气' : '本机预览'} ▾</small>
+        <select aria-label="小屋天气" value={localSky} onChange={event => setLocalSky(event.target.value)}>
+          <option value="auto">跟随小屋 · {WEATHER[sharedSky].name}</option>
+          {Object.entries(WEATHER).map(([key, { name }]) => <option key={key} value={key}>预览 · {name}</option>)}
+        </select>
+      </label>}
       {sceneUnavailable && (
         <div data-lamp-lit={studyPhase && deskLamp ? true : undefined} className="room-fallback absolute inset-0 grid place-items-center px-6 text-center text-sm text-[#F4DCC4]">
           3D 场景暂不可用，手账、专注与兑换仍可使用。
+        </div>
+      )}
+
+      {modelReady && onCoastStage && (houseFloor === 'house' || houseFloor === 'study') && (
+        <div className={`absolute right-3 z-20 flex items-center gap-2 sm:right-5 ${coastStage ? 'bottom-3 sm:bottom-5' : 'top-4 sm:top-[4.5rem]'}`}>
+          <span className="sr-only" role="status">
+            {coastStage === 'walking' ? '正沿着贝壳石径散步' : coastStage === 'bench' ? '到了灯塔旁的长椅' : coastStage === 'seated' ? '坐在长椅上回望小屋' : ''}
+          </span>
+          <button type="button" className="coast-action" onClick={() => changeCoastStage(nextCoastStage)}>
+            <CoastIcon className="size-4" aria-hidden="true" />{coastLabel}
+          </button>
+          {(coastStage === 'walking' || coastStage === 'bench') && (
+            <button type="button" className="coast-action coast-action-quiet" onClick={() => changeCoastStage(null)}>返回小屋</button>
+          )}
         </div>
       )}
 

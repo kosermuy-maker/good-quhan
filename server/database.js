@@ -41,6 +41,7 @@ const rules = {
     equipDecor: (a) => (a.id === null || text(a.id, 64)) && text(a.slot, 64),
   },
   admin: {
+    setPointsFrozen: (a) => typeof a.frozen === 'boolean',
     adjustPoints: (a) => typeof a.delta === 'number' && giftAmount(Math.abs(a.delta)) && text(a.reason, 120),
     sendGift: (a) => giftAmount(a.min) && giftAmount(a.max) && a.min <= a.max && text(a.message, 120),
     addShopItem: ({ item }) => item && text(item.name, 60) && text(item.subtitle, 120) && giftAmount(item.cost),
@@ -61,6 +62,10 @@ function nextRoom(current, action, { now, id, draw, timeZone }) {
   const { state, gifts } = current
 
   switch (action.type) {
+    case 'setPointsFrozen':
+      // An explicit desired state (never a toggle). Persist its receipt even for a no-op
+      // so retrying an old request cannot reverse a newer decision. Same CAS as spending.
+      return { next: { state: { ...state, pointsFrozen: action.frozen }, gifts }, details: {} }
     case 'syncRoomRewards':
     case 'findWeekly':
     case 'drawBloomMoon':
@@ -213,6 +218,7 @@ export function ownerRoomView(response, supportsFocusPause) {
   const { state } = response
   return { ...response, serverTime: Date.now(), state: {
     ...state,
+    pointsFrozen: state.pointsFrozen === true,
     ...(!supportsFocusPause && isFocusPaused(state.focusSession) ? { focusSession: null } : {}),
     shopItems: currentShopPrices(state.shopItems),
     roomRewards: roomRewardsView(state),

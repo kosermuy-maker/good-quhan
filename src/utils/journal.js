@@ -73,6 +73,8 @@ export function getRewardProgress(points, item) {
   }
 }
 
+export const FROZEN_POINTS_MESSAGE = '积分已冻结，暂时不能花分。已攒积分和礼券都在。'
+
 export function changePoints(state, delta, reason, entry, earnedDelta = Math.max(0, delta), limitHistory = true) {
   if (!delta) return state
   const history = [{ ...entry, delta, reason }, ...state.history]
@@ -239,6 +241,7 @@ export function applyJournalAction(state, action, {
       }, { delta: reward })
     }
     case 'buyDecor': {
+      if (state.pointsFrozen === true) return { error: FROZEN_POINTS_MESSAGE }
       const item = DECOR_ITEMS.find(({ id }) => id === action.id)
       if (!item || item.limited) return { error: '没有找到这件装扮。' }
       if (ownsDecor(state.decor, item)) return { error: '这件装扮已经拥有了。' }
@@ -260,6 +263,7 @@ export function applyJournalAction(state, action, {
       return result({ ...state, decor: { owned: state.decor?.owned ?? [], equipped } })
     }
     case 'redeem': {
+      if (state.pointsFrozen === true) return { error: FROZEN_POINTS_MESSAGE }
       const item = currentShopPrices(state.shopItems).find((product) => product.id === action.id)
       if (!item || state.points < item.cost) return { error: '当前积分不足，或这张礼券已下架。' }
       const reward = item.isMystery
@@ -273,6 +277,7 @@ export function applyJournalAction(state, action, {
     }
     case 'draw':
     case 'drawStarlight': {
+      if (state.pointsFrozen === true) return { error: FROZEN_POINTS_MESSAGE }
       const legacy = action.type === 'draw'
       const cost = legacy ? LEGACY_STARLIGHT_COST : GACHA_COST
       if (state.points < cost) return { error: `当前积分不足，攒够 ${cost} 分就能抽卡。` }

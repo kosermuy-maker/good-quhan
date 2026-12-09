@@ -17,7 +17,7 @@ function sheet(positions, colors, triangles, colorSize = 3) {
   return geometry
 }
 
-export function createHouseExterior(width, depth) {
+export function createHouseExterior(width, depth, stairExit) {
   const group = new T.Group()
   group.name = 'Glasswater promenade'
   group.visible = false
@@ -69,6 +69,7 @@ export function createHouseExterior(width, depth) {
     object.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), axis.normalize())
   }
 
+  let water
   const terrainProfile = { land: [], sea: [] }
   for (const [side, columns] of [['land', 68], ['sea', 46]]) {
     const rows = 100
@@ -112,6 +113,7 @@ export function createHouseExterior(width, depth) {
     const surface = mesh(sheet(positions, colors, indices), material)
     surface.name = isSea ? 'Turquoise shallows' : 'Ochre sand'
     surface.receiveShadow = !isSea
+    if (isSea) water = surface
   }
 
   // Layered finish on the diorama edge: pale strata on land with a teal
@@ -202,24 +204,37 @@ export function createHouseExterior(width, depth) {
   block(doorX + .01, -.33, front + .43, 1.23, .20, .42, 0xd1b4a3, .043)
   block(doorX + .10, -.48, front + .68, 1.13, .13, .39, tintedStone, .042)
   const lightZ = front - 3.29, lightX = coast(lightZ) + .23
+  const benchZ = front + .75, benchX = coast(benchZ) - .64
   const walk = new T.SplineCurve([
-    [1.38, front + .89], [2.40, front + 1.18], [3.66, front + 1.16], [4.70, front + .70],
-    [5.38, front + .08], [5.63, front - 1.06], [5.98, front - 2.33], [lightX - .49, lightZ + .13],
+    [stairExit.x + .22, stairExit.z + .42], [-.48, front + 1.04], [.48, front + 1.15],
+    [1.38, front + .89], [2.40, front + 1.18], [3.66, front + 1.16], [4.70, front + .86],
+    [benchX - .49, benchZ + .24],
   ].map(([x, z]) => new T.Vector2(x, z)))
+  const beaconPath = new T.SplineCurve([
+    [benchX - .49, benchZ + .24], [5.46, front + .08], [5.63, front - .83],
+    [lightX - 1.23, lightZ + .64], [lightX - .49, lightZ + .13],
+  ].map(([x, z]) => new T.Vector2(x, z)))
+  block(stairExit.x + .21, -.10, stairExit.z + .29, .63, .21, .50, cream, .044)
+  block(stairExit.x + .27, -.32, stairExit.z + .57, .71, .22, .40, tintedStone, .044)
   const pose = new T.Object3D()
-  const pavers = new T.InstancedMesh(new RoundedBoxGeometry(.32, .096, .38, 1, .036), standard(0xffffff), 46)
+  const trailSections = [[walk, 23], [beaconPath, 11]]
+  const paverCount = trailSections.reduce((count, [, steps]) => count + steps * 2, 0)
+  const pavers = new T.InstancedMesh(new RoundedBoxGeometry(.32, .096, .38, 1, .036), standard(0xffffff).clone(), paverCount)
   const shellTints = [0xd5b9aa, 0xcdbcab, 0xf0d6b5, 0xe6c1a9, 0xe3cdb9, 0xbbaaaa]
-  for (let i = 0; i < 23; i++) for (let side = 0; side < 2; side++) {
-    const index = i * 2 + side, t = (i + .11 + side * .32) / 23
-    const pos = walk.getPointAt(t), tangent = walk.getTangentAt(t)
-    const shift = (side - .5) * .37 + Math.sin(i * 3.1) * .046
-    const x = pos.x - tangent.y * shift, z = pos.y + tangent.x * shift
-    pose.position.set(x, Math.max(sandY(x, z) + .036, TIDE + .14), z)
-    pose.rotation.set(.032 * Math.sin(i * 3 + side), -Math.atan2(tangent.y, tangent.x) + .095 * Math.cos(i * 2.9 + side), .0)
-    pose.scale.set(1.10 + .14 * Math.sin(i * 1.9 + side), 1, .99 + .07 * Math.cos(i * 2.2 + side))
-    pose.updateMatrix()
-    pavers.setMatrixAt(index, pose.matrix)
-    pavers.setColorAt(index, new T.Color(shellTints[(i + side * 2) % shellTints.length]))
+  let index = 0
+  for (const [path, steps] of trailSections) {
+    for (let i = 0; i < steps; i++) for (let side = 0; side < 2; side++) {
+      const t = (i + .11 + side * .32) / steps
+      const pos = path.getPointAt(t), tangent = path.getTangentAt(t)
+      const shift = (side - .5) * .37 + Math.sin(i * 3.1) * .046
+      const x = pos.x - tangent.y * shift, z = pos.y + tangent.x * shift
+      pose.position.set(x, Math.max(sandY(x, z) + .036, TIDE + .14), z)
+      pose.rotation.set(.032 * Math.sin(i * 3 + side), -Math.atan2(tangent.y, tangent.x) + .095 * Math.cos(i * 2.9 + side), .0)
+      pose.scale.set(1.10 + .14 * Math.sin(i * 1.9 + side), 1, .99 + .07 * Math.cos(i * 2.2 + side))
+      pose.updateMatrix()
+      pavers.setMatrixAt(index, pose.matrix)
+      pavers.setColorAt(index++, new T.Color(shellTints[(i + side * 2) % shellTints.length]))
+    }
   }
   pavers.receiveShadow = true
   group.add(pavers)
@@ -277,6 +292,29 @@ export function createHouseExterior(width, depth) {
     lightX + .231, b + .136, lightZ + .332)
   door.rotation.y = .61
 
+  const bench = new T.Group()
+  bench.name = 'Coastal bench'
+  bench.position.set(benchX, sandY(benchX, benchZ), benchZ)
+  bench.rotation.y = Math.atan2(-benchX, -benchZ - .8)
+  group.add(bench)
+  const benchPart = (x, y, z, w, h, d, color) => {
+    const part = new T.Mesh(new RoundedBoxGeometry(w, h, d, 1, .027), standard(color))
+    part.position.set(x, y, z)
+    part.castShadow = true
+    part.receiveShadow = true
+    bench.add(part)
+  }
+  for (const x of [-.51, .51]) {
+    benchPart(x, .19, 0, .10, .40, .42, 0x704839)
+    benchPart(x, .48, -.18, .083, .66, .10, 0x84533d)
+  }
+  for (const z of [-.14, 0, .14]) benchPart(0, .40, z, 1.30, .075, .13, 0xbb8056)
+  for (const y of [.61, .75]) benchPart(0, y, -.19, 1.30, .11, .075, 0xc89161)
+
+  const seatedView = bench.position.clone().add(new T.Vector3(1.00, 4.95, 4.40))
+  const benchFocus = new T.Vector3(benchX + .55, .22, benchZ - .95)
+  const benchView = new T.Vector3(benchX - .5, 2.8, benchZ + 3.4)
+
   // A single warm square lamp at the bend reads like a quiet little trail.
   const lampX = width / 2 + .43, lampZ = front + 1.02
   const lampY = sandY(lampX, lampZ)
@@ -286,7 +324,7 @@ export function createHouseExterior(width, depth) {
   mesh(new T.BoxGeometry(.13, .16, .126), new T.MeshBasicMaterial({ color: 0xffd592 }), lampX, lampY + 1.18, lampZ)
   cylinder(lampX, lampY + 1.318, lampZ, .048, .139, .114, 0x85686a, 4).rotation.y = Math.PI / 4
 
-  palm(width / 2 + .48, front - .62, 1.47, -.23, -.31)
+  palm(width / 2 + .48, front - 1.12, 1.47, -.23, -.31)
   palm(width / 2 + 1.32, front - 1.31, 1.09, .19, -.10)
   palm(left + .47, back + 1.39, 1.19, -.24, .14)
 
@@ -350,5 +388,5 @@ export function createHouseExterior(width, depth) {
 
   // The parent scene disposes attached geometries and materials on unmount;
   // no asynchronous assets or separate textures belong to the shore.
-  return { group, dispose() {} }
+  return { group, walk, bench, seatedView, benchFocus, benchView, shore: { water, pavers, sandY, coast, tide: TIDE } }
 }

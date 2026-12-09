@@ -1,0 +1,39 @@
+/* Behind the transparent 3D canvas, never over the books, controls or warm lamps. */
+.coast-weather-sky {
+  position: absolute; inset: 0; pointer-events: none; overflow: hidden;
+  --veil: transparent; --bank: transparent;
+  background: linear-gradient(180deg,var(--veil),transparent 85%);
+}
+.coast-weather-sky::after {
+  content: ''; position: absolute; inset: 0 -12%;
+  background: radial-gradient(ellipse 39% 10% at 12% 43%,var(--bank),transparent 97%),
+    radial-gradient(ellipse 48% 8% at 82% 51%,var(--bank),transparent 98%),
+    radial-gradient(ellipse 40% 4% at 35% 55%,var(--bank),transparent 100%);
+}
+[data-weather='cloud'] .coast-weather-sky { --veil: #7994a680; --bank: #f3efe4a1; }
+[data-weather='mist'] .coast-weather-sky { --veil: #b6c6c4aa; --bank: #e5eee5ea; }
+[data-weather='rain'] .coast-weather-sky { --veil: #425d7999; --bank: #8eacbea3; }
+[data-weather='snow'] .coast-weather-sky { --veil: #c7d6e5ce; --bank: #e6eaf5c9; }
+[data-light='night'] .coast-weather-sky { opacity: .66; }
+[data-weather='sun'] .coast-weather-sky { display: none; }
+[data-weather='mist'] .study-model-sky > span,
+[data-weather='rain'] .study-model-sky > span { opacity: .16; }
+@media (prefers-reduced-motion:no-preference) {
+  [data-weather='mist'] .coast-weather-sky::after,
+  [data-weather='cloud'] .coast-weather-sky::after {
+    animation: drift-watch-bank 27s ease-in-out infinite alternate;
+  }
+}
+@keyframes drift-watch-bank { from { transform: translateX(-3%); } to { transform: translateX(4%); } }
+.coast-weather-sign {
+  position: absolute; top: 8.65rem; left: .75rem; z-index: 15;
+  display: inline-flex; align-items: center; gap: .35rem; padding: .3rem .52rem;
+  min-height: 2rem; color: #f5f2dd; background: #253b43eb;
+  border: 1px solid #d2dfcb7d; border-radius: 4px 9px 4px 9px;
+  box-shadow: 0 2px 7px #182c3e36; font-size: .75rem; line-height: 1;
+}
+.coast-weather-sign small { color: #d6ddc6; font-size: .63rem; }
+.coast-weather-sign svg { width: .9rem; height: .9rem; color: #f7d897; }
+.coast-weather-sign select { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; font-size: 1rem; }
+.coast-weather-sign:focus-within { outline: 2px solid #ffdd9a; outline-offset: 3px; }
+@media (min-width:640px) { .coast-weather-sign { left:1.25rem; } }
