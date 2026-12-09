@@ -508,17 +508,28 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
   const nightHill = new THREE.Color(0x1a1c30)
   const dawnHill = new THREE.Color(0x8c7f88)
 
+  const marineNight = new THREE.Color(0x52627c)
+  const marineDay = new THREE.Color(0xacc4d0)
+  const marine = new THREE.Color()
   return {
     setVisible(visible) { world.visible = visible },
-    update(t, blend) {
+    update(t, blend, cover = 0) {
       // 1. 360° 天空穹顶昼夜平滑渐变
       skyUniforms.uTopColor.value.lerpColors(nightTop, dawnTop, blend)
       skyUniforms.uMidColor.value.lerpColors(nightMid, dawnMid, blend)
       skyUniforms.uHorizonColor.value.lerpColors(nightHor, dawnHor, blend)
       skyUniforms.uGlowColor.value.lerpColors(nightGlow, dawnGlow, blend)
 
+      marine.lerpColors(marineNight, marineDay, blend)
+      skyUniforms.uTopColor.value.lerp(marine, cover * .53)
+      skyUniforms.uMidColor.value.lerp(marine, cover * .58)
+      skyUniforms.uHorizonColor.value.lerp(marine, cover * .44)
+      skyUniforms.uGlowColor.value.multiplyScalar(1 - cover * .82)
+      celestialGroup.visible = cover < .65
+      cloudsGroup.scale.setScalar(1 - cover * .13)
+
       // 2. 繁星在夜晚轻闪，天亮渐隐
-      starMat.opacity = Math.max(0, (1 - blend * 1.15) * (0.72 + Math.sin(t * 1.8) * 0.14))
+      starMat.opacity = Math.max(0, (1 - blend * 1.15) * (0.72 + Math.sin(t * 1.8) * 0.14)) * (1 - cover)
       stars.rotation.y = t * 0.006
 
       // 3. 明月/晨日缓缓升降并柔和呼吸

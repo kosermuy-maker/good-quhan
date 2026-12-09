@@ -58,6 +58,14 @@ export default function StudyAdmin({ snapshot, dispatch, onLock, timeZone, loadO
         {tab === 'controls' && (
           <>
             <p role="status" className="text-sm text-[#843E3B]">{feedback}</p>
+            <form className={card} onSubmit={(event) => submit(event, () => ({
+              type: 'setPointsFrozen', frozen: !snapshot.state.pointsFrozen,
+            }), snapshot.state.pointsFrozen ? '积分已解冻，可以正常使用。' : '积分已冻结，余额已保留。')}>
+              <h2 className="font-serif-cn text-lg font-semibold">积分冰封</h2>
+              <p className="text-sm">{snapshot.state.pointsFrozen ? '❄ 积分已冻结' : '积分可正常使用'} · 余额 {snapshot.state.points} 分</p>
+              <p className="text-xs leading-relaxed text-[#695C54]">只暂停花积分。专注、攒分、已得礼券和免费抽取照常；解冻不会重置余额。</p>
+              <button type="submit" className={button} disabled={busy}>{snapshot.state.pointsFrozen ? '解冻积分' : '冻结积分'}</button>
+            </form>
             <form className={card} onSubmit={(event) => submit(event, (data) => ({
               type: 'adjustPoints', delta: Number(data.get('points')) * Number(data.get('direction')), reason: data.get('reason'),
             }), '积分已调整。')}>

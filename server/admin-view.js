@@ -10,6 +10,7 @@ export function studyView(role, response, supportsFocusPause) {
     ...publicResponse,
     state: {
       points,
+      pointsFrozen: response.state.pointsFrozen === true,
       history: history.slice(0, 12).map(({ id, time, timestamp, reason, delta }) => ({ id, time, timestamp, reason, delta })),
       checkins: { total: checkins.length, recent: [...checkins].sort().reverse().slice(0, 8) },
       completedDailyTasks: Object.entries(completedDailyTasks)

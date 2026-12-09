@@ -12,6 +12,7 @@ import { getTodayStr, playCuteSound } from './utils/storage'
 import { canUseCoupon, getRewardProgress } from './utils/journal'
 import StudyGifts from './components/StudyGifts'
 import StudyNotes from './components/StudyNotes'
+import PointsSeal from './components/PointsSeal'
 import StudyDecor from './components/StudyDecor'
 import { DECOR_ITEMS } from './data/decor'
 import TomorrowGoal from './components/TomorrowGoal'
@@ -75,6 +76,7 @@ export default function App({
   const [decorStatus, setDecorStatus] = useState('loading')
   const [deskLamp, setDeskLamp] = useState(false)
   const [floor, setFloor] = useState(() => requestGreenhouse ? initialHouseView() : 'study')
+  const [coastStage, setCoastStage] = useState(null)
   const [greenhousePlant, setGreenhousePlant] = useState(null)
   const [greenhouseChime, setGreenhouseChime] = useState(null)
   const chimeButtonRef = useRef(null)
@@ -120,10 +122,12 @@ export default function App({
   const [cameraView, setCameraView] = useState({ id: 'overview' })
   const cameraPreset = cameraView.id
   const setCameraPreset = useCallback((id) => {
+    setCoastStage(null)
     setFloor('study')
     setCameraView({ id })
   }, [])
   const chooseFloor = useCallback((next) => {
+    setCoastStage(null)
     setFloor(next)
     setCameraView({ id: 'overview' })
     setSeated(false)
@@ -397,7 +401,7 @@ export default function App({
         }`}
       >
         {/* 左侧主舞台：沉浸式 3D 微缩暖光书房 */}
-        <div className={`relative w-full lg:h-full lg:flex-1 shrink-0 overflow-hidden ${requestGreenhouse && floor === 'house' ? 'h-[70dvh]' : 'h-[46dvh]'} ${activeTab === 'decor' ? 'max-lg:sticky max-lg:top-0 max-lg:z-30' : ''}`}
+        <div className={`relative w-full lg:h-full lg:flex-1 shrink-0 overflow-hidden ${requestGreenhouse && (floor === 'house' || coastStage) ? 'h-[70dvh]' : 'h-[46dvh]'} ${activeTab === 'decor' ? 'max-lg:sticky max-lg:top-0 max-lg:z-30' : ''}`}
           data-study-phase={onLock ? phase : undefined}>
           <Suspense fallback={<div className="room-fallback absolute inset-0" aria-hidden="true" />}>
             <StudyRoom3D
@@ -411,6 +415,8 @@ export default function App({
               cameraView={cameraView}
               houseFloor={requestGreenhouse ? floor : undefined}
               onHouseFloor={chooseFloor}
+              coastStage={coastStage}
+              onCoastStage={setCoastStage}
               greenhousePlant={greenhousePlant}
               greenhouseSeated={seated}
               onGreenhouseSeat={onSeat}
@@ -423,8 +429,8 @@ export default function App({
               visitorActive={visitorActive}
               visitorWaving={visitorWaving}
               visitorCup={Boolean(visitorCup)}
-              windowOverlay={!upstairs && windowOverlay}
-              bookmarkOverlay={!upstairs && bookmarkOverlay}
+              windowOverlay={!upstairs && !coastStage && windowOverlay}
+              bookmarkOverlay={!upstairs && !coastStage && bookmarkOverlay}
               bookmarkSpot={bookmarkSpot}
               decor={roomDecor}
               onDecorStatus={setDecorStatus}
@@ -432,14 +438,14 @@ export default function App({
             />
           </Suspense>
 
-          {!upstairs && trialItem && decorStatus === 'ready' && <button type="button" aria-label="退出试摆" onClick={() => previewDecor(null)}
+          {!upstairs && !coastStage && trialItem && decorStatus === 'ready' && <button type="button" aria-label="退出试摆" onClick={() => previewDecor(null)}
             className="absolute left-3 top-32 z-20 flex min-h-9 items-center gap-2 rounded-full bg-[#3F302D]/90 px-3 text-xs text-[#FFF4E2]">
             <span>试摆 · {trialItem.name}</span><span className="border-l border-white/30 pl-2">退出</span>
           </button>}
           {requestGreenhouse && <div className="absolute left-3 top-[5.4rem] z-20 sm:left-5">
             <HouseFloorNav floor={floor} onChange={chooseFloor} />
           </div>}
-          {onLock && !upstairs && (
+          {onLock && !upstairs && !coastStage && (
             <button type="button" aria-pressed={deskLamp} onClick={toggleDeskLamp}
               className="absolute right-3 top-20 z-20 flex min-h-11 sm:top-4 items-center gap-2 rounded-full bg-[#FFF3DE] px-3 text-sm font-medium text-[#49332A] focus-visible:ring-2 focus-visible:ring-[#D9A96D]">
               <LampDesk className="size-4" aria-hidden="true" />{deskLamp ? '关闭台灯' : '点亮台灯'}
@@ -459,12 +465,12 @@ export default function App({
                 QUHAN ATELIER · 3D STUDY
               </p>
               <h1 className="font-serif-cn text-sm font-semibold tracking-wide mt-1 leading-none">
-                {floor === 'house' && requestGreenhouse ? '取寒小屋' : upstairs ? '月光花房' : '邪恶驱寒净化书房'}
+                {(floor === 'house' && requestGreenhouse) || coastStage ? '取寒小屋' : upstairs ? '月光花房' : '邪恶驱寒净化书房'}
               </h1>
             </div>
           </div>
 
-          {!upstairs && (availableMilkTea || milkTeaProgress) && (
+          {!upstairs && !coastStage && (availableMilkTea || milkTeaProgress) && (
             <button
               type="button"
               onClick={availableMilkTea ? openMilkTeaWallet : openShop}
@@ -473,12 +479,12 @@ export default function App({
               data-ready={Boolean(availableMilkTea) || milkTeaProgress?.missing === 0}
             >
               <CupSoda className="size-4" aria-hidden="true" />
-              <span>{availableMilkTea ? '查看奶茶券' : milkTeaProgress.missing ? `距奶茶券 ${milkTeaProgress.missing} 分` : '奶茶券可兑换'}</span>
+              <span>{availableMilkTea ? '查看奶茶券' : milkTeaProgress.missing ? `距奶茶券 ${milkTeaProgress.missing} 分` : state.pointsFrozen ? '积分已冻 · 查看进度' : '奶茶券可兑换'}</span>
             </button>
           )}
 
           {/* 3D 镜头预设切换器 */}
-          {!upstairs && floor !== 'house' && <div className="absolute bottom-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-0.5 sm:bottom-5 sm:left-5 sm:gap-1.5 p-1 rounded-full backdrop-blur-md bg-[#18161F]/75 border border-white/10 text-[#E7DFD3]">
+          {!upstairs && !coastStage && floor !== 'house' && <div className="absolute bottom-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-0.5 sm:bottom-5 sm:left-5 sm:gap-1.5 p-1 rounded-full backdrop-blur-md bg-[#18161F]/75 border border-white/10 text-[#E7DFD3]">
             <span className="hidden sm:inline pl-2.5 pr-1 text-[10px] tracking-widest uppercase text-[#C69C6D] flex items-center gap-1">
               <Eye className="w-3 h-3" />
               视角
@@ -507,6 +513,7 @@ export default function App({
 
         {/* 右侧悬浮磨砂玻璃控制台（横版主交互区） */}
         <aside className="relative z-20 w-full lg:w-[440px] xl:w-[470px] lg:h-full flex flex-col bg-[#FAF8F5]/94 backdrop-blur-xl border-t lg:border-t-0 lg:border-l border-[#E7E2DA] shadow-[-20px_0_50px_-20px_rgba(20,16,24,0.28)]">
+          {onLock && <PointsSeal frozen={state.pointsFrozen === true} points={state.points} />}
           {requestGreenhouse && <div className={upstairs ? 'house-greenhouse-panel' : undefined}>
             <Greenhouse role="owner" request={requestGreenhouse} active={upstairs} onPlant={setGreenhousePlant}
               seated={seated} onSeat={onSeat} rewards={rewards} dispatch={dispatch}
@@ -625,7 +632,7 @@ export default function App({
             )}
             {onLock && activeTab === 'notes' && <StudyNotes role="owner" notes={notes} readThrough={notesReadThrough}
               hasOlderNotes={hasOlderNotes} loadOlderNotes={loadOlderNotes} dispatch={dispatch} timeZone={timeZone} />}
-            {onLock && activeTab === 'decor' && <StudyDecor points={state.points} decor={state.decor}
+            {onLock && activeTab === 'decor' && <StudyDecor frozen={state.pointsFrozen} points={state.points} decor={state.decor}
               preview={decorPreview} onPreview={previewDecor} dispatch={dispatch} sceneStatus={decorStatus} compensation={rewards?.compensation} />}
             {activeTab === 'home' && (
               <HomeTab
@@ -655,10 +662,11 @@ export default function App({
                 onCancel={(id) => transact({ type: 'cancelFocus', id })}
               />
             )}
-            {activeTab === 'shop' && rewards && <MoonPuzzle rewards={rewards} points={state.points}
+            {activeTab === 'shop' && rewards && <MoonPuzzle frozen={state.pointsFrozen} rewards={rewards} points={state.points}
               dispatch={dispatch} openWallet={() => setActiveTab('wallet')} />}
             {activeTab === 'shop' && (
               <ShopTab
+                frozen={state.pointsFrozen}
                 points={state.points}
                 shopItems={state.shopItems}
                 onRedeem={handleRedeem}

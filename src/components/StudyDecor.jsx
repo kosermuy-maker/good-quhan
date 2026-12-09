@@ -4,7 +4,7 @@ import { DECOR_ITEMS, DECOR_SLOTS, ownsDecor } from '../data/decor'
 
 const button = 'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm disabled:opacity-50'
 
-export default function StudyDecor({ points, decor, preview, onPreview, dispatch, sceneStatus, compensation }) {
+export default function StudyDecor({ frozen, points, decor, preview, onPreview, dispatch, sceneStatus, compensation }) {
   const [pending, setPending] = useState(false)
   const [feedback, setFeedback] = useState('')
   const [ownedOnly, setOwnedOnly] = useState(false)
@@ -31,7 +31,7 @@ export default function StudyDecor({ points, decor, preview, onPreview, dispatch
     <section className="space-y-4 rounded-2xl border border-[#E7D8CC] bg-[#FFF8EE] p-4 text-[#49332A]">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 font-serif-cn text-lg font-semibold"><Armchair className="size-5" aria-hidden="true" /> 房间装扮</h2>
-        <span className="rounded-full border border-[#E0CDB4] px-2.5 py-1 text-xs">可用 {points} 分</span>
+        <span className="rounded-full border border-[#E0CDB4] px-2.5 py-1 text-xs">{frozen ? '冰封余额' : '可用'} {points} 分</span>
       </header>
       <div className="flex flex-wrap items-center justify-between gap-2 border-y border-[#E8D7C3] py-2">
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={ownedOnly}
@@ -72,9 +72,9 @@ export default function StudyDecor({ points, decor, preview, onPreview, dispatch
                   </button>
                 ) : (
                   <button type="button" aria-label={`购买 ${item.name}`} className={button + ' bg-[#664B3B] text-white'}
-                    disabled={pending || points < item.cost}
+                    disabled={frozen || pending || points < item.cost}
                     onClick={() => update({ type: 'buyDecor', id: item.id }, `已购入「${item.name}」，可以摆放了。`)}>
-                    {points < item.cost ? `还差 ${item.cost - points} 分` : `购买 · ${item.cost} 分`}
+                    {frozen ? '积分已冻结' : points < item.cost ? `还差 ${item.cost - points} 分` : `购买 · ${item.cost} 分`}
                   </button>
                 )}
               </div>

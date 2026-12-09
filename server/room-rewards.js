@@ -1,6 +1,6 @@
 import { DECOR_ITEMS, ownsDecor } from '../src/data/decor.js'
 import { MOON_CARD_DAYS, MOON_DRAW_COST, WEEKLY_FINDINGS, moonPrize } from '../src/data/roomRewards.js'
-import { changePoints, formatJournalTime, makeCoupon } from '../src/utils/journal.js'
+import { FROZEN_POINTS_MESSAGE, changePoints, formatJournalTime, makeCoupon } from '../src/utils/journal.js'
 import { studyPhase, studyWeek } from '../src/utils/studyClock.js'
 
 export function newRoomRewards() {
@@ -44,6 +44,7 @@ export function updateRoomRewards(state, action, { now, id, draw, timeZone }) {
     if (bloomDraw && rewards.bloomGiftUsed) return { error: '花开礼物已经用过了。' }
     if (!bloomDraw && !rewards.free && !action.allowPoints) return { error: '免费券已用完。本次未扣积分。' }
     const cost = bloomDraw || rewards.free ? 0 : MOON_DRAW_COST
+    if (cost && next.pointsFrozen === true) return { error: FROZEN_POINTS_MESSAGE }
     if (next.points < cost) return { error: '当前积分不足。' }
     const days = moonPrize(draw(0, 99))
     const total = rewards.days + days

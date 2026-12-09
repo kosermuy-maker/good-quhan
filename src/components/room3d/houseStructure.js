@@ -185,5 +185,5 @@ export function createHouseStructure(width, depth, grain) {
     hitArea((startX + landing.x) / 2, 1.28, landing.z, startX - landing.x, 2.46, 1.19, 'stairs'),
     hitArea(landing.x, 3.33, (landing.z + endZ) / 2, 1.17, 2.6, landing.z - endZ, 'stairs'),
   ]
-  return { structure, cap, study, greenhouse, stairs }
+  return { structure, cap, study, greenhouse, stairs, stairExit: { x: startX, z: landing.z } }
 }

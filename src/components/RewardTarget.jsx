@@ -2,7 +2,7 @@ import { ArrowUpRight, CupSoda } from 'lucide-react'
 import { DAILY_POINTS_TARGET } from '../data/presets'
 import { getRewardProgress } from '../utils/journal'
 
-export default function RewardTarget({ points, item, onAction, actionLabel, disabled = false }) {
+export default function RewardTarget({ frozen, points, item, onAction, actionLabel, disabled = false }) {
   const { missing, percent } = getRewardProgress(points, item)
 
   return (
@@ -12,7 +12,7 @@ export default function RewardTarget({ points, item, onAction, actionLabel, disa
         <div className="min-w-0 flex-1">
           <h2 className="font-serif-cn text-base font-semibold text-[#312013]">奶茶券进度</h2>
           <p className="mt-0.5 text-xs text-[#745840]">
-            {missing ? `还差 ${missing} 分 · 按每日 ${DAILY_POINTS_TARGET} 分，约 ${Math.ceil(missing / DAILY_POINTS_TARGET)} 天` : '积分已攒够，可以兑换了'}
+            {missing ? `还差 ${missing} 分 · 按每日 ${DAILY_POINTS_TARGET} 分，约 ${Math.ceil(missing / DAILY_POINTS_TARGET)} 天` : frozen ? '积分已攒够，解冻后可兑换' : '积分已攒够，可以兑换了'}
           </p>
         </div>
         <span className="whitespace-nowrap text-sm font-semibold tabular-nums text-[#60452D]">
@@ -30,7 +30,7 @@ export default function RewardTarget({ points, item, onAction, actionLabel, disa
         <div style={{ width: `${percent}%` }} />
       </div>
       <div className="mt-3 flex items-center justify-between gap-2">
-        <span className="text-xs text-[#745840]">可用积分 <strong className="tabular-nums">{points}</strong></span>
+        <span className="text-xs text-[#745840]">{frozen ? '冰封余额' : '可用积分'} <strong className="tabular-nums">{points}</strong></span>
         <button
           type="button"
           onClick={onAction}

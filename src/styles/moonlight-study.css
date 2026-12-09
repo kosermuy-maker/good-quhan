@@ -170,3 +170,26 @@
   top: 13%;
 }
 .study-model[data-floor='house'][data-light='day'] .study-model-sky span { display: none; }
+
+.coast-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  min-height: 2.75rem;
+  padding: .4rem .75rem;
+  border: 1px solid #e1b98f;
+  border-radius: 999px;
+  background: #fff0db;
+  color: #4a3429;
+  font-size: .875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 2px 12px #25192c38;
+  cursor: pointer;
+}
+
+.coast-action:hover { background: #ffe5c5; }
+.coast-action-quiet { background: #2d2535; color: #fff0db; }
+.coast-action-quiet:hover { background: #413448; }
+.coast-action:focus-visible { outline: 2px solid #f7c887; outline-offset: 2px; }

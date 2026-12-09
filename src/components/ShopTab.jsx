@@ -17,7 +17,7 @@ const ITEM_ICONS = {
   badge: Sparkles,
 }
 
-export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw, onGachaReveal }) {
+export default function ShopTab({ frozen, points, shopItems, onRedeem, onGachaDraw, onGachaReveal }) {
   const [confirmItem, setConfirmItem] = useState(null)
   const [redeeming, setRedeeming] = useState(false)
   const [gachaStage, setGachaStage] = useState('idle')
@@ -29,7 +29,7 @@ export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw, onGa
   useEffect(() => () => clearTimeout(drawTimer.current), [])
 
   const handleConfirm = async () => {
-    if (!confirmItem || redeeming) return
+    if (frozen || !confirmItem || redeeming) return
     setRedeeming(true)
     await onRedeem(confirmItem.id)
     setConfirmItem(null)
@@ -37,7 +37,7 @@ export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw, onGa
   }
 
   const handleStartGacha = async () => {
-    if (points < GACHA_COST || drawing.current) return
+    if (frozen || points < GACHA_COST || drawing.current) return
     drawing.current = true
     setGachaStage('drawing')
     const result = await onGachaDraw()
@@ -61,11 +61,11 @@ export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw, onGa
     <div className="space-y-5 pb-6">
       {milkTea && (
         <RewardTarget
-          points={points}
+          frozen={frozen} points={points}
           item={milkTea}
           onAction={() => setConfirmItem(milkTea)}
-          actionLabel={points >= milkTea.cost ? '兑换奶茶券' : '攒分中'}
-          disabled={points < milkTea.cost}
+          actionLabel={frozen ? '积分已冻结' : points >= milkTea.cost ? '兑换奶茶券' : '攒分中'}
+          disabled={frozen || points < milkTea.cost}
         />
       )}
 
@@ -78,7 +78,7 @@ export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw, onGa
           </div>
           <div className="text-right">
             <span className="font-serif-display text-2xl font-medium text-[#F6F0E6] tabular-nums">{points}</span>
-            <span className="block text-[9px] tracking-[0.18em] uppercase text-[#A8A0B8]">可用积分</span>
+            <span className="block text-[9px] tracking-[0.18em] uppercase text-[#A8A0B8]">{frozen ? '冰封余额' : '可用积分'}</span>
           </div>
         </div>
 
@@ -89,16 +89,16 @@ export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw, onGa
         <div className="mt-4 flex items-center gap-2.5">
           <button
             type="button"
-            disabled={points < GACHA_COST}
+            disabled={frozen || points < GACHA_COST}
             onClick={handleStartGacha}
             className={`flex-1 py-3 px-4 rounded-xl text-xs font-semibold tracking-wide transition flex items-center justify-center gap-1.5 cursor-pointer ${
-              points >= GACHA_COST
+              !frozen && points >= GACHA_COST
                 ? 'bg-gradient-to-r from-[#D6B07B] via-[#E8C996] to-[#C69C6D] text-[#14121A] shadow-md active:scale-[0.98]'
                 : 'bg-white/10 text-[#7A738A] cursor-not-allowed'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
-            {points >= GACHA_COST ? `消耗 ${GACHA_COST} 积分 · 抽取立体闪卡` : `还差 ${GACHA_COST - points} 积分即可抽卡`}
+            {frozen ? '积分已冻结' : points >= GACHA_COST ? `消耗 ${GACHA_COST} 积分 · 抽取立体闪卡` : `还差 ${GACHA_COST - points} 积分即可抽卡`}
           </button>
         </div>
 
@@ -198,10 +198,10 @@ export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw, onGa
 
                     <button
                       type="button"
-                      disabled={!canAfford}
+                      disabled={frozen || !canAfford}
                       onClick={() => setConfirmItem(item)}
                       className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-medium transition cursor-pointer flex items-center gap-1 ${
-                        canAfford
+                        !frozen && canAfford
                           ? isDark
                             ? 'bg-[#D6B07B] text-[#14121A] hover:bg-[#e2be8b] active:scale-95'
                             : 'bg-[#1C1917] text-[#FAF8F5] hover:bg-[#292524] active:scale-95'
@@ -210,7 +210,7 @@ export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw, onGa
                           : 'bg-white/60 text-[#A8A29E] cursor-not-allowed'
                       }`}
                     >
-                      {canAfford ? (
+                      {frozen ? '积分已冻结' : canAfford ? (
                         <>
                           解锁兑换
                           <ArrowRight className="w-3 h-3" />
@@ -237,6 +237,7 @@ export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw, onGa
             <p className="text-xs text-[#78716C] mt-2 leading-relaxed">
               消耗 <span className="font-semibold text-[#1C1917]">{confirmItem.cost} 积分</span>，礼券将收入珍藏卡册。
             </p>
+            {frozen && <p role="status" className="mt-2 text-xs text-[#3d6578]">积分已冻结，无法兑换。</p>}
             {points < confirmItem.cost && <p role="status" className="mt-2 text-xs text-[#9F4655]">余额已更新，还差 {confirmItem.cost - points} 分。</p>}
             <div className="flex gap-2.5 mt-5">
               <button
@@ -250,7 +251,7 @@ export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw, onGa
               <button
                 type="button"
                 onClick={handleConfirm}
-                disabled={redeeming || points < confirmItem.cost}
+                disabled={frozen || redeeming || points < confirmItem.cost}
                 className="flex-1 py-2.5 rounded-xl bg-[#1C1917] text-[#FAF8F5] text-xs font-medium cursor-pointer"
               >
                 立即解锁
@@ -316,7 +317,7 @@ export default function ShopTab({ points, shopItems, onRedeem, onGachaDraw, onGa
                   >
                     收下闪卡
                   </button>
-                  {points >= GACHA_COST && (
+                  {!frozen && points >= GACHA_COST && (
                     <button
                       type="button"
                       onClick={handleStartGacha}
