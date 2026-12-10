@@ -31,7 +31,7 @@ export default function StudyDecor({ frozen, points, decor, preview, onPreview, 
     <section className="space-y-4 rounded-2xl border border-[#E7D8CC] bg-[#FFF8EE] p-4 text-[#49332A]">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 font-serif-cn text-lg font-semibold"><Armchair className="size-5" aria-hidden="true" /> 房间装扮</h2>
-        <span className="rounded-full border border-[#E0CDB4] px-2.5 py-1 text-xs">{frozen ? '冰封余额' : '可用'} {points} 分</span>
+        <span className="rounded-full border border-[#E0CDB4] px-2.5 py-1 text-xs">可用 {points} 分</span>
       </header>
       <div className="flex flex-wrap items-center justify-between gap-2 border-y border-[#E8D7C3] py-2">
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={ownedOnly}

@@ -1,3 +1,4 @@
+import { availablePoints, isFullHold } from '../utils/frost'
 import React, { useState } from 'react'
 import {
   CalendarDays,
@@ -73,7 +74,7 @@ export default function HomeTab({
 
   return (
     <div className="space-y-5 pb-6">
-      {milkTea && <RewardTarget frozen={state.pointsFrozen} points={state.points} item={milkTea} onAction={onOpenShop} actionLabel={state.pointsFrozen ? '查看奖品' : '去兑换'} />}
+      {milkTea && <RewardTarget frozen={isFullHold(state)} points={availablePoints(state)} item={milkTea} onAction={onOpenShop} actionLabel={isFullHold(state) ? '查看奖品' : '去兑换'} />}
       {/* 精简高定状态卡（无2D小人，视觉重心留给3D书房） */}
       <section
         className={`rounded-[24px] p-5 transition-all duration-700 border ${

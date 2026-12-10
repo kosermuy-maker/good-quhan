@@ -3,7 +3,7 @@ import { Check, Copy, X, CupSoda, CakeSlice, Feather, Package, Gift, Utensils, S
 import RotatableCard3D from './RotatableCard3D'
 import Modal from './Modal'
 import { GAME_FUND_GAMES, GAME_FUND_ITEM_ID } from '../data/presets'
-import { canUseCoupon } from '../utils/journal'
+import { ownVoucher } from '../utils/frost'
 
 const ITEM_ICONS = {
   cup: CupSoda,
@@ -24,9 +24,9 @@ export default function WalletTab({ coupons, history, onUseCoupon, initialCoupon
   const [game, setGame] = useState('')
   const [usingCoupon, setUsingCoupon] = useState(false)
 
-  const unusedCoupons = coupons.filter(canUseCoupon)
+  const unusedCoupons = coupons.filter(ownVoucher)
   const usedCoupons = coupons.filter((coupon) => coupon.used)
-  const collectibles = coupons.filter((coupon) => !coupon.used && !canUseCoupon(coupon))
+  const collectibles = coupons.filter((coupon) => !coupon.used && !ownVoucher(coupon))
   const archive = subTab === 'used' ? usedCoupons : collectibles
   const featuredCoupon = unusedCoupons.find((coupon) => coupon.uid === selectedUid) ?? unusedCoupons[0]
   const choosingGame = confirmCoupon?.itemId === GAME_FUND_ITEM_ID
@@ -70,7 +70,7 @@ export default function WalletTab({ coupons, history, onUseCoupon, initialCoupon
       {/* 分段切换 */}
       <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[#F2EEE8]/90 border border-[#E7E2DA]">
         {[
-          { id: 'unused', label: `可用 (${unusedCoupons.length})` },
+          { id: 'unused', label: `持有 (${unusedCoupons.length})` },
           { id: 'used', label: `已用 (${usedCoupons.length})` },
           { id: 'collectibles', label: `收藏 (${collectibles.length})` },
           { id: 'history', label: '积分明细' },
@@ -106,6 +106,7 @@ export default function WalletTab({ coupons, history, onUseCoupon, initialCoupon
                   3D COLLECTIBLE VAULT · 珍藏闪卡展台
                 </p>
 
+                {featuredCoupon.frozen && <p className="mx-auto mb-3 w-fit rounded-full border border-[#a2c5d0] bg-[#e7f5f8] px-3 py-1 text-xs text-[#21485c]">❄ 暂时封存 · 礼券仍在你的卡册</p>}
                 <RotatableCard3D key={featuredCoupon.uid} coupon={featuredCoupon} autoSpin />
 
                 <div className="mt-5 pt-4 border-t border-[#EFEBE5] flex items-center justify-between gap-3">
@@ -117,13 +118,14 @@ export default function WalletTab({ coupons, history, onUseCoupon, initialCoupon
                   </div>
                   <button
                     type="button"
+                    disabled={featuredCoupon.frozen}
                     onClick={() => {
                       setGame('')
                       setConfirmCoupon(featuredCoupon)
                     }}
                     className="shrink-0 px-4 py-2.5 rounded-xl bg-[#1C1917] hover:bg-[#292524] text-[#FAF8F5] text-xs font-medium active:scale-95 transition cursor-pointer"
                   >
-                    核销兑现此卡
+                    {featuredCoupon.frozen ? '解冻后可使用' : '核销兑现此卡'}
                   </button>
                 </div>
               </div>
@@ -171,7 +173,7 @@ export default function WalletTab({ coupons, history, onUseCoupon, initialCoupon
                             isSelected ? 'bg-[#C69C6D] text-[#18161F] font-semibold' : 'bg-[#F5F1EB] text-[#9C7A54]'
                           }`}
                         >
-                          {isSelected ? '展示中' : '查看'}
+                          {c.frozen ? '❄ 暂时封存' : isSelected ? '展示中' : '查看'}
                         </span>
                       </button>
                     )

@@ -1,3 +1,4 @@
+import { availablePoints, heldPoints, isFullHold } from './utils/frost'
 import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import confetti from 'canvas-confetti'
 import { Sparkles, Timer, ShoppingBag, Ticket, Volume2, VolumeX, KeyRound, Eye, CupSoda, BookOpen, LampDesk, Armchair, Coffee, Mail } from 'lucide-react'
@@ -190,7 +191,7 @@ export default function App({
 
   const milkTea = state.shopItems.find((item) => item.id === 'milk-tea')
   const availableMilkTea = state.coupons.find((coupon) => coupon.itemId === 'milk-tea' && canUseCoupon(coupon))
-  const milkTeaProgress = getRewardProgress(state.points, milkTea)
+  const milkTeaProgress = getRewardProgress(availablePoints(state), milkTea)
   const unlocked3DIds = useMemo(
     () => SHOWCASE_ITEMS.filter((id) => state.coupons.some((coupon) => coupon.itemId === id)),
     [state.coupons],
@@ -492,7 +493,7 @@ export default function App({
               data-ready={Boolean(availableMilkTea) || milkTeaProgress?.missing === 0}
             >
               <CupSoda className="size-4" aria-hidden="true" />
-              <span>{availableMilkTea ? '查看奶茶券' : milkTeaProgress.missing ? `距奶茶券 ${milkTeaProgress.missing} 分` : state.pointsFrozen ? '积分已冻 · 查看进度' : '奶茶券可兑换'}</span>
+              <span>{availableMilkTea ? '查看奶茶券' : milkTeaProgress.missing ? `距奶茶券 ${milkTeaProgress.missing} 分` : isFullHold(state) ? '积分已冻 · 查看进度' : '奶茶券可兑换'}</span>
             </button>
           )}
 
@@ -526,7 +527,7 @@ export default function App({
 
         {/* 右侧悬浮磨砂玻璃控制台（横版主交互区） */}
         <aside className="relative z-20 w-full lg:w-[440px] xl:w-[470px] lg:h-full flex flex-col bg-[#FAF8F5]/94 backdrop-blur-xl border-t lg:border-t-0 lg:border-l border-[#E7E2DA] shadow-[-20px_0_50px_-20px_rgba(20,16,24,0.28)]">
-          {onLock && <PointsSeal frozen={state.pointsFrozen === true} points={state.points} />}
+          {onLock && <PointsSeal held={heldPoints(state)} points={state.points} />}
           {requestGreenhouse && <div className={upstairs ? 'house-greenhouse-panel' : undefined}>
             <Greenhouse role="owner" request={requestGreenhouse} active={upstairs} onPlant={setGreenhousePlant}
               seated={seated} onSeat={onSeat} rewards={rewards} dispatch={dispatch}
@@ -650,7 +651,7 @@ export default function App({
               hasOlderNotes={hasOlderNotes} loadOlderNotes={loadOlderNotes} dispatch={dispatch} timeZone={timeZone} />}
             {onLock && activeTab === 'inbox' && <PointsInbox letters={state.pointsMail ?? []}
               frozen={state.pointsFrozen === true} points={state.points} dispatch={dispatch} />}
-            {onLock && activeTab === 'decor' && <StudyDecor frozen={state.pointsFrozen} points={state.points} decor={state.decor}
+            {onLock && activeTab === 'decor' && <StudyDecor frozen={isFullHold(state)} points={availablePoints(state)} decor={state.decor}
               preview={decorPreview} onPreview={previewDecor} dispatch={dispatch} sceneStatus={decorStatus} compensation={rewards?.compensation} />}
             {activeTab === 'home' && (
               <HomeTab
@@ -680,12 +681,12 @@ export default function App({
                 onCancel={(id) => transact({ type: 'cancelFocus', id })}
               />
             )}
-            {activeTab === 'shop' && rewards && <MoonPuzzle frozen={state.pointsFrozen} rewards={rewards} points={state.points}
+            {activeTab === 'shop' && rewards && <MoonPuzzle frozen={isFullHold(state)} rewards={rewards} points={availablePoints(state)}
               dispatch={dispatch} openWallet={() => setActiveTab('wallet')} />}
             {activeTab === 'shop' && (
               <ShopTab
-                frozen={state.pointsFrozen}
-                points={state.points}
+                frozen={isFullHold(state)}
+                points={availablePoints(state)}
                 shopItems={state.shopItems}
                 onRedeem={handleRedeem}
                 onGachaDraw={handleGachaDraw}

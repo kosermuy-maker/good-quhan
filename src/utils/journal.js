@@ -1,3 +1,4 @@
+import { availablePoints, ownVoucher, spendError } from './frost.js'
 import { CHECK_IN_POINTS, currentShopPrices, DAILY_FORTUNES, DEFAULT_DAILY_TASKS, FOCUS_MODES, GACHA_COST, GAME_FUND_GAMES, GAME_FUND_ITEM_ID, MYSTERY_REWARDS } from '../data/presets.js'
 import { generateCouponCode, getInitialState, getTodayStr } from './storage.js'
 import { focusDeadline, isFocusPaused } from './focusTimer.js'
@@ -62,7 +63,7 @@ export const GACHA_RARITY_PERCENT = Object.fromEntries(['SSR', 'SR', 'R'].map((r
 ))
 
 export function canUseCoupon(coupon) {
-  return !coupon.used && coupon.redeemable !== false && coupon.itemId !== 'lucky-pts'
+  return ownVoucher(coupon) && coupon.frozen !== true
 }
 
 export function getRewardProgress(points, item) {
@@ -72,8 +73,6 @@ export function getRewardProgress(points, item) {
     percent: Math.min(100, Math.max(0, (points / item.cost) * 100)),
   }
 }
-
-export const FROZEN_POINTS_MESSAGE = '积分已冻结，暂时不能花分。已攒积分和礼券都在。'
 
 export function changePoints(state, delta, reason, entry, earnedDelta = Math.max(0, delta), limitHistory = true) {
   if (!delta) return state
@@ -157,7 +156,7 @@ export function applyJournalAction(state, action, {
       if (completed.includes(task.id) === action.done) return null
       const awards = state.dailyTaskAwards[today] ?? {}
       const delta = action.done ? task.points : -(awards[task.id] ?? LEGACY_TASK_AWARDS[task.id])
-      if (state.points + delta < 0) return { error: '余额不足，暂时无法撤回这条已入账的契约。' }
+      if (delta < 0 && availablePoints(state) + delta < 0) return { error: '余额不足，暂时无法撤回这条已入账的契约。' }
       return result({
         ...changePoints(state, delta, `${action.done ? '完成契约' : '撤回契约'}：${task.title}`, entry, delta),
         completedDailyTasks: {
@@ -241,10 +240,10 @@ export function applyJournalAction(state, action, {
       }, { delta: reward })
     }
     case 'buyDecor': {
-      if (state.pointsFrozen === true) return { error: FROZEN_POINTS_MESSAGE }
       const item = DECOR_ITEMS.find(({ id }) => id === action.id)
       if (!item || item.limited) return { error: '没有找到这件装扮。' }
       if (ownsDecor(state.decor, item)) return { error: '这件装扮已经拥有了。' }
+      if (spendError(state, item.cost)) return { error: spendError(state, item.cost) }
       if (state.points < item.cost) return { error: '当前积分不足。' }
       return result({
         ...changePoints(state, -item.cost, `购买装扮：${item.name}`, entry),
@@ -263,8 +262,8 @@ export function applyJournalAction(state, action, {
       return result({ ...state, decor: { owned: state.decor?.owned ?? [], equipped } })
     }
     case 'redeem': {
-      if (state.pointsFrozen === true) return { error: FROZEN_POINTS_MESSAGE }
       const item = currentShopPrices(state.shopItems).find((product) => product.id === action.id)
+      if (item && spendError(state, item.cost)) return { error: spendError(state, item.cost) }
       if (!item || state.points < item.cost) return { error: '当前积分不足，或这张礼券已下架。' }
       const reward = item.isMystery
         ? { ...item, name: '神秘盲盒 · 已揭晓', subtitle: MYSTERY_REWARDS[Math.floor(random() * MYSTERY_REWARDS.length)] }
@@ -277,9 +276,9 @@ export function applyJournalAction(state, action, {
     }
     case 'draw':
     case 'drawStarlight': {
-      if (state.pointsFrozen === true) return { error: FROZEN_POINTS_MESSAGE }
       const legacy = action.type === 'draw'
       const cost = legacy ? LEGACY_STARLIGHT_COST : GACHA_COST
+      if (spendError(state, cost)) return { error: spendError(state, cost) }
       if (state.points < cost) return { error: `当前积分不足，攒够 ${cost} 分就能抽卡。` }
       const picked = pickGachaCard(random, legacy ? legacyGachaPool : GACHA_POOL)
       const rebate = picked.bonusPoints ?? 0
@@ -295,6 +294,7 @@ export function applyJournalAction(state, action, {
     case 'useCoupon':
     case 'useGameFund': {
       const owned = state.coupons.find((coupon) => coupon.uid === action.id)
+      if (owned?.frozen) return { error: '这张礼券暂时封存，解冻后可使用。' }
       if (!owned || !canUseCoupon(owned)) return { error: '这张礼券当前无法核销。' }
       const gameFund = owned.itemId === GAME_FUND_ITEM_ID
       if (gameFund && (action.type !== 'useGameFund' || typeof action.game !== 'string' || !Object.hasOwn(GAME_FUND_GAMES, action.game))) {
@@ -314,7 +314,7 @@ export function applyJournalAction(state, action, {
       if (!Number.isSafeInteger(action.delta) || !action.delta || !Number.isSafeInteger(state.points + action.delta)) {
         return { error: '请输入有效的整数积分。' }
       }
-      if (state.points + action.delta < 0) return { error: '当前余额不足以扣除这笔积分。' }
+      if (action.delta < 0 && availablePoints(state) + action.delta < 0) return { error: '当前可用余额不足以扣除这笔积分。' }
       return result(changePoints(state, action.delta, `特批记录 · ${action.reason}`, entry), { delta: action.delta })
     }
     case 'addShopItem':

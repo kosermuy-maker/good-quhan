@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,13 +16,16 @@ const makeInvite = () => randomBytes(32).toString('base64url')
 async function start(t) {
   const dir = mkdtempSync(join(tmpdir(), 'quhan-test-'))
   const invitations = { owner: makeInvite(), admin: makeInvite() }
+  // New role-specific entry codes for every isolated Worker. Disjoint ranges ensure the
+  // wrong-role rejection below cannot pass accidentally because the codes match.
+  const codes = { owner: String(randomInt(100, 1000)), admin: String(randomInt(1000, 10000)) }
   let bindings = {
     QUHAN_FRONTEND_ORIGIN: origin,
     QUHAN_TIME_ZONE: 'Asia/Shanghai',
     QUHAN_OWNER_INVITE_SHA256: digest(invitations.owner),
     QUHAN_ADMIN_INVITE_SHA256: digest(invitations.admin),
-    QUHAN_OWNER_ENTRY_CODE: '520',
-    QUHAN_ADMIN_ENTRY_CODE: '1314',
+    QUHAN_OWNER_ENTRY_CODE: codes.owner,
+    QUHAN_ADMIN_ENTRY_CODE: codes.admin,
   }
   let runtime = await runLocalWorker({ bindings, d1Persist: dir })
   t.after(async () => {
@@ -50,17 +53,17 @@ async function start(t) {
   }
 
   return {
-    restart, invitations, request,
+    restart, invitations, codes, request,
     database: () => runtime.getD1Database('STUDY_DB'),
-    unlock: (role) => request('/unlock', { body: { invitation: invitations[role], code: role === 'owner' ? '520' : '1314' } }),
+    unlock: (role) => request('/unlock', { body: { invitation: invitations[role], code: codes[role] } }),
     action: (session, action, requestId = randomUUID()) => request('/action', { session, body: { action, requestId } }),
   }
 }
 
 test('private credentials gate both roles; codes alone, wrong role and revoked bindings are refused', async (t) => {
-  const { restart, invitations, request, unlock, action } = await start(t)
-  assert.equal((await request('/unlock', { body: { code: '520' } })).status, 401)
-  assert.equal((await request('/unlock', { body: { invitation: invitations.owner, code: '1314' } })).status, 401)
+  const { restart, invitations, codes, request, unlock, action } = await start(t)
+  assert.equal((await request('/unlock', { body: { code: codes.owner } })).status, 401)
+  assert.equal((await request('/unlock', { body: { invitation: invitations.owner, code: codes.admin } })).status, 401)
   assert.equal((await request('/study')).status, 401)
   assert.equal((await request('/health', { requestOrigin: 'https://other.example.test' })).status, 403)
   const owner = await unlock('owner')
@@ -74,22 +77,22 @@ test('private credentials gate both roles; codes alone, wrong role and revoked b
   assert.equal((await action(admin.session, { type: 'checkIn' })).status, 403)
   assert.equal((await action(admin.session, { type: 'claimGift', id: 'test' })).status, 403)
   for (let attempt = 0; attempt < 5; attempt++) {
-    const result = await request('/unlock', { body: { device: admin.device, code: '520' } })
+    const result = await request('/unlock', { body: { device: admin.device, code: codes.owner } })
     assert.equal(result.status, 401)
   }
-  assert.equal((await request('/unlock', { body: { device: admin.device, code: '1314' } })).status, 429)
+  assert.equal((await request('/unlock', { body: { device: admin.device, code: codes.admin } })).status, 429)
   assert.equal((await request('/lock', { session: owner.session, method: 'POST' })).status, 200)
   assert.equal((await request('/study', { session: owner.session })).status, 401)
 
   await restart({ QUHAN_ADMIN_INVITE_SHA256: digest(makeInvite()) })
   assert.equal((await request('/study', { session: admin.session })).status, 401)
-  assert.equal((await request('/unlock', { body: { device: admin.device, code: '1314' } })).status, 401)
-  assert.equal((await request('/unlock', { body: { invitation: invitations.admin, code: '1314' } })).status, 401)
-  assert.equal((await request('/unlock', { body: { device: owner.device, code: '520' } })).role, 'owner')
+  assert.equal((await request('/unlock', { body: { device: admin.device, code: codes.admin } })).status, 401)
+  assert.equal((await request('/unlock', { body: { invitation: invitations.admin, code: codes.admin } })).status, 401)
+  assert.equal((await request('/unlock', { body: { device: owner.device, code: codes.owner } })).role, 'owner')
 })
 
 test('new room starts from zero, awards welcome once across devices, and persists scores on reopen', async (t) => {
-  const { restart, request, unlock, action } = await start(t)
+  const { restart, codes, request, unlock, action } = await start(t)
   const [first, second, admin] = await Promise.all([unlock('owner'), unlock('owner'), unlock('admin')])
   assert.equal(first.state.points, 0)
   assert.deepEqual(first.state.checkins, [])
@@ -109,7 +112,7 @@ test('new room starts from zero, awards welcome once across devices, and persist
   assert.equal((await action(admin.session, { ...adjust, delta: 31 }, id)).status, 409)
   assert.equal((await action(admin.session, { ...adjust, delta: -32 })).status, 409)
   assert.equal((await action(admin.session, { ...adjust, delta: -5 })).state.points, 25)
-  const refreshed = await request('/unlock', { body: { device: second.device, code: '520' } })
+  const refreshed = await request('/unlock', { body: { device: second.device, code: codes.owner } })
   assert.equal(refreshed.state.points, 25)
   assert.equal(refreshed.state.coupons.length, 3)
 
@@ -709,7 +712,7 @@ test('admin freezes spending, not earning or using owned gifts; thaw keeps the e
   const { pointsMail, ...frozenState } = frozen.state
   const { pointsMail: emptyInbox, ...beforeState } = before.state
   assert.deepEqual(emptyInbox, [])
-  assert.deepEqual(frozenState, { ...beforeState, pointsFrozen: true })
+  assert.deepEqual(frozenState, { ...beforeState, pointsFrozen: true, heldPoints: 750 })
   const [check] = pointsMail
   assert.equal(check.points, 750)
   assert.equal(check.note, '先歇一下')
@@ -729,7 +732,8 @@ test('admin freezes spending, not earning or using owned gifts; thaw keeps the e
   assert.ok(earned.state.points > before.state.points)
   await restart()
   assert.equal((await request('/study', { session: admin.session })).state.pointsFrozen, true)
-  const thaw = await set(admin.session, false, undefined, '留这一刻')
+  assert.equal(earned.state.heldPoints, 750)
+  const thaw = await action(admin.session, {type: 'changeHeldPoints', delta: -750, note: '留这一刻'})
   assert.equal(thaw.state.points, earned.state.points)
   assert.equal(thaw.state.pointsFrozen, false)
   assert.equal((await set(admin.session, true, key, '先歇一下')).state.pointsFrozen, false)
@@ -762,4 +766,89 @@ test('only admin can send a goodnight letter; retry and opening never change the
   const opened = await action(owner.session, { type: 'readPointsMail', id: sent.mailId })
   assert.equal(opened.state.pointsMail[0].read, true)
   assert.equal(opened.state.points, owner.state.points)
+})
+
+test('partial frost reserves only the named points and a single owned voucher', async t => {
+  const { unlock, action, request, database } = await start(t)
+  const a = (await unlock('admin')).session, owner = await unlock('owner'), o = owner.session
+  const hold = (delta, key) => action(a, { type: 'changeHeldPoints', delta }, key)
+  const vhold = (id, frozen, key) => action(a, { type: 'setVoucherHold', id, frozen }, key)
+  const first = owner.state.coupons[0]
+  const welcome = await action(o, {type: 'enterRoom'})
+  const another = welcome.state.coupons.find(c => c.itemId === first.itemId && c.uid !== first.uid)
+  assert.ok(another)
+  await action(a, {type: 'adjustPoints', delta: 240, reason: '隔离验证'})
+  assert.equal((await action(o, {type:'changeHeldPoints', delta:60})).status,403)
+  assert.equal((await action(o, {type:'setVoucherHold', id:first.uid, frozen:true})).status,403)
+  for (const delta of [0, 1.5]) assert.equal((await hold(delta)).status,400)
+  const key = randomUUID()
+  assert.equal((await hold(60,key)).state.heldPoints,60)
+  assert.equal((await hold(60,key)).state.heldPoints,60)
+  assert.equal((await hold(181)).status,409)
+  assert.equal((await hold(-61)).status,409)
+  assert.equal((await action(a,{type:'adjustPoints',delta:-181,reason:'不可扣除封存'})).status,409)
+  assert.equal((await action(o,{type:'redeem',id:'milk-tea'})).status,409)
+  assert.equal((await action(o,{type:'drawMoon',allowPoints:true})).moonCost,0)
+  const paid = await action(o,{type:'drawStarlight'})
+  assert.equal(paid.state.points,170)
+  assert.equal(paid.state.heldPoints,60)
+  const spent = await action(o,{type:'buyDecor',id:'ruby-rug'})
+  assert.equal(spent.state.points,135)
+  const earned = await action(o,{type:'checkIn'})
+  assert.ok(earned.state.points>135)
+  assert.equal(earned.state.heldPoints,60)
+  assert.equal((await hold(-20)).state.heldPoints,40)
+  const vkey=randomUUID()
+  await vhold(first.uid,true,vkey)
+  await vhold(first.uid,true,vkey)
+  let view=await request('/study',{session:o})
+  assert.equal(view.state.pointsMail.filter(x=>x.kind==='voucherFreeze').length,1)
+  assert.equal(view.state.pointsMail.find(x=>x.kind==='freeze').available,180)
+  assert.equal((await action(o,{type:'useCoupon',id:first.uid})).status,409)
+  assert.equal((await action(o,{type:'useCoupon',id:another.uid})).status,200)
+  assert.equal((await vhold(another.uid,true)).status,409)
+  await vhold(first.uid,false)
+  assert.equal((await action(o,{type:'useCoupon',id:first.uid})).status,200)
+  await hold(-40)
+  // Simulate a persisted pre-upgrade whole-wallet lock: first earning must NOT enlarge the held amount.
+  const db = await database()
+  const row = JSON.parse((await db.prepare('SELECT data FROM journal WHERE id=1').first()).data)
+  const oldBalance = row.state.points
+  row.state.pointsFrozen = true
+  delete row.state.heldPoints
+  await db.prepare('UPDATE journal SET data=?, revision=revision+1 WHERE id=1').bind(JSON.stringify(row)).run()
+  const migrated=await action(a,{type:'adjustPoints',delta:9,reason:'新积分自由可用'})
+  assert.equal(migrated.state.points,oldBalance+9)
+  assert.equal(migrated.state.heldPoints,oldBalance)
+})
+
+test('admin voucher redemption uses the same rules and exactly one receipt with no points change', async t => {
+  const { unlock, action, request, database } = await start(t)
+  const a = (await unlock('admin')).session, owner = await unlock('owner'), o = owner.session
+  const redeem = (session,id,game,key) => action(session,{type:'adminUseVoucher',id,...(game ? {game} : {})},key)
+  const c=owner.state.coupons[0], b=owner.state.coupons[1]
+  assert.equal((await redeem(o,c.uid)).status,403)
+  await action(a,{type:'setVoucherHold',id:c.uid,frozen:true})
+  assert.equal((await redeem(a,c.uid)).status,409)
+  await action(a,{type:'setVoucherHold',id:c.uid,frozen:false})
+  const key=randomUUID()
+  const race=await Promise.all([redeem(a,c.uid,undefined,key),redeem(a,c.uid,undefined,key)])
+  assert.deepEqual(race.map(x=>x.status),[200,200])
+  assert.equal((await redeem(a,c.uid)).status,409)
+  assert.equal((await action(o,{type:'useCoupon',id:c.uid})).status,409)
+  const both=await Promise.all([redeem(a,b.uid),action(o,{type:'useCoupon',id:b.uid})])
+  assert.deepEqual(both.map(x=>x.status).sort(),[200,409])
+  const db=await database()
+  const room=JSON.parse((await db.prepare('SELECT data FROM journal WHERE id=1').first()).data)
+  const game={...c,uid:randomUUID(),itemId:'game-fund-6'}, collectible={...b,uid:randomUUID(),redeemable:false}
+  room.state.coupons.push(game,collectible)
+  await db.prepare('UPDATE journal SET data=?, revision=revision+1 WHERE id=1').bind(JSON.stringify(room)).run()
+  assert.equal((await redeem(a,collectible.uid)).status,409)
+  assert.equal((await redeem(a,game.uid)).status,409)
+  assert.equal((await redeem(a,game.uid,'invalid')).status,409)
+  assert.equal((await redeem(a,game.uid,'nishuihan')).status,200)
+  const end=await request('/study',{session:o})
+  assert.equal(end.state.points,owner.state.points)
+  assert.equal(end.state.coupons.find(x=>x.uid===game.uid).game,'nishuihan')
+  assert.equal(end.state.pointsMail.filter(x=>x.kind==='voucherUsed' && x.voucherSuffix===c.code.slice(-4) && !x.game).length,1)
 })

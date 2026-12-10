@@ -30,7 +30,7 @@ export default function RewardTarget({ frozen, points, item, onAction, actionLab
         <div style={{ width: `${percent}%` }} />
       </div>
       <div className="mt-3 flex items-center justify-between gap-2">
-        <span className="text-xs text-[#745840]">{frozen ? '冰封余额' : '可用积分'} <strong className="tabular-nums">{points}</strong></span>
+        <span className="text-xs text-[#745840]">可用积分 <strong className="tabular-nums">{points}</strong></span>
         <button
           type="button"
           onClick={onAction}

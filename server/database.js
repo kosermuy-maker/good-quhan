@@ -1,4 +1,5 @@
-import { currentShopPrices } from '../src/data/presets.js'
+import { heldPoints, availablePoints, ownVoucher } from '../src/utils/frost.js'
+import { GAME_FUND_ITEM_ID, currentShopPrices } from '../src/data/presets.js'
 import { FULL_BLOOM } from '../src/data/greenhouse.js'
 import { WEEKLY_FINDINGS } from '../src/data/roomRewards.js'
 import { isFocusPaused } from '../src/utils/focusTimer.js'
@@ -12,6 +13,8 @@ import { noteJoins, noteJson, notebookPageSize, studyNotes } from './notes.js'
 const maximumGift = 10_000
 const text = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max
 const giftAmount = (value) => Number.isSafeInteger(value) && value >= 1 && value <= maximumGift
+
+const optionalNote = note => note === undefined || (typeof note === 'string' && note.length <= 120)
 
 const rules = {
   owner: {
@@ -42,6 +45,9 @@ const rules = {
     readPointsMail: (a) => text(a.id, 64),
   },
   admin: {
+    changeHeldPoints: a => Number.isSafeInteger(a.delta) && a.delta !== 0 && optionalNote(a.note),
+    adminUseVoucher: a => text(a.id, 100) && (a.game === undefined || text(a.game, 30)),
+    setVoucherHold: a => text(a.id, 100) && typeof a.frozen === 'boolean' && optionalNote(a.note),
     sendGoodnightMail: (a) => text(a.note, 240),
     setPointsFrozen: (a) => typeof a.frozen === 'boolean' &&
       (a.note === undefined || (typeof a.note === 'string' && a.note.length <= 120)),
@@ -62,7 +68,16 @@ function secureInteger(min, max) {
 }
 
 function nextRoom(current, action, { now, id, draw, timeZone }) {
-  const { state, gifts } = current
+  const { gifts } = current
+  // Capture the old all-balance lock once, before the first post-upgrade mutation.
+  // Subsequent earnings stay available and no migration touches a real account on startup.
+  const state = { ...current.state, heldPoints: heldPoints(current.state) }
+  delete state.pointsFrozen
+  const record = (nextState, details) => ({ next: { state: { ...nextState,
+    pointsMail: [{ id, sentAt: now, note: (action.note ?? '').trim(), read: false, ...details },
+      ...(state.pointsMail ?? [])].slice(0, 30) }, gifts }, details: {} })
+  const conflict = error => ({ error: { status: 409, error } })
+
 
   switch (action.type) {
     case 'sendGoodnightMail': {
@@ -71,15 +86,38 @@ function nextRoom(current, action, { now, id, draw, timeZone }) {
       }, ...(state.pointsMail ?? [])].slice(0, 30)
       return { next: { state: { ...state, pointsMail: mail }, gifts }, details: { mailId: id } }
     }
-    case 'setPointsFrozen': {
-      // An explicit desired state (never a toggle). Persist its receipt even for a no-op
-      // so retrying an old request cannot reverse a newer decision. Same CAS as spending.
-      const changed = (state.pointsFrozen === true) !== action.frozen
-      const mail = changed ? [{
-        id, kind: action.frozen ? 'freeze' : 'thaw', points: state.points,
-        sentAt: now, note: (action.note ?? '').trim(), read: false,
-      }, ...(state.pointsMail ?? [])].slice(0, 30) : state.pointsMail
-      return { next: { state: { ...state, pointsFrozen: action.frozen, pointsMail: mail }, gifts }, details: {} }
+    case 'setPointsFrozen':
+    case 'changeHeldPoints': {
+      const old = heldPoints(state)
+      // Legacy admin UI must not silently convert a partial hold into an all-or-nothing one.
+      if (action.type === 'setPointsFrozen' && old && availablePoints(state))
+        return conflict('已有分额封存，请刷新后台后按分数调整。')
+      const delta = action.type === 'changeHeldPoints' ? action.delta : (action.frozen ? state.points : 0) - old
+      if (delta > availablePoints(state) || -delta > old) return conflict('分数超出可用或已冻结额度，请核对后重试。')
+      if (!delta) return { next: { state, gifts }, details: {} }
+      const held = old + delta
+      return record({ ...state, heldPoints: held }, { kind: delta > 0 ? 'freeze' : 'thaw',
+        points: state.points, amount: Math.abs(delta), held, available: state.points - held })
+    }
+    case 'adminUseVoucher': {
+      const coupon = state.coupons.find(c => c.uid === action.id)
+      if (!coupon || !ownVoucher(coupon)) return conflict('只可核销尚未使用的礼券。')
+      const gameFund = coupon.itemId === GAME_FUND_ITEM_ID
+      if (!gameFund && action.game !== undefined) return conflict('普通礼券无需选择游戏。')
+      const used = applyJournalAction(state, {
+        type: gameFund ? 'useGameFund' : 'useCoupon', id: coupon.uid, game: action.game,
+      }, { now, id, timeZone })
+      if (!used?.coupon) return conflict(used?.error || '这张礼券不能核销。')
+      return record(used.state, { kind: 'voucherUsed', voucherName: coupon.name,
+        voucherSuffix: coupon.code?.slice(-4) || coupon.uid.slice(-6), ...(gameFund ? { game: used.coupon.game } : {}) })
+    }
+    case 'setVoucherHold': {
+      const coupon = state.coupons.find(c => c.uid === action.id)
+      if (!coupon || !ownVoucher(coupon)) return conflict('只能封存或解冻尚未使用的礼券。')
+      if ((coupon.frozen === true) === action.frozen) return { next: { state, gifts }, details: {} }
+      const coupons = state.coupons.map(c => c.uid === coupon.uid ? { ...c, frozen: action.frozen } : c)
+      return record({ ...state, coupons }, { kind: action.frozen ? 'voucherFreeze' : 'voucherThaw',
+        voucherName: coupon.name, voucherSuffix: coupon.code?.slice(-4) || coupon.uid.slice(-6) })
     }
     case 'readPointsMail': {
       const mail = state.pointsMail ?? []
@@ -240,7 +278,8 @@ export function ownerRoomView(response, supportsFocusPause) {
   const { state } = response
   return { ...response, serverTime: Date.now(), state: {
     ...state,
-    pointsFrozen: state.pointsFrozen === true,
+    pointsFrozen: heldPoints(state) > 0,
+    heldPoints: heldPoints(state),
     pointsMail: state.pointsMail ?? [],
     ...(!supportsFocusPause && isFocusPaused(state.focusSession) ? { focusSession: null } : {}),
     shopItems: currentShopPrices(state.shopItems),

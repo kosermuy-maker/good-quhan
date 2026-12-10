@@ -1,3 +1,4 @@
+import { heldPoints } from '../src/utils/frost.js'
 import { ownerRoomView } from './database.js'
 
 // Return only the room records needed by the admin console and its data view.
@@ -10,7 +11,7 @@ export function studyView(role, response, supportsFocusPause) {
     ...publicResponse,
     state: {
       points,
-      pointsFrozen: response.state.pointsFrozen === true,
+      pointsFrozen: heldPoints(response.state) > 0, heldPoints: heldPoints(response.state),
       history: history.slice(0, 12).map(({ id, time, timestamp, reason, delta }) => ({ id, time, timestamp, reason, delta })),
       checkins: { total: checkins.length, recent: [...checkins].sort().reverse().slice(0, 8) },
       completedDailyTasks: Object.entries(completedDailyTasks)
@@ -23,8 +24,8 @@ export function studyView(role, response, supportsFocusPause) {
         todayDate: focusStats.todayDate,
         todayMinutes: focusStats.todayMinutes,
       },
-      coupons: coupons.map(({ uid, itemId, name, obtainedAt, used, usedAt, redeemable, game }) => ({
-        uid, itemId, name, obtainedAt, used, usedAt, redeemable, ...(game ? { game } : {}),
+      coupons: coupons.map(({ uid, itemId, name, obtainedAt, used, usedAt, redeemable, code, frozen, game }) => ({
+        uid, itemId, name, obtainedAt, used, usedAt, redeemable, codeSuffix: code?.slice(-4), ...(frozen ? { frozen: true } : {}), ...(game ? { game } : {}),
       })),
     },
   }
