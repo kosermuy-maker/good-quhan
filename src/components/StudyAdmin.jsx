@@ -1,3 +1,4 @@
+import FrostControls from './FrostControls'
 import { useState } from 'react'
 import { giftPoints } from '../utils/giftPoints'
 import StudyNotes from './StudyNotes'
@@ -73,18 +74,7 @@ export default function StudyAdmin({ snapshot, dispatch, onLock, timeZone, loadO
         {tab === 'controls' && (
           <>
             <p role="status" className="text-sm text-[#843E3B]">{feedback}</p>
-            <form className={card} key={String(snapshot.state.pointsFrozen)} onSubmit={(event) => submit(event, (data) => ({
-              type: 'setPointsFrozen', frozen: !snapshot.state.pointsFrozen, note: String(data.get('pointsNote') ?? '').trim(),
-            }), snapshot.state.pointsFrozen ? '积分已解冻，回执已投到小屋。' : '积分已冻结，支票已投到小屋。')}>
-              <h2 className="font-serif-cn text-lg font-semibold">积分冰封</h2>
-              <p className="text-sm">{snapshot.state.pointsFrozen ? '❄ 积分已冻结' : '积分可正常使用'} · 余额 {snapshot.state.points} 分</p>
-              <p className="text-xs leading-relaxed text-[#695C54]">只暂停花积分。专注、攒分、已得礼券和免费抽取照常；解冻不会重置余额。</p>
-              <label className="block text-sm">附张纸条（选填，会放进她的收件箱）
-                <textarea name="pointsNote" maxLength={120} rows={2} className={field}
-                  placeholder={snapshot.state.pointsFrozen ? '今天是什么让你动容了？' : '想随支票留句什么？'} />
-              </label>
-              <button type="submit" className={button} disabled={busy}>{snapshot.state.pointsFrozen ? '解冻积分' : '冻结积分'}</button>
-            </form>
+            <FrostControls state={snapshot.state} submit={submit} busy={busy} />
             <form className={card} onSubmit={(event) => submit(event, (data) => ({
               type: 'adjustPoints', delta: Number(data.get('points')) * Number(data.get('direction')), reason: data.get('reason'),
             }), '积分已调整。')}>

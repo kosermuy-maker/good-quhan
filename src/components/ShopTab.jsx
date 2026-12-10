@@ -78,7 +78,7 @@ export default function ShopTab({ frozen, points, shopItems, onRedeem, onGachaDr
           </div>
           <div className="text-right">
             <span className="font-serif-display text-2xl font-medium text-[#F6F0E6] tabular-nums">{points}</span>
-            <span className="block text-[9px] tracking-[0.18em] uppercase text-[#A8A0B8]">{frozen ? '冰封余额' : '可用积分'}</span>
+            <span className="block text-[9px] tracking-[0.18em] uppercase text-[#A8A0B8]">可用积分</span>
           </div>
         </div>
 

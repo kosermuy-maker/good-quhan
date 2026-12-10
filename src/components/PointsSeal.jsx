@@ -3,24 +3,24 @@ import { Snowflake, Sun } from 'lucide-react'
 import './pointsSeal.css'
 
 // A persistent status, not a dialog. Joining an already-thawed room never replays an effect.
-export default function PointsSeal({ frozen, points }) {
-  const previous = useRef(frozen)
+export default function PointsSeal({ held, points }) {
+  const previous = useRef(held)
   const [thaw, setThaw] = useState(false)
   useEffect(() => {
-    const melting = previous.current && !frozen
-    previous.current = frozen
+    const melting = previous.current > held
+    previous.current = held
     setThaw(melting)
     if (!melting) return
     const timer = setTimeout(() => setThaw(false), 2800)
     return () => clearTimeout(timer)
-  }, [frozen])
-  const Icon = frozen ? Snowflake : Sun
+  }, [held])
+  const Icon = held && !thaw ? Snowflake : Sun
   return <div role="status" className="points-seal-slot" aria-atomic="true">
-    {(frozen || thaw) && <div className="points-seal" data-phase={frozen ? 'frost' : 'thaw'}>
+    {(held > 0 || thaw) && <div className="points-seal" data-phase={thaw ? 'thaw' : 'frost'}>
       <span className="points-seal-gem" aria-hidden="true"><Icon size={21} strokeWidth={1.6} /></span>
       <div className="points-seal-copy">
-        <strong>{frozen ? '积分已冰封' : '积分已解冻'} · {points} 分</strong>
-        <span>{frozen ? '暂停花分，攒分、用券照常。' : '冰晶融开了，又可以花分啦。'}</span>
+        <strong>可用 {points - held} 分</strong>
+        <span>{thaw ? '霜印融开 · ' : ''}冻结中 {held} 分 · 总计 {points} 分</span>
       </div>
       <span className="points-seal-stars" aria-hidden="true">✧</span>
     </div>}
