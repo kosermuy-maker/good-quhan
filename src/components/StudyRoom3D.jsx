@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Armchair, ArrowLeft, Cloud, CloudDrizzle, CloudFog, Footprints, Snowflake, Sun } from 'lucide-react'
+import { Armchair, ArrowLeft, Cloud, CloudDrizzle, CloudFog, Footprints, House, Snowflake, Sun } from 'lucide-react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
@@ -28,11 +28,14 @@ import { buildRoom } from './greenhouse/buildRoom'
 import BottleTideDialog, { BottleTideTrigger } from './BottleTideDialog'
 import { createHouseStructure } from './room3d/houseStructure'
 import { createHouseExterior } from './room3d/houseExterior'
+import { FLOWERS } from '../data/greenhouse'
 import { UPPER_FLOOR_SCALE_X, UPPER_FLOOR_Y } from '../data/moonlightHouse'
 import { WEATHER, coastWeatherAt, makeCoastWeather } from './room3d/coastalWeather'
 import '../styles/moonlight-study.css'
 import './room3d/coastalWeather.css'
 import './room3d/deskEnvelope.css'
+import './room3d/tidalBreadWindow.css'
+import './room3d/tidepoolObservatory.css'
 
 const weatherIcons = { sun: Sun, cloud: Cloud, mist: CloudFog, rain: CloudDrizzle, snow: Snowflake }
 
@@ -81,7 +84,41 @@ export default function StudyRoom3D({
   const windowOverlayRef = useRef(null)
   const bookmarkOverlayRef = useRef(null)
   const deskEnvelopeRef = useRef(null)
+  const coastActionRef = useRef(null)
   const [modelReady, setModelReady] = useState(false)
+  const [breadNear, setBreadNear] = useState(false)
+  const [breadRevealedAt, setBreadRevealedAt] = useState(null)
+  const [breadTaken, setBreadTaken] = useState(null)
+  const breadEntryRef = useRef(null)
+  const breadStepRef = useRef(null)
+  const focusBreadStep = useRef(false)
+  const atBreadWindow = breadNear && houseFloor === 'house' && !coastStage && !visitorView
+
+  const openBreadWindow = useCallback(() => {
+    setHoveredTip(null)
+    focusBreadStep.current = true
+    setBreadNear(true)
+  }, [])
+  const backFromBreadWindow = useCallback(() => {
+    focusBreadStep.current = true
+    setBreadNear(false)
+  }, [])
+  const uncoverBread = useCallback(() => {
+    const now = performance.now()
+    focusBreadStep.current = true
+    setBreadRevealedAt((previous) => previous ?? now)
+  }, [])
+  const takeBread = useCallback((index) => {
+    focusBreadStep.current = true
+    setBreadTaken((previous) => previous ?? index)
+  }, [])
+  useLayoutEffect(() => {
+    if (!atBreadWindow && breadNear) setBreadNear(false)
+    if (!modelReady || !focusBreadStep.current) return
+    focusBreadStep.current = false
+    const target = atBreadWindow ? breadStepRef.current : breadEntryRef.current
+    target?.focus({ preventScroll: true })
+  }, [atBreadWindow, breadNear, breadRevealedAt, breadTaken, modelReady])
   const [localSky, setLocalSky] = useState('auto')
   const [sharedSky, setSharedSky] = useState(() => coastWeatherAt())
   const weather = localSky === 'auto' ? sharedSky : localSky
@@ -106,6 +143,13 @@ export default function StudyRoom3D({
   const [candleOn, setCandleOn] = useState(true)
   const [vinylSpinning, setVinylSpinning] = useState(true)
   const [bottleTideOpen, setBottleTideOpen] = useState(false)
+  const [highTide, setHighTide] = useState(false)
+  const [crabHidden, setCrabHidden] = useState(false)
+  const observatoryEntry = useRef(null)
+  const observatoryHeading = useRef(null)
+  const coastFocus = useRef(null)
+  const observing = coastStage === 'observatory'
+  const toggleCrab = () => setCrabHidden(hidden => !hidden)
   const bottleTideTrigger = useRef(null)
   const renderPaused = useRef(false)
   const updateLoopRef = useRef(null)
@@ -117,8 +161,26 @@ export default function StudyRoom3D({
   const closeBottleTide = useCallback(() => setBottleTideOpen(false), [])
   const changeCoastStage = useCallback((stage) => {
     setHoveredTip(null)
+    if (stage === 'observatory') {
+      setHighTide(false)
+      setCrabHidden(false)
+    }
     onCoastStage?.(stage === 'walking' && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'bench' : stage)
   }, [onCoastStage])
+  const enterObservatory = useCallback(() => {
+    coastFocus.current = 'observatory'
+    changeCoastStage('observatory')
+  }, [changeCoastStage])
+  const leaveObservatory = () => {
+    coastFocus.current = 'bench'
+    changeCoastStage('bench')
+  }
+  useLayoutEffect(() => {
+    if (!coastFocus.current || coastFocus.current !== coastStage) return
+    coastFocus.current = null
+    const destination = observing ? observatoryHeading : observatoryEntry
+    destination.current?.focus({ preventScroll: true })
+  }, [coastStage, observing])
   useLayoutEffect(() => {
     renderPaused.current = showBottleTide
     updateLoopRef.current?.()
@@ -129,7 +191,7 @@ export default function StudyRoom3D({
   const houseActions = useRef(null)
   useLayoutEffect(() => {
     stateRef.current = {
-      weather, goodScore,
+      weather, goodScore, atBreadWindow, breadRevealedAt, breadTaken,
       isFocusMode,
       homeworkLeft,
       unlockedIds,
@@ -153,6 +215,8 @@ export default function StudyRoom3D({
       bookmarkSpot,
       houseFloor,
       coastStage,
+      highTide,
+      crabHidden,
       greenhousePlant,
       greenhouseSeated,
       greenhouseChime,
@@ -160,10 +224,10 @@ export default function StudyRoom3D({
     onInteractRef.current = onInteractObject
     houseActions.current = { onHouseFloor, onGreenhouseSeat, onGreenhouseChime }
   }, [
-    weather, goodScore, isFocusMode, homeworkLeft, unlockedIds, milkTeaProgress, hasMilkTeaCoupon, lampOn,
+    weather, goodScore, atBreadWindow, breadRevealedAt, breadTaken, isFocusMode, homeworkLeft, unlockedIds, milkTeaProgress, hasMilkTeaCoupon, lampOn,
     floorLampOn, candleOn, vinylSpinning, cameraView, studyPhase, deskLamp, notebookOpen, notebookUnread, decor,
     visitorView, visitorActive, visitorWaving, visitorCup, windowOverlay, bookmarkOverlay, bookmarkSpot, onInteractObject,
-    houseFloor, onHouseFloor, coastStage, greenhousePlant, greenhouseSeated, onGreenhouseSeat, greenhouseChime, onGreenhouseChime,
+    houseFloor, onHouseFloor, coastStage, highTide, crabHidden, greenhousePlant, greenhouseSeated, onGreenhouseSeat, greenhouseChime, onGreenhouseChime,
   ])
   const decorStatusRef = useRef(onDecorStatus)
 
@@ -238,6 +302,7 @@ export default function StudyRoom3D({
     scene.add(model)
     const connector = connected ? createHouseStructure(ROOM_W, ROOM_D, grain) : null
     const exterior = connected ? createHouseExterior(ROOM_W, ROOM_D, connector.stairExit) : null
+    const breadWindow = exterior?.breadWindow
     const weatherField = exterior && makeCoastWeather({compact, width: ROOM_W, depth: ROOM_D, shore: exterior.shore})
     if (weatherField) scene.add(weatherField.group)
     const upper = connected ? buildRoom({ connected: true }) : null
@@ -1393,11 +1458,29 @@ export default function StudyRoom3D({
 
     function houseHit() {
       if (!connector) return null
-      const { houseFloor: floor, coastStage: coast } = stateRef.current
-      if (coast) {
-        return coast === 'bench' && raycaster.intersectObject(exterior.bench, true).length ? 'coast-seat' : null
+      const { houseFloor: floor, coastStage: coast, atBreadWindow, breadRevealedAt, breadTaken, visitorView } = stateRef.current
+      if (atBreadWindow) {
+        if (breadRevealedAt === null) {
+          return raycaster.intersectObject(breadWindow.cover, true).length ? 'bread-cover' : null
+        }
+        if (breadTaken !== null) return null
+        const hit = raycaster.intersectObjects(breadWindow.pieces, true)[0]
+        if (!hit) return null
+        return hit.object.parent === breadWindow.pieces[0] ? 'bread-light' : 'bread-dark'
       }
+      if (coast === 'bench') {
+        const seat = raycaster.intersectObject(exterior.bench, true)[0]
+        const hut = raycaster.intersectObject(exterior.observatory.house, true)[0]
+        if (seat && (!hut || seat.distance <= hut.distance)) return 'coast-seat'
+        return hut ? 'coast-observatory' : null
+      }
+      if (coast === 'observatory') {
+        return !stateRef.current.highTide && exterior.observatory.reef.visible
+          && raycaster.intersectObject(exterior.observatory.crabTarget).length ? 'coast-crab' : null
+      }
+      if (coast) return null
       if (floor === 'house') {
+        if (!visitorView && raycaster.intersectObject(breadWindow.signBoard).length) return 'bread-window'
         const hit = raycaster.intersectObjects([connector.study, connector.greenhouse, ...connector.stairs], false)[0]
         return hit?.object.userData.houseTarget
       }
@@ -1418,12 +1501,12 @@ export default function StudyRoom3D({
       raycaster.setFromCamera(pointer, camera)
       const roomTarget = houseHit()
       if (roomTarget) {
-        const tips = { study: '去一楼书房', greenhouse: '去二楼花房', stairs: '楼梯 · 切换楼层', seat: '沙发 · 坐下看看天窗', 'bottle-tide': '窗边小海 · 走近看看', 'coast-seat': '长椅 · 坐下回望小屋', chime: stateRef.current.visitorView ? '风铃 · 留下一声' : '风铃 · 听一下' }
+        const tips = { 'bread-window': '潮汐面包窗 · 走近看看', 'bread-cover': '揭开木罩', 'bread-light': '浅烤吐司', 'bread-dark': '深烤吐司', study: '去一楼书房', greenhouse: '去二楼花房', stairs: '楼梯 · 切换楼层', seat: '沙发 · 坐下看看天窗', 'bottle-tide': '窗边小海 · 走近看看', 'coast-seat': '长椅 · 坐下回望小屋', 'coast-observatory': '观察屋 · 走到木栈桥', 'coast-crab': '寄居蟹 · 轻点贝壳', chime: stateRef.current.visitorView ? '风铃 · 留下一声' : '风铃 · 听一下' }
         renderer.domElement.style.cursor = 'pointer'
         setHoveredTip({ actionId: roomTarget, tip: tips[roomTarget] })
         return
       }
-      if (stateRef.current.coastStage) {
+      if (stateRef.current.coastStage || stateRef.current.atBreadWindow) {
         renderer.domElement.style.cursor = ''
         setHoveredTip(null)
         return
@@ -1458,8 +1541,14 @@ export default function StudyRoom3D({
       const floor = stateRef.current.houseFloor
       if (stateRef.current.coastStage) {
         if (roomTarget === 'coast-seat') changeCoastStage('seated')
+        if (roomTarget === 'coast-observatory') enterObservatory()
+        if (roomTarget === 'coast-crab') setCrabHidden(hidden => !hidden)
         return
       }
+      if (roomTarget === 'bread-window') return openBreadWindow()
+      if (roomTarget === 'bread-cover') return uncoverBread()
+      if (roomTarget === 'bread-light' || roomTarget === 'bread-dark') return takeBread(Number(roomTarget === 'bread-dark'))
+      if (stateRef.current.atBreadWindow) return
       if (roomTarget === 'seat') return houseActions.current.onGreenhouseSeat?.()
       if (roomTarget === 'chime') return houseActions.current.onGreenhouseChime?.()
       if (roomTarget === 'bottle-tide') return openBottleTide()
@@ -1503,6 +1592,8 @@ export default function StudyRoom3D({
     let lastView
     let lastFloor
     let lastCoastStage
+    let lastBreadNear
+    let breadReturnView
     let walkElapsed = 0
     const walkPoint = new THREE.Vector2()
     let lastSeated
@@ -1579,7 +1670,9 @@ export default function StudyRoom3D({
         vinylSpinning: isVinylSpinning,
         cameraView: view,
         houseFloor: floor,
-        coastStage: coast,
+        coastStage: coast, atBreadWindow: breadNear, breadRevealedAt, breadTaken,
+        highTide: tideIsHigh,
+        crabHidden: crabInShell,
         greenhousePlant: plant,
         greenhouseSeated: seated,
         greenhouseChime: chime,
@@ -1630,6 +1723,7 @@ export default function StudyRoom3D({
         const coastView = floor === 'house' || Boolean(coast)
         coastFill.visible = coastView
         if (coastView) {
+          exterior.flowerPath.setLight(daylight)
           const twilight = 1 - daylight
           coastFill.intensity = .28 + twilight * .39
           dirLight.color.lerp(coastSunTint, .36)
@@ -1642,6 +1736,10 @@ export default function StudyRoom3D({
       }
       weatherField?.update(kind, floor === 'house' || coast ? 'shore' : terraceWeather ? 'terrace' : null,
         t, daylight, reduced, scene.fog, dirLight, hemiLight)
+      if (exterior?.group.visible) {
+        breadWindow.update({ weather: kind, phase, daylight, time: t, now, delta, reduced, revealedAt: breadRevealedAt, taken: breadTaken })
+      }
+      exterior?.observatory.update(coast === 'observatory' && tideIsHigh, crabInShell, t, ease, reduced)
       for (const sconce of sconces) sconce.intensity = (3.8 - daylight * 2.7) * secondaryLight
       accentGlass.emissiveIntensity = (1.13 - daylight * .77) * secondaryLight
       showcaseLightA.intensity = showcaseLightB.intensity = 2.4 * (1 - .93 * nightMix)
@@ -1661,6 +1759,7 @@ export default function StudyRoom3D({
       if (upper && plant !== lastPlant) {
         lastPlant = plant
         upper.setPlant(plant?.species, plant?.level ?? 0)
+        exterior.flowerPath.setBloom(plant?.level === 4 ? plant.species : null)
         renderer.shadowMap.needsUpdate = true
       }
 
@@ -1818,7 +1917,7 @@ export default function StudyRoom3D({
       }
 
       // 9. 相机预设平滑过渡
-      if (view !== lastView || floor !== lastFloor || coast !== lastCoastStage || seated !== lastSeated || activeUnlock.startTime !== lastUnlockTs ||
+      if (view !== lastView || floor !== lastFloor || coast !== lastCoastStage || breadNear !== lastBreadNear || seated !== lastSeated || activeUnlock.startTime !== lastUnlockTs ||
         cameraNeedsFit || (view?.id === 'cat' && catMoved)) {
         const preset = view?.id ?? 'overview'
         const terrace = preset === 'terrace' && (!floor || floor === 'study') && !coast
@@ -1826,7 +1925,7 @@ export default function StudyRoom3D({
         model.visible = !terrace
         if (connector) connector.structure.visible = !terrace
         if (exterior) exterior.group.visible = floor === 'house' || Boolean(coast)
-        controls.enabled = !coast
+        controls.enabled = !coast && !breadNear
         controls.maxDistance = floor === 'house' ? 58 : 35
         desiredFov = preset === 'overview' || floor === 'house' ? 34 : 38
         renderer.shadowMap.needsUpdate = true
@@ -1839,15 +1938,36 @@ export default function StudyRoom3D({
         lastUnlockTs = activeUnlock.startTime
         cameraNeedsFit = false
         userDragging = false
+        const returningFromBread = lastBreadNear && !breadNear && floor === 'house' && !coast
+        if (breadNear && !lastBreadNear) {
+          breadReturnView = { position: camera.position.clone(), target: controls.target.clone(), fov: camera.fov }
+          // Finish any remaining orbit inertia before starting the close-up.
+          controls.enableDamping = false
+          controls.update()
+          controls.enableDamping = true
+        }
+        lastBreadNear = breadNear
 
-        if (coast === 'seated') {
+        if (breadNear) {
+          desiredCamPos.copy(compact ? breadWindow.compactView : breadWindow.view)
+          desiredTarget.copy(breadWindow.focus)
+          desiredFov = Math.max(43, THREE.MathUtils.radToDeg(2 * Math.atan(.48 / camera.aspect)))
+        } else if (returningFromBread && breadReturnView) {
+          desiredCamPos.copy(breadReturnView.position)
+          desiredTarget.copy(breadReturnView.target)
+          desiredFov = breadReturnView.fov
+        } else if (coast === 'seated') {
           desiredCamPos.copy(exterior.seatedView)
           desiredTarget.set(-.92, 3.28, .25)
           desiredFov = Math.max(46, THREE.MathUtils.radToDeg(2 * Math.atan(.56 / camera.aspect)))
+        } else if (coast === 'observatory') {
+          desiredCamPos.copy(exterior.observatory.view)
+          desiredTarget.copy(exterior.observatory.focus)
+          desiredFov = Math.max(38, THREE.MathUtils.radToDeg(2 * Math.atan(.31 / camera.aspect)))
         } else if (coast) {
           desiredCamPos.copy(exterior.benchView)
           desiredTarget.copy(exterior.benchFocus)
-          desiredFov = 41
+          desiredFov = Math.max(49, THREE.MathUtils.radToDeg(2 * Math.atan(.375 / camera.aspect)))
         } else if (floor === 'house') {
           desiredCamPos.set(15.8, 11.45, 23.6)
           desiredTarget.set(-.28, 3.30, .69)
@@ -1913,7 +2033,7 @@ export default function StudyRoom3D({
           : floor === 'greenhouse' && seated ? THREE.MathUtils.clamp(.84 / camera.aspect, 1, 1.4)
           : preset === 'overview' ? THREE.MathUtils.clamp(1.22 / camera.aspect, .94, 1.52)
           : THREE.MathUtils.clamp(1.15 / camera.aspect, 1, 1.35)
-        if (!coast) desiredCamPos.sub(desiredTarget).multiplyScalar(fitScale).add(desiredTarget)
+        if (!coast && !breadNear && !returningFromBread) desiredCamPos.sub(desiredTarget).multiplyScalar(fitScale).add(desiredTarget)
       }
 
       if (coast === 'walking') {
@@ -1951,7 +2071,7 @@ export default function StudyRoom3D({
         lastHomeworkLeft = hwLeft
       }
 
-      if (coast) camera.lookAt(controls.target)
+      if (coast || breadNear) camera.lookAt(controls.target)
       else controls.update()
       if (settings.windowOverlay || settings.bookmarkOverlay || deskEnvelopeRef.current) {
         camera.updateMatrixWorld()
@@ -2039,6 +2159,7 @@ export default function StudyRoom3D({
         upper.dispose()
         scene.remove(upper.group)
       }
+      exterior?.flowerPath.dispose()
       const resources = new Set()
       scene.traverse((object) => {
         if (object.geometry) resources.add(object.geometry)
@@ -2066,7 +2187,7 @@ export default function StudyRoom3D({
         container.removeChild(renderer.domElement)
       }
     }
-  }, [openBottleTide, changeCoastStage, onCoastStage])
+  }, [openBottleTide, changeCoastStage, enterObservatory, onCoastStage, openBreadWindow, uncoverBread, takeBread])
 
   const coastAction = {
     walking: [Footprints, '直接到长椅', 'bench'],
@@ -2074,9 +2195,21 @@ export default function StudyRoom3D({
     seated: [ArrowLeft, '返回小屋', null],
   }[coastStage] || [Footprints, '沿海散步', 'walking']
   const [CoastIcon, coastLabel, nextCoastStage] = coastAction
+  const coastControlPosition = coastStage ? 'bottom-3 right-3 sm:bottom-5'
+    : houseFloor === 'house' ? 'bottom-3 left-3 sm:bottom-auto sm:left-auto sm:top-[4.5rem]'
+    : 'right-3 top-4 sm:top-[4.5rem]'
+  const trailFlower = greenhousePlant?.level === 4 && FLOWERS[greenhousePlant.species]
   return (
     <div className="study-model relative w-full h-full select-none"
+      data-bread={atBreadWindow ? '' : undefined}
+      onKeyDown={atBreadWindow ? (event) => {
+        if (event.key === 'Escape') {
+          event.stopPropagation()
+          backFromBreadWindow()
+        }
+      } : undefined}
       data-floor={coastStage ? 'house' : houseFloor} data-coast={coastStage}
+      data-tide={observing ? (highTide ? 'high' : 'low') : undefined}
       data-weather={outdoors ? weather : undefined} data-light={studyPhase ?? (goodScore < 40 ? 'night' : 'day')}>
       <div className="study-model-sky" aria-hidden="true">
         <span /><div className="house-clouds"><i /><i /><i /><i /></div>
@@ -2099,18 +2232,77 @@ export default function StudyRoom3D({
         </div>
       )}
 
-      {modelReady && onCoastStage && (houseFloor === 'house' || houseFloor === 'study') && (
-        <div className={`absolute right-3 z-20 flex items-center gap-2 sm:right-5 ${coastStage ? 'bottom-3 sm:bottom-5' : 'top-4 sm:top-[4.5rem]'}`}>
+      {modelReady && !observing && !atBreadWindow && onCoastStage && (houseFloor === 'house' || houseFloor === 'study') && (
+        <div className={`absolute z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-end gap-2 sm:right-5 ${coastControlPosition}`}>
           <span className="sr-only" role="status">
             {coastStage === 'walking' ? '正沿着贝壳石径散步' : coastStage === 'bench' ? '到了灯塔旁的长椅' : coastStage === 'seated' ? '坐在长椅上回望小屋' : ''}
+            {coastStage && trailFlower && `。路边开着${trailFlower.name}。`}
           </span>
-          <button type="button" className="coast-action" onClick={() => changeCoastStage(nextCoastStage)}>
+          {coastStage === 'bench' && (
+            <button type="button" ref={observatoryEntry} className="coast-action tidepool-entry" onClick={enterObservatory}>
+              <House className="size-4" aria-hidden="true" />去观察屋
+            </button>
+          )}
+          <button type="button" ref={coastActionRef} className="coast-action" onClick={() => changeCoastStage(nextCoastStage)}>
             <CoastIcon className="size-4" aria-hidden="true" />{coastLabel}
           </button>
           {(coastStage === 'walking' || coastStage === 'bench') && (
-            <button type="button" className="coast-action coast-action-quiet" onClick={() => changeCoastStage(null)}>返回小屋</button>
+            <button type="button" className="coast-action coast-action-quiet" onClick={() => {
+              coastActionRef.current?.focus({ preventScroll: true })
+              changeCoastStage(null)
+            }}>返回小屋</button>
           )}
         </div>
+      )}
+
+      {modelReady && houseFloor === 'house' && !coastStage && !visitorView && (
+        atBreadWindow ? (
+          <section aria-label="潮汐面包窗" className="bread-window-controls">
+            <div className="bread-window-choices">
+              {breadRevealedAt === null ? (
+                <button type="button" ref={breadStepRef} onClick={uncoverBread}>揭开木罩</button>
+              ) : breadTaken === null ? (
+                <>
+                  <button type="button" ref={breadStepRef} onClick={() => takeBread(0)}>取浅烤吐司</button>
+                  <button type="button" onClick={() => takeBread(1)}>取深烤吐司</button>
+                </>
+              ) : (
+                <p ref={breadStepRef} tabIndex={-1}>盘里还留着一片{breadTaken === 0 ? '深' : '浅'}烤吐司。</p>
+              )}
+            </div>
+            <button type="button" className="bread-window-back" onClick={backFromBreadWindow}>
+              <ArrowLeft size={15} aria-hidden="true" />返回刚才的视角
+            </button>
+          </section>
+        ) : (
+          <button type="button" ref={breadEntryRef} className="coast-action bread-window-entry" onClick={openBreadWindow}>潮汐面包窗</button>
+        )
+      )}
+
+      {modelReady && observing && (
+        <section className="tidepool-panel" aria-labelledby="tidepool-heading">
+          <div className="tidepool-panel-heading">
+            <h2 id="tidepool-heading" ref={observatoryHeading} tabIndex={-1}>潮间带观察屋</h2>
+            <button type="button" className="tidepool-back" onClick={leaveObservatory}>
+              <ArrowLeft className="size-4" aria-hidden="true" />回到长椅
+            </button>
+          </div>
+          <div className="tidepool-panel-actions">
+            <div className="tidepool-level" role="group" aria-label="潮汐预览">
+              <button type="button" aria-pressed={!highTide} onClick={() => setHighTide(false)}>退潮</button>
+              <button type="button" aria-pressed={highTide} onClick={() => {
+                setHighTide(true)
+                setHoveredTip(null)
+              }}>涨潮</button>
+            </div>
+            {!highTide && (
+              <button type="button" className="tidepool-crab" onClick={toggleCrab}>
+                {crabHidden ? '让寄居蟹探头' : '轻点寄居蟹'}
+              </button>
+            )}
+          </div>
+          <p role="status">{highTide ? '浪花拍到了木桩。' : crabHidden ? '寄居蟹缩回了壳里。' : '礁石露出水面，水洼边有一只寄居蟹。'}</p>
+        </section>
       )}
 
       {houseFloor === 'greenhouse' && <BottleTideTrigger triggerRef={bottleTideTrigger} onClick={openBottleTide} />}

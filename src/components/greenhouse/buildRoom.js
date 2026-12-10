@@ -1,13 +1,10 @@
 import * as T from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import daisyUrl from '../../assets/greenhouse-daisy.glb?url'
-import hyacinthUrl from '../../assets/greenhouse-hyacinth.glb?url'
 import { STUDY_STAIR } from '../../data/studyStair'
 import { createWindowTideBottle } from './windowTideBottle'
+import { loadBloom } from './bloomModels'
 
-const bloomModels = { daisy: daisyUrl, hyacinth: hyacinthUrl }
 const planterSoilHeight = .448
 
 const palette = {
@@ -542,13 +539,12 @@ export function buildRoom({ connected = false } = {}) {
     activePlant = { species, level }
     plant.clear()
     if (!species || !level) return
-    const modelUrl = level === 4 && bloomModels[species]
-    if (modelUrl) {
+    if (level === 4) {
       const selection = activePlant
       if (!blooms.has(species)) {
-        blooms.set(species, import('three/addons/libs/meshopt_decoder.module.js')
-          .then(({ MeshoptDecoder }) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(modelUrl))
-          .then(({ scene }) => {
+        blooms.set(species, loadBloom(species)
+          .then((scene) => {
+            if (!scene) return null
             scene.name = `greenhouse-bloom-${species}`
             scene.position.y = planterSoilHeight
             scene.traverse((node) => {

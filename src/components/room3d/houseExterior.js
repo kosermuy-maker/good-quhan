@@ -1,5 +1,8 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { createTidalBreadWindow } from './tidalBreadWindow'
+import { createTidepoolObservatory } from './tidepoolObservatory'
+import { createWindowsillFlowerPath } from './windowsillFlowerPath'
 
 const TIDE = -1.15
 const YARD = -.55
@@ -216,8 +219,23 @@ export function createHouseExterior(width, depth, stairExit) {
   ].map(([x, z]) => new T.Vector2(x, z)))
   block(stairExit.x + .21, -.10, stairExit.z + .29, .63, .21, .50, cream, .044)
   block(stairExit.x + .27, -.32, stairExit.z + .57, .71, .22, .40, tintedStone, .044)
+  const observatoryX = coast(front - .86) + 1.42, observatoryZ = front - .86
+  const observatory = createTidepoolObservatory(observatoryX, TIDE, observatoryZ, coast)
+  group.add(observatory.group)
+  const observatoryPath = new T.SplineCurve([
+    [5.46, front + .08], [5.77, front - .19],
+    [observatoryX - 2.46, observatoryZ + .21], [observatoryX - 2.21, observatoryZ],
+  ].map(([x, z]) => new T.Vector2(x, z)))
   const pose = new T.Object3D()
-  const trailSections = [[walk, 23], [beaconPath, 11]]
+  const bakeryX = stairExit.x - 1.36, bakeryZ = front + 1.88
+  const breadWindow = createTidalBreadWindow(bakeryX, sandY(bakeryX, bakeryZ), bakeryZ)
+  group.add(breadWindow.group)
+  const breadPath = new T.SplineCurve([
+    [stairExit.x + .23, stairExit.z + .65],
+    [stairExit.x - .04, front + 1.33],
+    [bakeryX + .76, bakeryZ + .38],
+  ].map(([x, z]) => new T.Vector2(x, z)))
+  const trailSections = [[walk, 23], [beaconPath, 11], [breadPath, 3], [observatoryPath, 5]]
   const paverCount = trailSections.reduce((count, [, steps]) => count + steps * 2, 0)
   const pavers = new T.InstancedMesh(new RoundedBoxGeometry(.32, .096, .38, 1, .036), standard(0xffffff).clone(), paverCount)
   const shellTints = [0xd5b9aa, 0xcdbcab, 0xf0d6b5, 0xe6c1a9, 0xe3cdb9, 0xbbaaaa]
@@ -312,17 +330,12 @@ export function createHouseExterior(width, depth, stairExit) {
   for (const y of [.61, .75]) benchPart(0, y, -.19, 1.30, .11, .075, 0xc89161)
 
   const seatedView = bench.position.clone().add(new T.Vector3(1.00, 4.95, 4.40))
-  const benchFocus = new T.Vector3(benchX + .55, .22, benchZ - .95)
-  const benchView = new T.Vector3(benchX - .5, 2.8, benchZ + 3.4)
+  // A view from the land side keeps the bench, beacon, and glasshouse apart.
+  const benchFocus = new T.Vector3(benchX + .40, .01, benchZ - 1.05)
+  const benchView = new T.Vector3(benchX - 1.30, 3.66, benchZ + 5.14)
 
-  // A single warm square lamp at the bend reads like a quiet little trail.
-  const lampX = width / 2 + .43, lampZ = front + 1.02
-  const lampY = sandY(lampX, lampZ)
-  cylinder(lampX, lampY + .065, lampZ, .088, .137, .13, tintedStone, 8)
-  cylinder(lampX, lampY + .59, lampZ, .027, .041, 1.00, 0x695b62, 8)
-  block(lampX, lampY + 1.082, lampZ, .194, .061, .184, 0x695b62, .015)
-  mesh(new T.BoxGeometry(.13, .16, .126), new T.MeshBasicMaterial({ color: 0xffd592 }), lampX, lampY + 1.18, lampZ)
-  cylinder(lampX, lampY + 1.318, lampZ, .048, .139, .114, 0x85686a, 4).rotation.y = Math.PI / 4
+  const flowerPath = createWindowsillFlowerPath(walk, sandY)
+  group.add(flowerPath.group)
 
   palm(width / 2 + .48, front - 1.12, 1.47, -.23, -.31)
   palm(width / 2 + 1.32, front - 1.31, 1.09, .19, -.10)
@@ -369,10 +382,12 @@ export function createHouseExterior(width, depth, stairExit) {
   // the chalet or tempting a tap target that doesn't exist.
   const grassPositions = [], grassColors = [], grassIndices = []
   const green = [0x7f9783, 0xa4a687, 0xbbad89, 0x8aab8c].map((c) => new T.Color(c))
-  for (let j = 0; j < 14; j++) {
+  const grassSites = Array.from({ length: 14 }, (_, j) => {
     const z = back + .35 + ((j * 2.701) % (fore - back - .64))
     const x = coast(z) - .57 - (j % 4) * .27
-    const y = sandY(x, z)
+    return [x, sandY(x, z), z]
+  })
+  for (const [j, [x, y, z]] of [...grassSites, ...flowerPath.grassSites].entries()) {
     for (let i = 0; i < 5; i++) {
       const a = i * 2.399 + j, h = .14 + .20 * Math.sin(i * .63 + .35), bend = h * .65
       const vx = Math.cos(a), vz = Math.sin(a), s = grassPositions.length / 3
@@ -388,5 +403,5 @@ export function createHouseExterior(width, depth, stairExit) {
 
   // The parent scene disposes attached geometries and materials on unmount;
   // no asynchronous assets or separate textures belong to the shore.
-  return { group, walk, bench, seatedView, benchFocus, benchView, shore: { water, pavers, sandY, coast, tide: TIDE } }
+  return { group, walk, bench, seatedView, benchFocus, benchView, breadWindow, observatory, flowerPath, shore: { water, pavers, sandY, coast, tide: TIDE } }
 }

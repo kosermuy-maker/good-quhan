@@ -1,0 +1,61 @@
+.coast-action.tidepool-entry {
+  background: #def0e4;
+  border-color: #91bdb0;
+  color: #1d4d45;
+}
+.coast-action.tidepool-entry:hover { background: #c7e8dc; }
+
+.tidepool-panel {
+  position: absolute;
+  z-index: 20;
+  right: .75rem;
+  bottom: .75rem;
+  width: min(20.5rem, calc(100% - 1.5rem));
+  padding: .375rem .75rem .625rem;
+  color: #274942;
+  background: #f7faec;
+  border: 1px solid #96b9ad;
+  border-radius: 13px 19px 13px 19px;
+  box-shadow: 0 4px 21px #192f3b45;
+}
+
+.tidepool-panel-heading, .tidepool-panel-actions, .tidepool-level {
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+}
+.tidepool-panel-heading { justify-content: space-between; }
+.tidepool-panel h2 {
+  font-family: var(--font-serif-cn, serif);
+  font-size: .95rem;
+  font-weight: 700;
+}
+.tidepool-panel button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .3rem;
+  min-height: 2.75rem;
+  padding: 0 .65rem;
+  border-radius: .65rem;
+  font-size: .8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tidepool-panel :focus-visible { outline: 2px solid #275f54; outline-offset: 2px; }
+.tidepool-back:hover { background: #e5eee1; }
+.tidepool-panel-actions { gap: .6rem; }
+.tidepool-level button { color: #21544a; background: #deeee4; }
+.tidepool-level button:hover { background: #c7e7d9; }
+.tidepool-level button[aria-pressed='true'] { color: #fffced; background: #275f54; }
+.tidepool-crab { color: #694532; background: #f5e6d0; }
+.tidepool-crab:hover { background: #f1d9bb; }
+.tidepool-panel p {
+  margin: .45rem 0 0;
+  line-height: 1.35;
+  font-size: .75rem;
+}
+@media (min-width: 640px) {
+  .tidepool-panel { right: 1.25rem; bottom: 1.25rem; }
+}
