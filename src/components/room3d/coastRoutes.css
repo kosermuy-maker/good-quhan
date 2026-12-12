@@ -1,0 +1,72 @@
+.cove-toggle.coast-action {
+  position: absolute;
+  z-index: 25;
+  top: 4.5rem;
+  right: 1.25rem;
+  color: #254947;
+  background: #fff4da;
+  border-color: #d7a875;
+  box-shadow: 0 3px #976048, 0 5px 14px #25344240;
+}
+.cove-toggle[aria-expanded=true] { background: #ffdda0; }
+.cove-routes:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  position: absolute;
+  z-index: 25;
+  right: 1.25rem;
+  top: 8rem;
+  width: min(19rem, calc(100% - 1.5rem));
+  max-height: calc(100% - 8.5rem);
+  overflow: auto;
+  gap: 5px;
+  padding: 9px;
+  background: #fcf3dd;
+  border: 2px solid #b07b55;
+  box-shadow: inset 0 0 0 3px #f6d3ab, 0 6px 18px #35263747;
+  border-radius: 15px 10px;
+}
+.cove-routes button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  min-height: 44px;
+  border-radius: 9px;
+  background: #e6efde;
+  color: #284b46;
+  font-size: .82rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.cove-routes button:first-child { background: #ffdebe; color: #833c2a; }
+.cove-routes button:last-child:nth-child(odd) { grid-column: 1/-1; }
+.cove-routes button:last-child { background: #28595b; color: #ffefd3; }
+.cove-routes button:hover { filter: brightness(.95); }
+.cove-routes button:focus-visible { outline: 2px solid #d16b3d; }
+.cove-pier {
+  position: absolute;
+  bottom: 1rem;
+  inset-inline: .65rem;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .55rem;
+  flex-wrap: wrap;
+}
+.cove-pier button, .cove-toggle.coast-action { min-height: 44px; }
+@media(max-width:639px) {
+  .cove-toggle.coast-action { top: .85rem; right: .75rem; }
+  .study-model[data-floor=house] .cove-toggle { inset: auto auto .8rem .75rem; }
+  .cove-routes:not([hidden]) {
+    top: 48%; left: 50%; right: auto;
+    transform: translate(-50%, -50%);
+    max-height: 56%;
+  }
+  .study-model[data-floor=study] .cove-routes:not([hidden]) {
+    top: 8.45rem;
+    transform: translateX(-50%);
+    max-height: max(44px, calc(100% - 14.2rem));
+  }
+}

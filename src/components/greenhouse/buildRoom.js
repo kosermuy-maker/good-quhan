@@ -9,9 +9,9 @@ const planterSoilHeight = .448
 
 const palette = {
   edge: 0x313353, stone: 0x555477, trim: 0xf0b999, rim: 0x8a7793,
-  beam: 0x3a6575, metal: 0x617f8d, glass: 0x81cee0, cream: 0xf5d4aa,
+  beam: 0x245765, metal: 0x418797, glass: 0x81cee0, cream: 0xf5d4aa,
   wood: 0x906171, paleWood: 0xc58a78, paper: 0xffe1bb,
-  walnut: 0x6a4150, plaster: 0x766f9b, panel: 0x9a86a6,
+  walnut: 0x6a4150, plaster: 0x716394, panel: 0x9a86a6,
   teal: 0x428782, mint: 0x8fc1a5, rose: 0xca8196, pink: 0xe2a4a1,
   amber: 0xffc477, leaf: 0x4d936f, leafBright: 0x81a773, darkLeaf: 0x326659,
 }
@@ -138,11 +138,11 @@ export function buildRoom({ connected = false } = {}) {
     color: 0xffda9e, emissive: 0xffa163, emissiveIntensity: 1.7, roughness: .5,
   })
   const glass = new T.MeshPhysicalMaterial({
-    color: 0x7eaeb9, transparent: true, opacity: .24, metalness: .22,
+    color: 0x65dfdc, transparent: true, opacity: .42, metalness: .22,
     roughness: .24, side: T.DoubleSide, depthWrite: false,
   })
   const windowGlass = new T.MeshBasicMaterial({
-    color: 0x91bac4, transparent: true, opacity: .19, side: T.DoubleSide, depthWrite: false,
+    color: 0x79dcea, transparent: true, opacity: .30, side: T.DoubleSide, depthWrite: false,
   })
 
   if (!connected) {
@@ -230,6 +230,18 @@ export function buildRoom({ connected = false } = {}) {
   // Tall plaster wall, wood casings, and a circular Art Nouveau window in the lounge.
   box(2.14, 1.70, -3.18, 4.62, 3.39, .26, 'plaster', .05, group, true)
   box(2.15, 3.34, -3.10, 4.75, .155, .39, 'beam', .035)
+  // The little canvas sunblind borrows the coral sail from the harbour.
+  // Build both colours before batching; the round window and chime stay clear.
+  if (connected) {
+    const strip = 4.7 / 13
+    for (let i = 0; i < 13; i++) {
+      const x = -.21 + strip * (i + .5)
+      const fabric = i % 2 ? 'paper' : 0xd55c4a
+      box(x, 3.31, -2.8, strip, .065, .88, fabric, .015, group, true).rotation.x = .28
+      box(x, 3.145, -2.38, strip, .14, .055, fabric, .024, group, true)
+      ball(x, 3.09, -2.38, strip / 2, .105, .033, fabric)
+    }
+  }
   box(2.16, .19, -3.01, 4.7, .24, .11, 'walnut', .027)
   box(2.17, .74, -3.014, 4.70, .105, .09, 'rim', .015)
   for (let i = 0; i < 8; i++) {

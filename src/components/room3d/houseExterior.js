@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { makeSailCove } from './sailCove'
 import { createTidalBreadWindow } from './tidalBreadWindow'
 import { createTidepoolObservatory } from './tidepoolObservatory'
 import { createWindowsillFlowerPath } from './windowsillFlowerPath'
@@ -25,12 +26,12 @@ export function createHouseExterior(width, depth, stairExit) {
   group.name = 'Glasswater promenade'
   group.visible = false
   const front = depth / 2
-  const left = -width / 2 - 1.53, right = width / 2 + 6.36
-  const back = -front - .89, fore = front + 2.79
+  const left = -width / 2 - 3.23, right = width / 2 + 8.16
+  const back = -front - 2.12, fore = front + 4.46
   const landColor = new T.Color(0xf2d5b5), wetColor = new T.Color(0xc88d78)
   const pinkSand = new T.Color(0xe5b197), sandLight = new T.Color(0xffeac9)
-  const seaEdge = new T.Color(0xc1edc6), seaShallow = new T.Color(0x73d6bd)
-  const seaLagoon = new T.Color(0x31afbc), seaDeep = new T.Color(0x297fb0)
+  const seaEdge = new T.Color(0xc1edc6), seaShallow = new T.Color(0x53dbbf)
+  const seaLagoon = new T.Color(0x14bcca), seaDeep = new T.Color(0x2388a9)
   const tintedStone = 0xa99494
   const cream = 0xffdeae
   const terra = 0xcb6264
@@ -40,12 +41,14 @@ export function createHouseExterior(width, depth, stairExit) {
   // the sand and the sea share the same shoreline vertex and height.
   const coast = (z) => width / 2 + 2.63
     + .45 * Math.sin(z * 1.01 + .75) + .26 * Math.cos(z * 1.93 - .42)
-    + .08 * Math.sin(z * 3.16) - 3.83 * smooth(front + .46, fore + .09, z)
+    + .08 * Math.sin(z * 3.16) - 3.83 * smooth(front + .46, front + 2.88, z)
+    // Preserve the existing path, beach heights, bench and observatory.
+    - 2.64 * smooth(front + 2.86, fore + .06, z)
   const sandY = (x, z) => TIDE + (YARD - TIDE) * smooth(0, 2.02, coast(z) - x)
   const minX = (z) => left + corner(z)
   const maxX = (z) => right - corner(z)
   function corner(z) {
-    const r = .66
+    const r = 1.43
     const d = Math.min(r, z - back, fore - z)
     return r - Math.sqrt(Math.max(0, r ** 2 - (r - d) ** 2))
   }
@@ -75,7 +78,7 @@ export function createHouseExterior(width, depth, stairExit) {
   let water
   const terrainProfile = { land: [], sea: [] }
   for (const [side, columns] of [['land', 68], ['sea', 46]]) {
-    const rows = 100
+    const rows = 128
     const isSea = side === 'sea'
     const positions = [], colors = [], indices = []
     for (let j = 0; j <= rows; j++) {
@@ -119,6 +122,9 @@ export function createHouseExterior(width, depth, stairExit) {
     if (isSea) water = surface
   }
 
+  const cove = makeSailCove(-5.24, YARD, 5.92, 10.26, TIDE, -.79)
+  group.add(cove.group)
+
   // Layered finish on the diorama edge: pale strata on land with a teal
   // resin casting at the open ocean edge, both using the same silhouette.
   const { land, sea } = terrainProfile
@@ -130,13 +136,13 @@ export function createHouseExterior(width, depth, stairExit) {
   ]
   const boardPositions = [], boardColors = [], boardIndices = []
   const layers = [
-    [null, 1.00, 0xeac095, 0x5db6b8],
+    [null, 1.00, 0xebbc85, 0x5db6b8],
     [-1.25, 1.00, 0xcb9a8a, 0x498da5],
     [-1.41, .997, 0xcca39c, 0x5690a7],
     [-1.46, .999, 0xf0be9c, 0x91bebc],
     [-1.51, 1.001, 0xd4a4a1, 0x588099],
-    [-1.86, 1.001, 0xab8b9d, 0x566981],
-    [-1.95, .993, 0x8e7792, 0x495a70],
+    [-1.72, .997, 0x827989, 0x388997],
+    [-1.82, .989, 0x527d87, 0x47768d],
   ]
   const centerX = (left + right) / 2, centerZ = (back + fore) / 2
   const count = boundary.length
@@ -182,6 +188,8 @@ export function createHouseExterior(width, depth, stairExit) {
     [-3.76,-1.31,1.96,.062,.68], [-1.15,1.82,1.76,.075,.75], [1.79,5.40,2.02,.067,.70],
     [2.58,5.92,2.88,.052,.53],
   ]
+  waves.push([-5.47,-3.81,.58,.108,.83], [5.76,7.89,.68,.09,.95], [6.29,7.88,1.58,.085,.78],
+    [5.64,7.66,2.31,.12,.8], [5.29,7.67,3.59,.065,.67], [2.39,7.22,4.73,.065,.62])
   waves.forEach(([z0, z1, offset, w, alpha], i) => {
     // Preserve shape at the rounded board edge, tapering detached crests.
     stroke(front - 3.60 + z0, front - 3.60 + z1, 46,
@@ -194,6 +202,16 @@ export function createHouseExterior(width, depth, stairExit) {
     const xa = coast(za) + .27 + ((i * 1.673) % 1.75)
     stroke(za, za + length, 10, (z, t) => xa + .15 * t ** 1.2 + .082 * Math.sin((z - za) * 4.9),
       (z, t) => .036 * Math.sin(Math.PI * t), 0xe6fff0, .35)
+  }
+  // Dashes of reflected sky are baked into the same foam draw, so the
+  // miniature water echoes the painted bay without another animation loop.
+  for (let i = 0; i < 62; i++) {
+    const start = back + .32 + (i * 1.951) % (fore - back - .79)
+    const len = .08 + (i * .271) % .33
+    const f = .3 + (i * .1421) % .63
+    const x = T.MathUtils.lerp(coast(start), maxX(start), f)
+    stroke(start, start + len, 6, (z, t) => x - len * t * .47,
+      (_, t) => (.025 + (i % 3) * .013) * Math.sin(Math.PI * t), 0xfffbe5, .68)
   }
   const foam = mesh(sheet(foamPositions, foamColors, foamIndices, 4),
     new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false, transparent: true, depthWrite: false, side: T.DoubleSide }))
@@ -265,6 +283,18 @@ export function createHouseExterior(width, depth, stairExit) {
     [2.09,.14,.24], [3.03,.35,.16], [3.86,-.07,.35], [4.12,.28,.20], [5.46,-.62,.34], [5.72,-.21,.24]]) {
     const x = coast(z) + shift
     rocks.push([x, sandY(x, z) + size * .18 - .065, z, size, size * .55, size * .81, shift > 0 ? 0xa2a2ad : 0xc8aa9e])
+  }
+  // A broken granite foot and tide-washed perches soften the plinth edge.
+  for (let i = 0; i < 39; i++) {
+    const x = left + 1.18 + i * .175
+    const size = .13 + .16 * (1 + Math.sin(i * 2.62)) + .11 * Math.cos(i * .72)
+    const z = fore - .09 + .17 * Math.cos(i * .62)
+    const color = [0x927779, 0xc59e85, 0x716b79, 0xa97e6d, 0xbaa59a][i % 5]
+    rocks.push([x, YARD - .085, z, size * 1.31, size * .92, size, color])
+  }
+  for (let i = 0; i < 18; i++) {
+    const x = -4.39 + i * .29, z = 6.89 + .25 * Math.cos(i * .31)
+    rocks.push([x, sandY(x, z), z, .18, .054, .225, i % 2 ? 0xf4d29d : 0xcd9985])
   }
   const boulders = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0), standard(0xffffff), rocks.length)
   rocks.forEach(([x, y, z, sx, sy, sz, color], i) => {
@@ -339,7 +369,9 @@ export function createHouseExterior(width, depth, stairExit) {
 
   palm(width / 2 + .48, front - 1.12, 1.47, -.23, -.31)
   palm(width / 2 + 1.32, front - 1.31, 1.09, .19, -.10)
-  palm(left + .47, back + 1.39, 1.19, -.24, .14)
+  palm(left + 1.09, back + 1.39, 1.89, -.24, .14)
+  palm(-6.51, 3.92, 2.55, -.26, -.35)
+  palm(-6.93, 4.93, 1.53, -.19, .14)
 
   function palm(x, z, height, bendX, bendZ) {
     const y = sandY(x, z) - .025
@@ -387,6 +419,10 @@ export function createHouseExterior(width, depth, stairExit) {
     const x = coast(z) - .57 - (j % 4) * .27
     return [x, sandY(x, z), z]
   })
+  for (let i = 0; i < 21; i++) {
+    const x = left + 1.29 + i * .31
+    grassSites.push([x, YARD, 7.68 + .13 * Math.cos(i)])
+  }
   for (const [j, [x, y, z]] of [...grassSites, ...flowerPath.grassSites].entries()) {
     for (let i = 0; i < 5; i++) {
       const a = i * 2.399 + j, h = .14 + .20 * Math.sin(i * .63 + .35), bend = h * .65
@@ -403,5 +439,5 @@ export function createHouseExterior(width, depth, stairExit) {
 
   // The parent scene disposes attached geometries and materials on unmount;
   // no asynchronous assets or separate textures belong to the shore.
-  return { group, walk, bench, seatedView, benchFocus, benchView, breadWindow, observatory, flowerPath, shore: { water, pavers, sandY, coast, tide: TIDE } }
+  return { group, cove, walk, bench, seatedView, benchFocus, benchView, breadWindow, observatory, flowerPath, shore: { water, pavers, sandY, coast, tide: TIDE } }
 }

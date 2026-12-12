@@ -3,12 +3,12 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { STUDY_STAIR } from '../../data/studyStair'
 
 export const studyColors = {
-  plaster: 0x9181a5,
-  panel: 0xc5a7a9,
-  walnut: 0xa06f68,
+  plaster: 0x9683ae,
+  panel: 0xefd1ba,
+  walnut: 0x985952,
   darkWood: 0x644e64,
-  window: 0x416873,
-  cotton: 0xc7c1a5,
+  window: 0x20606a,
+  cotton: 0xb5cfa7,
   curtain: 0xefe0cb,
   leaf: 0x51866b,
   leafTip: 0x83a880,
