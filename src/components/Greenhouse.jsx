@@ -12,7 +12,7 @@ const dayLabel = new Intl.DateTimeFormat('zh-CN', { timeZone: STUDY_ZONE, month:
 const markIcons = { moon: Moon, star: Star, rain: Droplet }
 const flowerRoles = [['owner', '书房主人'], ['admin', '来访者']]
 
-export default function Greenhouse({ role, request, active, onPlant, seated, onSeat, rewards, dispatch, chimeButtonRef, onChime }) {
+export default function Greenhouse({ role, request, active, onPlant, view, onSeat, onPlanter, rewards, dispatch, chimeButtonRef, onChime }) {
   const [room, setRoom] = useState(null)
   const [choice, setChoice] = useState('daisy')
   const [busy, setBusy] = useState(false)
@@ -154,17 +154,23 @@ export default function Greenhouse({ role, request, active, onPlant, seated, onS
   const bloomGift = rewards?.bloomGiftUsed ? 'used' : room?.bloomGift
 
   const species = room?.plant?.species
+  const wet = Boolean(room?.care.some(entry => entry.day === room.today))
   useEffect(() => {
-    onPlant({ species, level: stage.level })
-  }, [onPlant, species, stage.level])
+    onPlant({ species, level: stage.level, wet })
+  }, [onPlant, species, stage.level, wet])
 
   if (!active) return null
+  const seated = view === 'skylight'
+  const nearPot = view === 'planter'
 
   return (
     <section className="greenhouse-tending" aria-labelledby="greenhouse-pot-title">
       <div className="house-greenhouse-actions">
         <button type="button" className="greenhouse-outline" aria-pressed={seated} onClick={onSeat}>
           <Armchair aria-hidden="true" size={16} /> {seated ? '回到花房全景' : '坐下看看天窗'}
+        </button>
+        <button type="button" className="greenhouse-outline" aria-pressed={nearPot} onClick={onPlanter}>
+          <Sprout aria-hidden="true" size={16} /> {nearPot ? '回到花房全景' : '近看花盆'}
         </button>
         <button type="button" className="greenhouse-outline" aria-pressed={rain} onClick={toggleRain}>
           <CloudRain aria-hidden="true" size={16} /> {rain ? '关闭雨声' : '播放轻雨'}

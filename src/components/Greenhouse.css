@@ -209,3 +209,7 @@
 .greenhouse-wind-chime button { min-height: 44px; }
 .greenhouse-wind-chime button svg { color: #ffd59c; fill: #ffd59c; }
 .greenhouse-wind-chime [role="status"] { flex-basis: 100%; }
+@media(max-width: 480px) {
+  .house-greenhouse-actions { gap: .25rem; }
+  .house-greenhouse-actions .greenhouse-outline { padding-inline: .39rem; gap: .25rem; font-size: .77rem; }
+}

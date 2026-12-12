@@ -37,3 +37,6 @@
 .coast-weather-sign select { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; font-size: 1rem; }
 .coast-weather-sign:focus-within { outline: 2px solid #ffdd9a; outline-offset: 3px; }
 @media (min-width:640px) { .coast-weather-sign { left:1.25rem; } }
+@media(max-width:639px) {
+  .coast-weather-sign { top: 6.75rem; }
+}

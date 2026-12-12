@@ -83,9 +83,7 @@ export default function App({
   const [greenhousePlant, setGreenhousePlant] = useState(null)
   const [greenhouseChime, setGreenhouseChime] = useState(null)
   const chimeButtonRef = useRef(null)
-  const [seated, setSeated] = useState(false)
   const upstairs = floor === 'greenhouse'
-  const onSeat = useCallback(() => setSeated((current) => !current), [])
   const [paperOpen, setPaperOpen] = useState(false)
   const [visitDetailsOpen, setVisitDetailsOpen] = useState(false)
   const [visitEffects, setVisitEffects] = useState(() => {
@@ -123,6 +121,8 @@ export default function App({
   const [toast, setToast] = useState(null)
   const [showAdmin, setShowAdmin] = useState(false)
   const [cameraView, setCameraView] = useState({ id: 'overview' })
+  const onSeat = () => setCameraView(({id}) => ({ id: id === 'skylight' ? 'overview' : 'skylight' }))
+  const onPlanter = () => setCameraView(({id}) => ({ id: id === 'planter' ? 'overview' : 'planter' }))
   const cameraPreset = cameraView.id
   const setCameraPreset = useCallback((id) => {
     setCoastStage(null)
@@ -133,7 +133,6 @@ export default function App({
     setCoastStage(null)
     setFloor(next)
     setCameraView({ id: 'overview' })
-    setSeated(false)
   }, [])
   const previewDecor = (id, slot) => {
     setDecorPreview(id)
@@ -430,7 +429,7 @@ export default function App({
               coastStage={coastStage}
               onCoastStage={setCoastStage}
               greenhousePlant={greenhousePlant}
-              greenhouseSeated={seated}
+              onGreenhousePlanter={onPlanter}
               onGreenhouseSeat={onSeat}
               greenhouseChime={greenhouseChime}
               onGreenhouseChime={() => chimeButtonRef.current?.click()}
@@ -456,18 +455,18 @@ export default function App({
             className="absolute left-3 top-32 z-20 flex min-h-9 items-center gap-2 rounded-full bg-[#3F302D]/90 px-3 text-xs text-[#FFF4E2]">
             <span>试摆 · {trialItem.name}</span><span className="border-l border-white/30 pl-2">退出</span>
           </button>}
-          {requestGreenhouse && <div className="absolute left-3 top-[5.4rem] z-20 sm:left-5">
+          {requestGreenhouse && <div className="absolute left-3 top-14 sm:top-[5.4rem] z-20 sm:left-5">
             <HouseFloorNav floor={floor} onChange={chooseFloor} />
           </div>}
           {onLock && !upstairs && !coastStage && (
             <button type="button" aria-pressed={deskLamp} onClick={toggleDeskLamp}
-              className="absolute right-3 top-20 z-20 flex min-h-11 sm:top-4 items-center gap-2 rounded-full bg-[#FFF3DE] px-3 text-sm font-medium text-[#49332A] focus-visible:ring-2 focus-visible:ring-[#D9A96D]">
+              className="absolute right-3 top-14 z-20 flex min-h-11 sm:top-4 items-center gap-2 rounded-full bg-[#FFF3DE] px-3 text-sm font-medium text-[#49332A] focus-visible:ring-2 focus-visible:ring-[#D9A96D]">
               <LampDesk className="size-4" aria-hidden="true" />{deskLamp ? '关闭台灯' : '点亮台灯'}
             </button>
           )}
 
           {/* 左上角极简品牌抬头 */}
-          <div className="pointer-events-none absolute top-5 left-5 z-20 flex items-center gap-3">
+          <div className="pointer-events-none absolute top-3 left-3 sm:top-5 sm:left-5 z-20 flex items-center gap-3">
             <div
               className={`pointer-events-auto rounded-2xl px-4 py-2.5 backdrop-blur-md border transition-colors duration-700 ${
                 isNightTheme
@@ -475,10 +474,10 @@ export default function App({
                   : 'bg-white/75 border-[#E7E2DA] text-[#1C1917]'
               }`}
             >
-              <p className="font-serif-display text-[10px] tracking-[0.28em] uppercase text-[#C69C6D] leading-none">
+              <p className="hidden sm:block font-serif-display text-[10px] tracking-[0.28em] uppercase text-[#C69C6D] leading-none">
                 QUHAN ATELIER · 3D STUDY
               </p>
-              <h1 className="font-serif-cn text-sm font-semibold tracking-wide mt-1 leading-none">
+              <h1 className="font-serif-cn text-sm font-semibold tracking-wide sm:mt-1 leading-none">
                 {(floor === 'house' && requestGreenhouse) || coastStage ? '取寒小屋' : upstairs ? '月光花房' : '邪恶驱寒净化书房'}
               </h1>
             </div>
@@ -498,7 +497,7 @@ export default function App({
           )}
 
           {/* 3D 镜头预设切换器 */}
-          {!upstairs && !coastStage && floor !== 'house' && <div className="absolute bottom-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-0.5 sm:bottom-5 sm:left-5 sm:gap-1.5 p-1 rounded-full backdrop-blur-md bg-[#18161F]/75 border border-white/10 text-[#E7DFD3]">
+          {!upstairs && !coastStage && floor !== 'house' && <div className="study-cameras absolute bottom-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-0.5 sm:bottom-5 sm:left-5 sm:gap-1.5 p-1 rounded-full backdrop-blur-md bg-[#18161F]/75 border border-white/10 text-[#E7DFD3]">
             <span className="hidden sm:inline pl-2.5 pr-1 text-[10px] tracking-widest uppercase text-[#C69C6D] flex items-center gap-1">
               <Eye className="w-3 h-3" />
               视角
@@ -530,7 +529,7 @@ export default function App({
           {onLock && <PointsSeal held={heldPoints(state)} points={state.points} />}
           {requestGreenhouse && <div className={upstairs ? 'house-greenhouse-panel' : undefined}>
             <Greenhouse role="owner" request={requestGreenhouse} active={upstairs} onPlant={setGreenhousePlant}
-              seated={seated} onSeat={onSeat} rewards={rewards} dispatch={dispatch}
+              view={cameraView.id} onSeat={onSeat} onPlanter={onPlanter} rewards={rewards} dispatch={dispatch}
               chimeButtonRef={chimeButtonRef} onChime={setGreenhouseChime} />
           </div>}
           {!upstairs && <>

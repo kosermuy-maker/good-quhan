@@ -27,6 +27,23 @@ export function createWindowCat() {
     parts = Object.fromEntries(['body', 'head', 'paw-near', 'paw-far', 'tail', 'eyes-open', 'eyes-closed']
       .map((name) => [name, scene.getObjectByName(`cat-${name}`)]))
     parts['eyes-closed'].visible = false
+    // The original paws end at the wrist. Carry each one into the chest
+    // through the whole stretch, retaining the existing animation anchors.
+    const fur = new THREE.MeshStandardMaterial({ color: 0xe6aa7b, roughness: .94 })
+    const ellipsoid = new THREE.SphereGeometry(1, 16, 10)
+    for (const side of ['near', 'far']) {
+      const paw = parts['paw-' + side]
+      const leg = new THREE.Mesh(ellipsoid, fur)
+      leg.scale.set(.134, .059, .049)
+      leg.position.set(-.102, .049, side === 'near' ? -.019 : .014)
+      leg.rotation.z = -.348
+      paw.add(leg)
+      parts[side] = leg
+    }
+    const chest = new THREE.Mesh(ellipsoid, new THREE.MeshStandardMaterial({ color: 0xffdbaf, roughness: .96 }))
+    chest.scale.set(.126, .112, .105)
+    chest.position.set(.125, -.038, .023)
+    parts.body.add(chest)
     scene.traverse((object) => {
       if (!object.isMesh) return
       object.castShadow = true
@@ -55,6 +72,8 @@ export function createWindowCat() {
     parts['eyes-closed'].visible = !parts['eyes-open'].visible
     parts['paw-near'].position.x = .225 - .11 * curled + .16 * stretch
     parts['paw-far'].position.x = .22 - .11 * curled + .12 * stretch
+    parts.near.scale.x = parts.far.scale.x = .134 + .066 * stretch
+    parts.near.position.x = parts.far.position.x = -.102 - .05 * stretch
     tail.rotation.y = reduced ? 0 : Math.sin(time * 1.8) * .045 + curled * .13
   }
 

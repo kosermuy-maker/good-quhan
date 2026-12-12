@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Armchair, ArrowLeft, Cloud, CloudDrizzle, CloudFog, Footprints, House, Sailboat, Snowflake, Sun } from 'lucide-react'
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { batchPaint, batchSurfaces, turned, applyPaintedGlass } from './room3d/craft'
+import { studyChair, readingChair, keyboard, bindVolume } from './room3d/furniture'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import {
@@ -26,6 +29,7 @@ import { loadRoomDecor } from './room3d/decor'
 import { createPaintedGrain, createStudyModel, studyColors } from './room3d/moonlightStudy'
 import { buildRoom } from './greenhouse/buildRoom'
 import BottleTideDialog, { BottleTideTrigger } from './BottleTideDialog'
+import { showFloors, frameGreenhouse } from './room3d/houseView'
 import { createHouseStructure } from './room3d/houseStructure'
 import CoastRoutes from './room3d/CoastRoutes'
 import { DRIFT_MS } from './room3d/sailCove'
@@ -79,7 +83,7 @@ export default function StudyRoom3D({
   coastStage,
   onCoastStage,
   greenhousePlant,
-  greenhouseSeated,
+  onGreenhousePlanter,
   onGreenhouseSeat,
   greenhouseChime,
   onGreenhouseChime,
@@ -130,8 +134,8 @@ export default function StudyRoom3D({
     focusBreadStep.current = true
     setBreadTaken((previous) => previous ?? index)
   }, [])
+  if (breadNear && !atBreadWindow) setBreadNear(false)
   useLayoutEffect(() => {
-    if (!atBreadWindow && breadNear) setBreadNear(false)
     if (!atBreadWindow) breadFromStudy.current = false
     if (!modelReady || !focusBreadStep.current) return
     focusBreadStep.current = false
@@ -257,16 +261,15 @@ export default function StudyRoom3D({
       highTide,
       crabHidden,
       greenhousePlant,
-      greenhouseSeated,
       greenhouseChime,
     }
     onInteractRef.current = onInteractObject
-    houseActions.current = { onHouseFloor, onGreenhouseSeat, onGreenhouseChime }
+    houseActions.current = { onHouseFloor, onGreenhouseSeat, onGreenhouseChime, onGreenhousePlanter }
   }, [
     weather, goodScore, atBreadWindow, breadRevealedAt, breadTaken, isFocusMode, homeworkLeft, unlockedIds, milkTeaProgress, hasMilkTeaCoupon, lampOn,
     floorLampOn, candleOn, vinylSpinning, cameraView, studyPhase, deskLamp, notebookOpen, notebookUnread, decor,
     visitorView, visitorActive, visitorWaving, visitorCup, windowOverlay, bookmarkOverlay, bookmarkSpot, onInteractObject,
-    houseFloor, onHouseFloor, coastStage, gust, highTide, crabHidden, greenhousePlant, greenhouseSeated, onGreenhouseSeat, greenhouseChime, onGreenhouseChime,
+    houseFloor, onHouseFloor, coastStage, gust, highTide, crabHidden, greenhousePlant, onGreenhousePlanter, onGreenhouseSeat, greenhouseChime, onGreenhouseChime,
   ])
   const decorStatusRef = useRef(onDecorStatus)
 
@@ -480,7 +483,6 @@ export default function StudyRoom3D({
       addPaperShadows(exterior.group, [
         [2.43, -1.88, 1.04, 14.69, 10.75, .36],
         [-5.33, -.543, 6.30, 1.79, 1.57, .53], [-6.5, -.543, 4.11, .91, 1.32, .42],
-        [10.27, -1.14, -.72, 1.47, .65, .48],
         [-2.71, -.543, 5.48, 1.28, .68, .56], [1.25, -.543, 4.15, 1.13, .49, .48],
         [-3.4, -.543, 4.01, 2.68, .77, .41], [4.65, -.543, 2.45, 1.02, .85, .39],
       ])
@@ -598,9 +600,11 @@ export default function StudyRoom3D({
       depthWrite: false,
     })
 
-    // Leave the actual glass and its touch targets transparent. Only the
-    // study-side pane catches the amber reflection of a late-night lamp.
+    // Thin washes leave the glass hit targets intact. From the bench both
+    // windows catch the warm interior light, with a quieter second pane.
     const windowWash = makeWindowWash()
+    const westWash = windowWash.clone()
+    westWash.material = windowWash.material.clone()
     const cat = createWindowCat()
     let windowPerch
     ;[-1.35, 1.35].forEach((wz, idx) => {
@@ -609,7 +613,7 @@ export default function StudyRoom3D({
       wg.rotation.y = Math.PI / 2
 
       // 深卡拉卡塔大理石窗台
-      const sill = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.09, 0.42), marbleMat)
+      const sill = new THREE.Mesh(new RoundedBoxGeometry(1.94, 0.09, 0.42, 2, .017), marbleMat)
       sill.position.set(0, -1.34, 0.05)
       sill.castShadow = true
       sill.receiveShadow = true
@@ -635,7 +639,7 @@ export default function StudyRoom3D({
       // 透光玻璃（直接看见外面真实露台和城市夜景！）
       const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.74, 2.64), windowGlassMat)
       wg.add(pane)
-      if (idx === 0) wg.add(windowWash)
+      wg.add(idx === 0 ? windowWash : westWash)
       registerHitbox(pane, 'window', '法式落地窗 · 透过窗棂欣赏露台与昼夜天际线')
 
       // 窗台上的小陶瓷花瓶与干花
@@ -656,14 +660,15 @@ export default function StudyRoom3D({
         wg.add(stem)
       } else {
         const miniBook = new THREE.Mesh(
-          new THREE.BoxGeometry(0.28, 0.045, 0.2),
+          new RoundedBoxGeometry(0.28, 0.045, 0.2, 1, .013),
           new THREE.MeshStandardMaterial({ color: 0xb98a7c, roughness: 0.75 })
         )
         miniBook.position.set(0.55, -1.27, 0.1)
         miniBook.rotation.y = 0.25
         wg.add(miniBook)
 
-        cat.group.position.set(-0.3, -1.29, 0.145)
+        addPaperShadows(wg, [[-.325,-1.294,.108,.335,.147,.64], [.541,-1.294,.09,.197,.138,.51]])
+        cat.group.position.set(-.3, -1.296, .12)
         windowPerch = wg
         windowPerch.add(cat.group)
         const catHitbox = new THREE.Mesh(
@@ -708,7 +713,7 @@ export default function StudyRoom3D({
     deskGroup.add(deskTop, createDeskCatCushion(grain))
 
     // 右侧抽屉柜 + 黄铜拉手
-    const drawerBank = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.72, 1.12), walnutMat)
+    const drawerBank = new THREE.Mesh(new RoundedBoxGeometry(0.68, 0.72, 1.12, 2, .028), walnutMat)
     drawerBank.position.set(1.16, 0.56, 0)
     drawerBank.castShadow = true
     drawerBank.receiveShadow = true
@@ -716,7 +721,7 @@ export default function StudyRoom3D({
 
     const drawerPullGeo = new THREE.TorusGeometry(.071, .013, 6, 16, Math.PI)
     ;[0.75, 0.52, 0.29].forEach((dy) => {
-      const face = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.19, 0.03), veneer)
+      const face = new THREE.Mesh(new RoundedBoxGeometry(0.62, 0.19, 0.03, 2, .011), veneer)
       face.position.set(1.16, dy, 0.57)
       deskGroup.add(face)
       const pull = new THREE.Mesh(drawerPullGeo, brassMat)
@@ -724,6 +729,12 @@ export default function StudyRoom3D({
       pull.scale.set(1.12, .62, 1)
       pull.position.set(1.16, dy + .015, .593)
       deskGroup.add(pull)
+      for (const x of [-.079,.079]) {
+        const rose = new THREE.Mesh(new THREE.CylinderGeometry(.021,.024,.013,12), brassMat)
+        rose.rotation.x = Math.PI/2
+        rose.position.set(1.16 + x, dy + .015, .591)
+        deskGroup.add(rose)
+      }
     })
 
     // 桌腿 + 黄铜套脚
@@ -744,7 +755,7 @@ export default function StudyRoom3D({
 
     // 意式深棕皮革桌垫
     const deskPad = new THREE.Mesh(
-      new THREE.BoxGeometry(1.52, 0.012, 0.76),
+      new RoundedBoxGeometry(1.52, 0.012, 0.76, 1, .006),
       new THREE.MeshStandardMaterial({ color: 0x2b2522, roughness: 0.72 })
     )
     deskPad.position.set(-0.1, 1.03, 0.12)
@@ -755,22 +766,21 @@ export default function StudyRoom3D({
     const laptopGroup = new THREE.Group()
     laptopGroup.position.set(-0.08, 1.038, -0.02)
     const aluMat = new THREE.MeshStandardMaterial({ color: 0xd8d4ce, metalness: 0.78, roughness: 0.25 })
-    const lapBase = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.02, 0.46), aluMat)
+    const lapBase = new THREE.Mesh(new RoundedBoxGeometry(0.68, 0.02, 0.46, 2, .009), aluMat)
     lapBase.position.y = 0.01
     lapBase.castShadow = true
     laptopGroup.add(lapBase)
 
-    const kbArea = new THREE.Mesh(
-      new THREE.BoxGeometry(0.58, 0.005, 0.22),
-      new THREE.MeshStandardMaterial({ color: 0x26242a, roughness: 0.65 })
-    )
-    kbArea.position.set(0, 0.021, -0.04)
-    laptopGroup.add(kbArea)
+    laptopGroup.add(keyboard())
+    const hinge = new THREE.Mesh(new THREE.CylinderGeometry(.018,.018,.55,12), aluMat)
+    hinge.rotation.z = Math.PI/2
+    hinge.position.set(0,.02,-.215)
+    laptopGroup.add(hinge)
 
     const lapScreenPivot = new THREE.Group()
     lapScreenPivot.position.set(0, 0.02, -0.22)
     lapScreenPivot.rotation.x = -0.22
-    const lapLid = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.44, 0.016), aluMat)
+    const lapLid = new THREE.Mesh(new RoundedBoxGeometry(0.68, 0.44, 0.016, 2, .007), aluMat)
     lapLid.position.set(0, 0.22, 0)
     lapLid.castShadow = true
     lapScreenPivot.add(lapLid)
@@ -803,7 +813,7 @@ export default function StudyRoom3D({
     deskGroup.add(laptopGroup)
 
     const visitMug = new THREE.Group()
-    visitMug.position.set(-.72, 1.026, .48)
+    visitMug.position.set(-.545, 1.034, .49)
     visitMug.visible = false
     const mugGlaze = new THREE.MeshStandardMaterial({ color: 0xb77666, roughness: .35 })
     const mugShape = new THREE.Mesh(new THREE.LatheGeometry([
@@ -827,7 +837,7 @@ export default function StudyRoom3D({
     noteBook.position.set(0.55, 1.038, 0.22)
     noteBook.rotation.y = -0.18
     const nbCover = new THREE.Mesh(
-      new THREE.BoxGeometry(0.46, 0.018, 0.32),
+      new RoundedBoxGeometry(0.46, 0.018, 0.32, 1, .008),
       new THREE.MeshStandardMaterial({ color: 0x644236, roughness: 0.7 })
     )
     nbCover.position.y = 0.009
@@ -872,7 +882,7 @@ export default function StudyRoom3D({
 
     // 复古黄铜百褶台灯（可点击开关！）
     const lampGroup = new THREE.Group()
-    lampGroup.position.set(-1.12, 1.028, -0.26)
+    lampGroup.position.set(-1.26, 1.028, -.32)
     const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 0.045, 28), brassMat)
     lampBase.position.y = 0.022
     const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.68, 16), brassMat)
@@ -890,24 +900,19 @@ export default function StudyRoom3D({
 
     // 桌上动态作业本堆（带白色书页夹层与金边书脊，随未完成作业自动整理！）
     const booksGroup = new THREE.Group()
-    booksGroup.position.set(-0.78, 1.028, 0.24)
+    booksGroup.position.set(-.748, 1.036, -.118)
     const bookColors = [0xd6c3b1, 0xb88477, 0x627080, 0x879175, 0xcfa0a5, 0x4b4252]
     const bookMeshes = []
+    const paperStock = new THREE.MeshStandardMaterial({color:0xf6e2c3, roughness:.9})
+    const bookHit = new THREE.BoxGeometry(.48,.059,.35)
+    const invisibleCover = new THREE.MeshBasicMaterial({visible:false})
     for (let i = 0; i < 6; i++) {
       const bWrap = new THREE.Group()
-      bWrap.position.y = 0.032 + i * 0.064
-      const cover = new THREE.Mesh(
-        new THREE.BoxGeometry(0.48, 0.056, 0.35),
-        new THREE.MeshStandardMaterial({ color: bookColors[i], roughness: 0.72 })
-      )
-      cover.castShadow = true
-      cover.receiveShadow = true
-      const pages = new THREE.Mesh(
-        new THREE.BoxGeometry(0.44, 0.044, 0.32),
-        new THREE.MeshStandardMaterial({ color: 0xf8f3ea, roughness: 0.9 })
-      )
-      pages.position.x = 0.025
-      bWrap.add(cover, pages)
+      bWrap.position.y = .0285 + i * .057
+      bindVolume(bWrap, new THREE.MeshStandardMaterial({ color: bookColors[i], roughness: .72 }), paperStock)
+      batchPaint(bWrap)
+      const cover = new THREE.Mesh(bookHit, invisibleCover)
+      bWrap.add(cover)
       registerHitbox(cover, 'homework', '作业本堆 · 点击前往勾选，完成即自动整理')
       booksGroup.add(bWrap)
       bookMeshes.push(bWrap)
@@ -934,10 +939,11 @@ export default function StudyRoom3D({
       transparent: true,
       opacity: 0.58,
     })
-    const hgCone1 = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.19, 20), hgGlassMat)
+    const bulb = turned([[.009,-.095],[.014,-.078],[.057,-.012],[.089,.038],[.093,.074],[.088,.095]], 22)
+    const hgCone1 = new THREE.Mesh(bulb, hgGlassMat)
     hgCone1.position.y = 0.31
-    hgCone1.rotation.x = Math.PI
-    const hgCone2 = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.19, 20), hgGlassMat)
+    const hgCone2 = new THREE.Mesh(bulb, hgGlassMat)
+    hgCone2.rotation.x = Math.PI
     hgCone2.position.y = 0.12
     const sandMat = new THREE.MeshStandardMaterial({
       color: 0xd6b07b,
@@ -956,11 +962,15 @@ export default function StudyRoom3D({
 
     // 陶瓷马克杯 + 黄铜笔筒
     const mug = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.068, 0.062, 0.13, 20),
+      turned([[0,-.065],[.05,-.065],[.062,-.058],[.068,.059],[.066,.065],[.058,.065],[.055,-.048],[0,-.048]]),
       new THREE.MeshStandardMaterial({ color: 0xf4ece2, roughness: 0.35 })
     )
     mug.position.set(1.18, 1.095, 0.26)
     mug.castShadow = true
+    const coffee = new THREE.Mesh(new THREE.CircleGeometry(.058,24), new THREE.MeshStandardMaterial({color:0x6d4030,roughness:.23}))
+    coffee.rotation.x = -Math.PI/2
+    coffee.position.y = .049
+    mug.add(coffee)
     deskGroup.add(mug)
     const mugHandle = new THREE.Mesh(
       new THREE.TorusGeometry(0.04, 0.01, 8, 16),
@@ -982,35 +992,11 @@ export default function StudyRoom3D({
     registerHitbox(teaHitbox, 'desk-tea', '桌角奶茶 · 点击打开卡册')
 
     // 书桌前：奶油弧背书房旋转椅
-    const chairGroup = new THREE.Group()
-    chairGroup.position.set(-0.1, 0, 0.96)
-    chairGroup.rotation.y = Math.PI + 0.18
-    const chairSeat = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.34, 0.1, 24), boucleMat)
-    chairSeat.position.y = 0.56
-    chairSeat.castShadow = true
-    chairGroup.add(chairSeat)
-
-    const chairBack = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.37, 0.37, 0.42, 24, 1, true, Math.PI * 0.2, Math.PI * 0.6),
-      boucleMat
-    )
-    chairBack.position.y = 0.84
-    chairBack.rotation.y = Math.PI
-    chairBack.castShadow = true
-    chairGroup.add(chairBack)
-
-    const chairStem = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.42, 12), brassMat)
-    chairStem.position.y = 0.3
-    chairGroup.add(chairStem)
-    for (let i = 0; i < 4; i++) {
-      const ang = (i / 4) * Math.PI * 2 + Math.PI / 4
-      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.028, 0.032), brassMat)
-      spoke.position.set(Math.cos(ang) * 0.16, 0.08, Math.sin(ang) * 0.16)
-      spoke.rotation.y = -ang
-      chairGroup.add(spoke)
-    }
-    deskGroup.add(chairGroup)
-
+    deskGroup.add(studyChair(boucleMat, brassMat))
+    addPaperShadows(deskGroup, [
+      [-1.26,1.027,-.32,.264,.224,.47], [-.748,1.037,-.118,.365,.263,.54],
+      [1.18,1.027,.26,.186,.155,.52], [.55,1.037,.22,.311,.223,.47],
+    ])
     room.add(deskGroup)
 
     // =========================================================================
@@ -1073,20 +1059,33 @@ export default function StudyRoom3D({
 
     const shelfYs = [0.05, 0.92, 1.66, 2.34, 3.02, 3.68]
     shelfYs.forEach((sy) => {
-      const shelf = new THREE.Mesh(new THREE.BoxGeometry(bcW + 0.06, 0.06, bcD + 0.04), walnutMat)
+      const shelf = new THREE.Mesh(new RoundedBoxGeometry(bcW + 0.06, 0.06, bcD + 0.04, 1, .012), walnutMat)
       shelf.position.set(0, sy, 0)
       shelf.castShadow = true
       shelf.receiveShadow = true
       bookcase.add(shelf)
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(bcW,.013,.014), brassMat)
+      lip.position.set(0, sy-.009, .301)
+      bookcase.add(lip)
     })
 
     // 书柜下部柜门 + 黄铜拉手
     const lowerCab = new THREE.Mesh(new THREE.BoxGeometry(bcW - 0.1, 0.84, bcD - 0.06), walnutMat)
     lowerCab.position.set(0, 0.48, 0.01)
     bookcase.add(lowerCab)
+    const caseTrim = new THREE.Mesh(new RoundedBoxGeometry(2.56,.11,.68,2,.025),darkWalnutMat)
+    caseTrim.position.y=3.756
+    bookcase.add(caseTrim)
+    for (const x of [-.575,.575]) {
+      const panel = new THREE.Mesh(new RoundedBoxGeometry(1.135,.789,.046,1,.018), darkWalnutMat)
+      panel.position.set(x,.484,.268)
+      const raised = new THREE.Mesh(new RoundedBoxGeometry(1.055,.713,.041,2,.017), walnutMat)
+      raised.position.set(x,.484,.289)
+      bookcase.add(panel,raised)
+    }
     ;[-0.12, 0.12].forEach((hx) => {
       const handle = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.22, 0.03), brassMat)
-      handle.position.set(hx, 0.55, bcD / 2)
+      handle.position.set(hx, .55, .321)
       bookcase.add(handle)
     })
 
@@ -1099,7 +1098,7 @@ export default function StudyRoom3D({
         if ((rowIdx === 1 && b === 6) || (rowIdx === 0 && b === 10)) {
           // 留空放置艺术陶瓷花瓶
           const vase = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.06, 0.11, 0.34, 16),
+            turned([[0,-.17],[.087,-.17],[.117,-.108],[.113,-.04],[.08,.034],[.049,.079],[.052,.147],[.066,.155],[.066,.17],[.046,.17],[.039,.091]],20),
             new THREE.MeshStandardMaterial({ color: rowIdx === 1 ? 0xefe7dc : 0xc69c6d, roughness: 0.45 })
           )
           vase.position.set(cursorX + 0.14, sy + 0.17, 0.02)
@@ -1111,7 +1110,7 @@ export default function StudyRoom3D({
         const bh = 0.34 + ((b * 11 + rowIdx * 5) % 5) * 0.038
         const bd = 0.28 + ((b + rowIdx) % 3) * 0.03
         const book = new THREE.Mesh(
-          new THREE.BoxGeometry(bw, bh, bd),
+          new RoundedBoxGeometry(bw, bh, bd, 1, .009),
           new THREE.MeshStandardMaterial({
             color: shelfBookPalette[(b + rowIdx * 3) % shelfBookPalette.length],
             roughness: 0.72,
@@ -1120,14 +1119,22 @@ export default function StudyRoom3D({
         book.position.set(cursorX + bw / 2, sy + bh / 2, 0.02)
         book.castShadow = true
         bookcase.add(book)
+        for (const h of [-.38,.32]) {
+          const band = new THREE.Mesh(new THREE.BoxGeometry(bw*.86,.012,.008),brassMat)
+          band.position.set(0, bh*h, bd/2)
+          book.add(band)
+        }
         cursorX += bw + 0.012
       }
     })
 
+    batchPaint(bookcase)
+    batchSurfaces(bookcase)
+
     // 书柜中台（y = 0.95）：复古胡桃木黑胶唱片机（可点击开关旋转！）
     const vinylGroup = new THREE.Group()
     vinylGroup.position.set(-0.35, 0.96, 0.04)
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.08, 0.48), walnutMat)
+    const plinth = new THREE.Mesh(new RoundedBoxGeometry(.76,.08,.48,2,.02), walnutMat)
     plinth.position.y = 0.04
     plinth.castShadow = true
     vinylGroup.add(plinth)
@@ -1148,14 +1155,29 @@ export default function StudyRoom3D({
     )
     grooveMark.position.z = 0.08
     recordDisc.add(disc, label, grooveMark)
+    const spindle = new THREE.Mesh(new THREE.CylinderGeometry(.008,.009,.032,12), brassMat)
+    recordDisc.add(spindle)
+    const grooves = new THREE.Group()
+    for (const r of [.078, .116, .145, .178]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r,.002,4,36), aluMat)
+      ring.rotation.x = Math.PI / 2
+      ring.position.y = .006
+      grooves.add(ring)
+    }
+    batchPaint(grooves)
+    recordDisc.add(grooves)
     vinylGroup.add(recordDisc)
 
     // 唱臂
-    const tonearm = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.28, 10), brassMat)
-    tonearm.rotation.x = Math.PI / 2
-    tonearm.rotation.z = 0.35
-    tonearm.position.set(0.22, 0.12, -0.02)
-    vinylGroup.add(tonearm)
+    const pivot = new THREE.Mesh(turned([[0,.079],[.04,.079],[.04,.092],[.028,.098],[.028,.138],[0,.138]],16), brassMat)
+    pivot.position.set(.205,0,-.143)
+    const tonearm = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+      [.205,.131,-.143],[.189,.128,-.014],[.121,.121,.076],[.061,.105,.096],
+    ].map(p => new THREE.Vector3(...p))), 12,.008,6), brassMat)
+    const stylus = new THREE.Mesh(new RoundedBoxGeometry(.046,.021,.027,1,.006), aluMat)
+    stylus.position.set(.061,.105,.096)
+    stylus.rotation.y = .31
+    vinylGroup.add(pivot,tonearm,stylus)
     registerHitbox(plinth, 'vinyl', '复古黑胶唱片机 · 点击切换旋转/暂停')
     registerHitbox(disc, 'vinyl', '复古黑胶唱片机 · 点击切换旋转/暂停')
     bookcase.add(vinylGroup)
@@ -1163,7 +1185,9 @@ export default function StudyRoom3D({
     // 唱片机旁放一个雕塑感黄铜球摆件
     const orbSculpt = new THREE.Mesh(new THREE.TorusKnotGeometry(0.11, 0.022, 48, 8), brassMat)
     orbSculpt.position.set(0.68, 1.14, 0.04)
-    bookcase.add(orbSculpt)
+    const foot = new THREE.Mesh(turned([[0,.95],[.13,.95],[.13,.968],[.084,.983],[.071,1.031],[0,1.031]], 16), darkWalnutMat)
+    foot.position.set(.68,0,.04)
+    bookcase.add(foot,orbSculpt)
 
     room.add(bookcase)
 
@@ -1176,47 +1200,7 @@ export default function StudyRoom3D({
     room.add(indoorTree)
 
     // 奶油圆润软包单人沙发 + 玫瑰绒抱枕 + 搭毯 + 配套圆脚凳
-    const loungeGroup = new THREE.Group()
-    loungeGroup.position.set(-2.45, 0.08, 1.48)
-    loungeGroup.rotation.y = 0.58
-
-    const seatBase = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.64, 0.38, 28), boucleMat)
-    seatBase.position.y = 0.24
-    seatBase.castShadow = true
-    seatBase.receiveShadow = true
-    loungeGroup.add(seatBase)
-
-    const seatCushion = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.66, 0.14, 28), boucleMat)
-    seatCushion.position.y = 0.48
-    seatCushion.castShadow = true
-    loungeGroup.add(seatCushion)
-
-    // 环抱式弧形靠背
-    const curvedBack = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.68, 0.68, 0.68, 28, 1, false, Math.PI * 0.72, Math.PI * 1.15),
-      boucleMat
-    )
-    curvedBack.position.y = 0.68
-    curvedBack.castShadow = true
-    loungeGroup.add(curvedBack)
-
-    // 玫瑰干枯粉丝绒抱枕
-    const pillow = new THREE.Mesh(
-      new THREE.BoxGeometry(0.46, 0.36, 0.16),
-      new THREE.MeshStandardMaterial({ color: 0xc98a92, roughness: 0.86 })
-    )
-    pillow.position.set(-0.14, 0.72, -0.26)
-    pillow.rotation.set(-0.24, 0.28, 0.08)
-    pillow.castShadow = true
-    loungeGroup.add(pillow)
-
-    // 配套奶油圆形脚凳
-    const ottoman = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.34, 0.34, 24), boucleMat)
-    ottoman.position.set(0.3, 0.19, 1.05)
-    ottoman.castShadow = true
-    ottoman.receiveShadow = true
-    loungeGroup.add(ottoman)
-
+    const {lounge: loungeGroup, pillow} = readingChair(boucleMat, darkWalnutMat)
     room.add(loungeGroup)
     let destroyed = false
     let roomDecor
@@ -1245,14 +1229,14 @@ export default function StudyRoom3D({
     sideTable.position.set(-1.12, 0.08, 2.1)
 
     const stBase = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.22, 0.56, 20),
+      turned([[0,-.28],[.205,-.28],[.22,-.255],[.19,-.21],[.122,-.11],[.119,.108],[.176,.244],[.178,.28],[0,.28]]),
       new THREE.MeshStandardMaterial({ color: 0xe6ded2, roughness: 0.72 })
     )
     stBase.position.y = 0.28
     stBase.castShadow = true
     sideTable.add(stBase)
 
-    const stTop = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.045, 28), marbleMat)
+    const stTop = new THREE.Mesh(turned([[0,-.023],[.437,-.023],[.46,-.008],[.46,.01],[.445,.023],[0,.023]]), marbleMat)
     stTop.position.y = 0.58
     stTop.castShadow = true
     stTop.receiveShadow = true
@@ -1269,7 +1253,7 @@ export default function StudyRoom3D({
 
     // Diptyque 风格透明杯香薰蜡烛
     const candleJar = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.068, 0.062, 0.13, 20),
+      turned([[0,-.065],[.061,-.065],[.066,-.051],[.068,.061],[.066,.065],[.061,.064],[.06,-.048],[0,-.048]],22),
       new THREE.MeshPhysicalMaterial({
         color: 0xfffaf2,
         transmission: 0.4,
@@ -1282,6 +1266,12 @@ export default function StudyRoom3D({
     candleJar.castShadow = true
     sideTable.add(candleJar)
 
+    const wax = new THREE.Mesh(new THREE.CylinderGeometry(.058,.056,.083,16),
+      new THREE.MeshStandardMaterial({ color: 0xffefcb, roughness: .87 }))
+    wax.position.set(.16, .647, -.08)
+    const wick = new THREE.Mesh(new THREE.CylinderGeometry(.005,.005,.044,7), darkWalnutMat)
+    wick.position.set(.16,.709,-.08)
+    sideTable.add(wax, wick)
     const candleFlameMat = new THREE.MeshBasicMaterial({ color: 0xffc266 })
     const candleFlame = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.065, 12), candleFlameMat)
     candleFlame.position.set(0.16, 0.76, -0.08)
@@ -1339,29 +1329,47 @@ export default function StudyRoom3D({
     const cabinetGroup = new THREE.Group()
     cabinetGroup.position.set(3.32, 0.08, -0.08)
 
-    // 竖条格栅胡桃木柜体
-    const cabBody = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.9, 4.7), walnutMat)
+    // 胡桃木展柜
+    const cabBody = new THREE.Mesh(new RoundedBoxGeometry(1.36, 0.9, 4.7, 2, .043), walnutMat)
     cabBody.position.y = 0.45
     cabBody.castShadow = true
     cabBody.receiveShadow = true
     cabinetGroup.add(cabBody)
 
-    // 格栅竖条饰面 + 黄铜拉手
-    const slats = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 0.78, 0.06), darkWalnutMat, 18)
-    const slatTransform = new THREE.Matrix4()
-    for (let i = 0; i < slats.count; i++) {
-      slatTransform.makeTranslation(-0.685, 0.45, -2.18 + i * 0.256)
-      slats.setMatrixAt(i, slatTransform)
+    // The open side of the dollhouse sees the back of the cabinet too.
+    const mouldings = new THREE.Group()
+    for (const x of [-.68,.68]) {
+      for (const y of [.089,.85]) {
+        const trim = new THREE.Mesh(new RoundedBoxGeometry(.058,.04,4.68,1,.014), brassMat)
+        trim.position.set(x,y,0)
+        mouldings.add(trim)
+      }
+      for (let i=0; i<4; i++) {
+        const panel = new THREE.Mesh(new RoundedBoxGeometry(.048,.644,1.079,1,.022), darkWalnutMat)
+        panel.position.set(x,.466,(i-1.5)*1.15)
+        const inset = new THREE.Mesh(new RoundedBoxGeometry(.045,.578,1.018,1,.021),walnutMat)
+        inset.position.set(x*1.022,.466,panel.position.z)
+        mouldings.add(panel,inset)
+        if (x < 0) {
+          const hz = panel.position.z + (i % 2 ? -.404 : .404)
+          const pull = new THREE.Mesh(new RoundedBoxGeometry(.036,.21,.031,1,.014), brassMat)
+          pull.position.set(-.761,.474,hz)
+          mouldings.add(pull)
+          for (const y of [.395,.552]) {
+            const stem = new THREE.Mesh(new THREE.CylinderGeometry(.021,.021,.059,10), brassMat)
+            stem.position.set(-.735,y,hz)
+            stem.rotation.z = Math.PI / 2
+            mouldings.add(stem)
+          }
+        }
+      }
     }
-    cabinetGroup.add(slats)
-    ;[-1.1, 0, 1.1].forEach((hz) => {
-      const pull = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.2, 0.025), brassMat)
-      pull.position.set(-0.71, 0.56, hz)
-      cabinetGroup.add(pull)
-    })
+    batchPaint(mouldings)
+    batchSurfaces(mouldings)
+    cabinetGroup.add(mouldings)
 
     // 卡拉卡塔白金大理石台面
-    const marbleTop = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.08, 4.82), marbleMat)
+    const marbleTop = new THREE.Mesh(new RoundedBoxGeometry(1.46, 0.08, 4.82, 3, .029), marbleMat)
     marbleTop.position.y = 0.94
     marbleTop.castShadow = true
     marbleTop.receiveShadow = true
@@ -1398,9 +1406,10 @@ export default function StudyRoom3D({
     rewardSpecs.forEach((spec) => {
       const slot = new THREE.Group()
       slot.position.set(0, 0.98, spec.z)
+      slot.rotation.y = -1.28
 
       // 黄铜圆形展托
-      const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.44, 0.045, 36), brassMat)
+      const pedestal = new THREE.Mesh(turned([[0,-.022],[.415,-.022],[.44,-.014],[.438,-.004],[.41,.004],[.401,.022],[0,.022]],40), brassMat)
       pedestal.position.y = 0.022
       pedestal.receiveShadow = true
       slot.add(pedestal)
@@ -1427,6 +1436,7 @@ export default function StudyRoom3D({
     })
 
     room.add(cabinetGroup)
+    if (compact) applyPaintedGlass(room)
 
     const teaSlot = rewardNodes['milk-tea'].slot
     const progressSegments = 64
@@ -1556,9 +1566,10 @@ export default function StudyRoom3D({
         if (signal?.enabled && (stateRef.current.visitorView || signal.unread)
           && raycaster.intersectObject(upper.chimeHitbox).length) return 'chime'
         if (upper.tideBottle && raycaster.intersectObject(upper.tideBottle.hitbox).length) return 'bottle-tide'
+        if (raycaster.intersectObject(upper.planterTarget).length) return 'planter'
         if (raycaster.intersectObject(upper.sofa, true).length) return 'seat'
       }
-      if (stateRef.current.cameraView?.id !== 'terrace' && raycaster.intersectObjects(connector.stairs, false).length) return 'stairs'
+      if (connector.supports.visible && stateRef.current.cameraView?.id !== 'terrace' && raycaster.intersectObjects(connector.stairs, false).length) return 'stairs'
       return null
     }
 
@@ -1568,7 +1579,7 @@ export default function StudyRoom3D({
       raycaster.setFromCamera(pointer, camera)
       const roomTarget = houseHit()
       if (roomTarget) {
-        const tips = { shade: '珊瑚伞 · 坐下看海', sail: '轻点小帆船 · 送一阵风', 'bread-window': '潮汐面包窗 · 走近看看', 'bread-cover': '揭开木罩', 'bread-light': '浅烤吐司', 'bread-dark': '深烤吐司', study: '去一楼书房', greenhouse: '去二楼花房', stairs: '楼梯 · 切换楼层', seat: '沙发 · 坐下看看天窗', 'bottle-tide': '窗边小海 · 走近看看', 'coast-seat': '长椅 · 坐下回望小屋', 'coast-observatory': '观察屋 · 走到木栈桥', 'coast-crab': '寄居蟹 · 轻点贝壳', chime: stateRef.current.visitorView ? '风铃 · 留下一声' : '风铃 · 听一下' }
+        const tips = { planter: '共享花盆 · 切换远近', shade: '珊瑚伞 · 坐下看海', sail: '轻点小帆船 · 送一阵风', 'bread-window': '潮汐面包窗 · 走近看看', 'bread-cover': '揭开木罩', 'bread-light': '浅烤吐司', 'bread-dark': '深烤吐司', study: '去一楼书房', greenhouse: '去二楼花房', stairs: '楼梯 · 切换楼层', seat: '沙发 · 坐下看看天窗', 'bottle-tide': '窗边小海 · 走近看看', 'coast-seat': '长椅 · 坐下回望小屋', 'coast-observatory': '观察屋 · 走到木栈桥', 'coast-crab': '寄居蟹 · 轻点贝壳', chime: stateRef.current.visitorView ? '风铃 · 留下一声' : '风铃 · 听一下' }
         renderer.domElement.style.cursor = 'pointer'
         setHoveredTip({ actionId: roomTarget, tip: tips[roomTarget] })
         return
@@ -1621,6 +1632,7 @@ export default function StudyRoom3D({
       if (roomTarget === 'bread-cover') return uncoverBread()
       if (roomTarget === 'bread-light' || roomTarget === 'bread-dark') return takeBread(Number(roomTarget === 'bread-dark'))
       if (stateRef.current.atBreadWindow) return
+      if (roomTarget === 'planter') return houseActions.current.onGreenhousePlanter?.()
       if (roomTarget === 'seat') return houseActions.current.onGreenhouseSeat?.()
       if (roomTarget === 'chime') return houseActions.current.onGreenhouseChime?.()
       if (roomTarget === 'bottle-tide') return openBottleTide()
@@ -1663,12 +1675,13 @@ export default function StudyRoom3D({
 
     let lastView
     let lastFloor
+    let changingFloor = false
     let lastCoastStage
     let lastBreadNear
     let breadReturnView
     let walkElapsed = 0
     const walkPoint = new THREE.Vector2()
-    let lastSeated
+    const floorGroups = { room, model, upper, connector }
     let lastPlant
     let desiredFov = camera.fov
     let lastUnlockTs = 0
@@ -1725,7 +1738,8 @@ export default function StudyRoom3D({
       const delta = Math.min(sinceFrame, .1)
       // A direct cut here avoids flying through the parasol and the slab.
       const cutToSea = stateRef.current.coastStage === 'shade' || lastCoastStage === 'shade'
-      const cameraBlend = cutToSea || reduced || !painted ? 1 : 1 - Math.exp(-8.5 * Math.min(sinceFrame, .28))
+      const throughWall = (stateRef.current.cameraView?.id === 'terrace') !== (lastView?.id === 'terrace')
+      const cameraBlend = cutToSea || throughWall || reduced || !painted ? 1 : 1 - Math.exp(-8.5 * Math.min(sinceFrame, .28))
       lastFrame = now
       elapsed += delta
       const t = elapsed
@@ -1748,7 +1762,6 @@ export default function StudyRoom3D({
         highTide: tideIsHigh,
         crabHidden: crabInShell,
         greenhousePlant: plant,
-        greenhouseSeated: seated,
         greenhouseChime: chime,
       } = stateRef.current
 
@@ -1760,7 +1773,7 @@ export default function StudyRoom3D({
           cat.group.position.set(DESK_CAT_REST.x, DESK_CAT_REST.y, DESK_CAT_REST.z)
           cat.group.scale.setScalar(0.78)
         } else {
-          cat.group.position.set(-0.3, -1.29, 0.145)
+          cat.group.position.set(-.3, -1.296, .12)
           cat.group.scale.setScalar(1)
         }
         renderer.shadowMap.needsUpdate = true
@@ -1774,12 +1787,12 @@ export default function StudyRoom3D({
       // 1. 昼夜室外与室内全局光影过渡
       const targetDaylight = phase ? { day: 0.95, dusk: 0.34, night: 0 }[phase] : THREE.MathUtils.clamp(score / 100, 0, 1)
       deskDim += ((phase && isLampOn ? 1 : 0) - deskDim) * ease
-      const roomLight = 1 - deskDim * .53
+      const roomLight = 1 - deskDim * .36
       const quietNight = phase === 'night' && isLampOn && (!floor || floor === 'study') && view?.id !== 'terrace' && !coast
       nightMix += ((quietNight ? 1 : 0) - nightMix) * ease
       if (nightMix < .001 && !quietNight) nightMix = 0
-      const ambientLight = roomLight * (1 - .61 * nightMix)
-      const secondaryLight = roomLight * (1 - .88 * nightMix)
+      const ambientLight = roomLight * (1 - .43 * nightMix)
+      const secondaryLight = roomLight * (1 - .78 * nightMix)
       const shadeRefresh = catMoved || catShadowParts !== cat.group.children.length ||
         deskTeaChanged || hwLeft !== lastHomeworkLeft || !painted
       daylight += (targetDaylight - daylight) * ease
@@ -1810,17 +1823,12 @@ export default function StudyRoom3D({
       }
       weatherField?.update(kind, floor === 'house' || coast ? 'shore' : terraceWeather ? 'terrace' : null,
         t, daylight, reduced, scene.fog, dirLight, hemiLight)
-      // Fixed world fog used to bleach the model at the long portrait
-      // camera distance. Bound aerial perspective by the size of the shot,
-      // leaving the terrace and the existing weather contrast intact.
-      if (connected && !terraceWeather) {
-        const haze = floor === 'house' || coast ? WEATHER[kind].cover : 0
-        scene.fog.density = Math.min(scene.fog.density,
-          (.105 + haze * .45) / Math.max(1, camera.position.distanceTo(controls.target)))
-      }
-      windowWash.visible = isLampOn && daylight < .7 && !terraceWeather
-      windowWash.material.opacity = .82 * (1 - daylight)
-      if (exterior?.group.visible) {
+      const facingHome = floor === 'house' || Boolean(coast)
+      windowWash.visible = (facingHome || isLampOn) && daylight < .7 && !terraceWeather
+      windowWash.material.opacity = (facingHome ? .73 : .82) * (1 - daylight)
+      westWash.visible = facingHome && windowWash.visible
+      westWash.material.opacity = windowWash.material.opacity * .72
+      if (exterior && facingHome) {
         breadWindow.update({ weather: kind, phase, daylight, time: t, now, delta, reduced, revealedAt: breadRevealedAt, taken: breadTaken })
       }
       exterior?.cove.update(coast === 'shade', now, stateRef.current.gust, reduced)
@@ -1828,7 +1836,7 @@ export default function StudyRoom3D({
       for (const sconce of sconces) sconce.intensity = (3.8 - daylight * 2.7) * secondaryLight
       accentGlass.emissiveIntensity = (1.13 - daylight * .77) * secondaryLight
       showcaseLightA.intensity = showcaseLightB.intensity = 2.4 * (1 - .93 * nightMix)
-      if (upper?.group.visible) {
+      if (upper) {
         for (const light of upperLights) light.intensity = 13 - daylight * 11
         upper.luminous.emissiveIntensity = 1.45 - daylight * 1.06
         upper.roundWindow.material.color.setHex(phase === 'night' ? 0x435e90 : phase === 'dusk' ? 0xc694a5 : 0xadcbd4)
@@ -1843,7 +1851,7 @@ export default function StudyRoom3D({
       }
       if (upper && plant !== lastPlant) {
         lastPlant = plant
-        upper.setPlant(plant?.species, plant?.level ?? 0)
+        upper.setPlant(plant?.species, plant?.level ?? 0, plant?.wet)
         exterior.flowerPath.setBloom(plant?.level === 4 ? plant.species : null)
         renderer.shadowMap.needsUpdate = true
       }
@@ -1861,13 +1869,13 @@ export default function StudyRoom3D({
       nightDeskKey.intensity = 10.8 * nightMix
       deskBounce.intensity = .76 * nightMix
       windowMoon.intensity = 4.9 * nightMix
-      lampPool.intensity = oldPoolIntensity * (1 - nightMix)
+      lampPool.intensity = facingHome ? (1 - daylight) * 3.1 + deskDim * 2.6 : oldPoolIntensity * (1 - nightMix)
       deskLampLight.intensity += (targetDeskLamp - deskLampLight.intensity) * ease
       lampShadeMat.emissiveIntensity += ((isLampOn ? 0.95 : 0.05) - lampShadeMat.emissiveIntensity) * ease
 
       const targetFloorLamp = isFloorLampOn ? 3.65 * secondaryLight : 0.0
       floorLampLight.intensity += (targetFloorLamp - floorLampLight.intensity) * ease
-      flBulbMat.emissiveIntensity += ((isFloorLampOn ? 1.65 * (1 - .88 * nightMix) : 0.08) - flBulbMat.emissiveIntensity) * ease
+      flBulbMat.emissiveIntensity += ((isFloorLampOn ? 1.65 * (1 - .78 * nightMix) : 0.08) - flBulbMat.emissiveIntensity) * ease
 
       candleFlame.visible = isCandleOn
       if (isCandleOn && !reduced) {
@@ -1878,7 +1886,7 @@ export default function StudyRoom3D({
         )
         candleLight.intensity = (1.15 + Math.sin(t * 11) * 0.15) * secondaryLight
       } else {
-        candleLight.intensity += ((isCandleOn ? 1.15 * (1 - .88 * nightMix) : 0) - candleLight.intensity) * ease
+        candleLight.intensity += ((isCandleOn ? 1.15 * (1 - .78 * nightMix) : 0) - candleLight.intensity) * ease
       }
 
       // 3. 黑胶唱片旋转 & 壁钟实时走时
@@ -1895,7 +1903,7 @@ export default function StudyRoom3D({
       bookMeshes.forEach((b, i) => {
         const messy = i < hwLeft
         const targetRot = messy ? (i % 2 === 0 ? 0.2 : -0.24) : 0.015 * (i - 2.5)
-        const targetX = messy ? (i % 2 === 0 ? 0.045 : -0.045) : 0
+        const targetX = messy ? (i % 2 === 0 ? .03 : -.03) : 0
         b.rotation.y += (targetRot - b.rotation.y) * ease
         b.position.x += (targetX - b.position.x) * ease
       })
@@ -2002,13 +2010,14 @@ export default function StudyRoom3D({
       }
 
       // 9. 相机预设平滑过渡
-      if (view !== lastView || floor !== lastFloor || coast !== lastCoastStage || breadNear !== lastBreadNear || seated !== lastSeated || activeUnlock.startTime !== lastUnlockTs ||
+      if (view !== lastView || floor !== lastFloor || coast !== lastCoastStage || breadNear !== lastBreadNear || activeUnlock.startTime !== lastUnlockTs ||
         cameraNeedsFit || (view?.id === 'cat' && catMoved)) {
         const preset = view?.id ?? 'overview'
         const terrace = preset === 'terrace' && (!floor || floor === 'study') && !coast
         outdoor.setVisible(terrace)
-        model.visible = !terrace
-        if (connector) connector.structure.visible = !terrace
+        if (!upper) model.visible = !terrace
+        controls.minDistance = preset === 'cat' ? 1.18 : preset === 'planter' ? 1.45 : 4.2
+        controls.maxPolarAngle = preset === 'skylight' ? Math.PI * .73 : Math.PI / 2.08
         if (exterior) exterior.group.visible = floor === 'house' || Boolean(coast)
         controls.enabled = !coast && !breadNear
         controls.maxDistance = floor === 'house' ? 58 : 35
@@ -2016,10 +2025,10 @@ export default function StudyRoom3D({
         renderer.shadowMap.needsUpdate = true
         const newUnlock = activeUnlock.startTime !== lastUnlockTs
         lastView = view
+        if (floor !== lastFloor) changingFloor = lastFloor !== undefined
         lastFloor = floor
         if (coast === 'walking' && coast !== lastCoastStage) walkElapsed = 0
         lastCoastStage = coast
-        lastSeated = seated
         lastUnlockTs = activeUnlock.startTime
         cameraNeedsFit = false
         userDragging = false
@@ -2060,24 +2069,18 @@ export default function StudyRoom3D({
         } else if (floor === 'house') {
           // Keep both ends of the new cove on screen. On tall phones open
           // the lens rather than exceeding the orbit control's distance cap.
-          desiredTarget.set(1.93, 2.42, .8)
+          desiredTarget.set(1.93, compact ? 2.86 : 2.42, .8)
           desiredCamPos.set(16.08, 8.15, 22.91).add(desiredTarget)
           desiredFov = Math.max(34, THREE.MathUtils.radToDeg(2 * Math.atan(.242 / camera.aspect)))
         } else if (floor === 'greenhouse') {
-          if (seated) {
-            desiredCamPos.set(5.78, UPPER_FLOOR_Y + 3.11, 5.86)
-            desiredTarget.set(.59, UPPER_FLOOR_Y + 1.48, -.94)
-          } else {
-            desiredCamPos.set(12.3, UPPER_FLOOR_Y + 8.6, 13.9)
-            desiredTarget.set(-.22, UPPER_FLOOR_Y + 1.55, .10)
-          }
+          desiredFov = frameGreenhouse(desiredCamPos, desiredTarget, preset, UPPER_FLOOR_Y, camera.aspect)
         } else if (newUnlock && revealing) {
           const rewardZ = rewardNodes[activeUnlock.id].slot.position.z + cabinetGroup.position.z
           desiredCamPos.set(0, 2.8, rewardZ + 2.1)
           desiredTarget.set(3.25, 1.5, rewardZ)
         } else if (preset === 'desk') {
-          desiredCamPos.set(1.9, 3.25, 2.1)
-          desiredTarget.set(-1.45, 1.35, -2.05)
+          desiredCamPos.set(1.53, 3.22, 2.24)
+          desiredTarget.set(-1.49, compact ? 1.49 : 1.35, -2.05)
         } else if (preset === 'notebook') {
           desiredCamPos.set(.75, 2.7, .02)
           desiredTarget.set(-1.12, 1.19, -1.88)
@@ -2086,9 +2089,9 @@ export default function StudyRoom3D({
           desiredTarget.y += .19
           const atDesk = catPerch === deskGroup
           desiredCamPos.copy(desiredTarget)
-          desiredCamPos.x += atDesk ? .72 : 1.14
-          desiredCamPos.y += atDesk ? .45 : .39
-          desiredCamPos.z += atDesk ? .99 : .46
+          desiredCamPos.x += atDesk ? .80 : 2.08
+          desiredCamPos.y += atDesk ? .485 : .68
+          desiredCamPos.z += atDesk ? 1.74 : .81
         } else if (preset === 'decor-rug') {
           desiredCamPos.set(3.3, 5.6, 5.1)
           desiredTarget.set(-1.35, .56, .95)
@@ -2099,17 +2102,20 @@ export default function StudyRoom3D({
           desiredCamPos.set(.69, 2.3, 3.52)
           desiredTarget.set(-2.5, .78, 1.41)
         } else if (preset === 'showcase') {
-          desiredCamPos.set(-0.35, 3.15, 2.6)
-          desiredTarget.set(3.2, 1.5, -0.08)
+          desiredCamPos.set(-1.91, 3.33, 1.82)
+          desiredTarget.set(3.28, 1.44, .08)
+          desiredFov = Math.max(40, THREE.MathUtils.radToDeg(2 * Math.atan(.426 / camera.aspect)))
         } else if (preset === 'terrace') {
-          desiredCamPos.set(3.8, 3.1, 4.9)
-          desiredTarget.set(-4.2, 1.55, -0.25)
+          desiredCamPos.set(-4.97, 1.982, 4.32)
+          desiredTarget.set(-5.96, .97, .09)
+          desiredFov = 43
         } else {
           desiredCamPos.set(13.5, 11, 15)
-          desiredTarget.set(-.23, 1.42, .15)
+          desiredTarget.set(-.23, compact ? 1.88 : 1.53, .15)
         }
+        const fixedShot = (floor === 'greenhouse' && preset !== 'overview') || terrace || preset === 'showcase'
         const fitScale = floor === 'house' ? THREE.MathUtils.clamp(1.54 / camera.aspect, 1.29, 1.92)
-          : floor === 'greenhouse' && seated ? THREE.MathUtils.clamp(.84 / camera.aspect, 1, 1.4)
+          : fixedShot ? 1
           : preset === 'overview' ? THREE.MathUtils.clamp(1.22 / camera.aspect, .94, 1.52)
           : THREE.MathUtils.clamp(1.15 / camera.aspect, 1, 1.35)
         if (!coast && !breadNear && !returningFromBread) desiredCamPos.sub(desiredTarget).multiplyScalar(fitScale).add(desiredTarget)
@@ -2134,16 +2140,10 @@ export default function StudyRoom3D({
         camera.updateProjectionMatrix()
       }
       if (upper) {
-        const settled = controls.target.distanceToSquared(desiredTarget) < .024
-        const showUpper = Boolean(coast) || floor !== 'study' || (connector.structure.visible && !settled)
-        const showLower = floor !== 'greenhouse' || !settled
-        if (upper.group.visible !== showUpper || room.visible !== showLower) {
-          upper.group.visible = showUpper
-          connector.cap.visible = showUpper
-          room.visible = showLower
-          model.visible = showLower && connector.structure.visible
-          renderer.shadowMap.needsUpdate = true
-        }
+        // Panning or moving between close-ups on one floor must never
+        // bring the other storey back into the scene.
+        if (userDragging || controls.target.distanceToSquared(desiredTarget) < .024) changingFloor = false
+        if (showFloors(floorGroups, floor, coast, terraceWeather, !changingFloor)) renderer.shadowMap.needsUpdate = true
       }
       if (lastHomeworkLeft !== hwLeft) {
         renderer.shadowMap.needsUpdate = true
@@ -2157,6 +2157,14 @@ export default function StudyRoom3D({
         if (deskEnvelopeRef.current) positionOverlay(deskEnvelopeRef.current, deskLetterPoint)
         if (settings.windowOverlay) positionOverlay(windowOverlayRef.current, windowPoint)
         if (settings.bookmarkOverlay) positionOverlay(bookmarkOverlayRef.current, bookmarkPoints[settings.bookmarkSpot])
+      }
+      // Fixed world fog used to bleach the model at the long portrait
+      // camera distance. Bound aerial perspective by the size of the shot,
+      // leaving the terrace and the existing weather contrast intact.
+      if (connected && !terraceWeather) {
+        const haze = floor === 'house' || coast ? WEATHER[kind].cover : 0
+        scene.fog.density = Math.min(scene.fog.density,
+          (.105 + haze * .45) / Math.max(1, camera.position.distanceTo(controls.target)))
       }
       renderer.render(scene, camera)
       if (!painted) {
@@ -2277,7 +2285,7 @@ export default function StudyRoom3D({
   const trailFlower = greenhousePlant?.level === 4 && FLOWERS[greenhousePlant.species]
   return (
     <div className="study-model relative w-full h-full select-none"
-      data-bread={atBreadWindow ? '' : undefined}
+      data-bread={atBreadWindow ? '' : undefined} data-camera={cameraView?.id}
       onKeyDown={atBreadWindow || resting ? (event) => {
         if (event.key === 'Escape') {
           event.stopPropagation()

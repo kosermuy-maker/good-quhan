@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { batchPaint } from './craft.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { makeSailCove } from './sailCove'
 import { createTidalBreadWindow } from './tidalBreadWindow'
@@ -24,7 +25,7 @@ function sheet(positions, colors, triangles, colorSize = 3) {
 export function createHouseExterior(width, depth, stairExit) {
   const group = new T.Group()
   group.name = 'Glasswater promenade'
-  group.visible = false
+
   const front = depth / 2
   const left = -width / 2 - 3.23, right = width / 2 + 8.16
   const back = -front - 2.12, fore = front + 4.46
@@ -122,7 +123,7 @@ export function createHouseExterior(width, depth, stairExit) {
     if (isSea) water = surface
   }
 
-  const cove = makeSailCove(-5.24, YARD, 5.92, 10.26, TIDE, -.79)
+  const cove = makeSailCove(-5.24, YARD, 5.92, 10.33, TIDE, -3.01)
   group.add(cove.group)
 
   // Layered finish on the diorama edge: pale strata on land with a teal
@@ -325,6 +326,8 @@ export function createHouseExterior(width, depth, stairExit) {
   for (let i = 0; i < 8; i++) {
     const a = i / 8 * TAU
     const x = lightX + .225 * Math.cos(a), z = lightZ + .225 * Math.sin(a)
+    pole([lightX + .327 * Math.cos(a), b + 1.605, lightZ + .327 * Math.sin(a)],
+      [lightX + .074 * Math.cos(a), b + 1.81, lightZ + .074 * Math.sin(a)], .013, .009, 0x8e4758)
     cylinder(x, b + 1.41, z, .018, .018, .335, 0x875461, 5)
     const rx = lightX + .363 * Math.cos(a), rz = lightZ + .363 * Math.sin(a)
     cylinder(rx, b + 1.272, rz, .014, .018, .157, 0xb28269, 5)
@@ -336,9 +339,24 @@ export function createHouseExterior(width, depth, stairExit) {
   mesh(new T.SphereGeometry(.044, 8, 6), standard(0xe5a778), lightX, b + 1.831, lightZ)
   const arch = new T.Shape()
   arch.moveTo(-.076, 0); arch.lineTo(.076, 0); arch.lineTo(.076, .16); arch.absarc(0, .16, .076, 0, Math.PI); arch.closePath()
-  const door = mesh(new T.ShapeGeometry(arch, 7), standard(0x5c4854),
-    lightX + .231, b + .136, lightZ + .332)
+  const door = mesh(new T.ExtrudeGeometry(arch, {
+    depth: .047, bevelThickness: .008, bevelSize: .007, bevelSegments: 2, curveSegments: 10,
+  }), standard(0x465368), lightX + .214, b + .123, lightZ + .306)
   door.rotation.y = .61
+  const towerFront = (dx, y, depth) => [
+    lightX + .573 * depth + .82 * dx, b + y, lightZ + .82 * depth - .573 * dx,
+  ]
+  for (const dx of [-.09, .09]) {
+    cylinder(...towerFront(dx, .204, .42), .017, .017, .165, cream, 8)
+  }
+  mesh(new T.TorusGeometry(.09, .017, 7, 18, Math.PI), standard(cream),
+    ...towerFront(0, .284, .42)).rotation.y = .61
+  mesh(new T.SphereGeometry(.015, 8, 5), standard(0xffbe62), ...towerFront(.047, .23, .44))
+  block(...towerFront(0, .106, .452), .271, .06, .146, 0xe3ad83, .018).rotation.y = .61
+  for (const [y, r] of [[.59, .34], [.852, .299]]) {
+    mesh(new T.TorusGeometry(.058, .015, 7, 16), standard(0xffce92), ...towerFront(0, y, r)).rotation.y = .61
+    mesh(new T.CircleGeometry(.058, 18), standard(0x28566a), ...towerFront(0, y, r + .006)).rotation.y = .61
+  }
 
   const bench = new T.Group()
   bench.name = 'Coastal bench'
@@ -353,16 +371,26 @@ export function createHouseExterior(width, depth, stairExit) {
     bench.add(part)
   }
   for (const x of [-.51, .51]) {
-    benchPart(x, .19, 0, .10, .40, .42, 0x704839)
+    for (const z of [-.15, .15]) {
+      const at = new T.Vector3(x, 0, z).applyEuler(bench.rotation).add(bench.position)
+      const sole = sandY(at.x, at.z) - bench.position.y - .04
+      benchPart(x, (.363 + sole) / 2, z, .106, .363 - sole, .099, 0x704839)
+      benchPart(x, sole + .052, z, .119, .09, .113, 0x457271)
+    }
+    benchPart(x, .333, 0, .119, .085, .47, 0x795445)
+    benchPart(x, .505, .15, .068, .184, .069, 0x84533d)
+    benchPart(x, .599, .029, .107, .061, .457, 0xd7a272)
+    for (const y of [.61, .75]) benchPart(x, y, -.236, .038, .038, .026, 0xffce8b)
     benchPart(x, .48, -.18, .083, .66, .10, 0x84533d)
   }
   for (const z of [-.14, 0, .14]) benchPart(0, .40, z, 1.30, .075, .13, 0xbb8056)
   for (const y of [.61, .75]) benchPart(0, y, -.19, 1.30, .11, .075, 0xc89161)
 
+  batchPaint(bench)
   const seatedView = bench.position.clone().add(new T.Vector3(1.00, 4.95, 4.40))
   // A view from the land side keeps the bench, beacon, and glasshouse apart.
-  const benchFocus = new T.Vector3(benchX + .40, .01, benchZ - 1.05)
-  const benchView = new T.Vector3(benchX - 1.30, 3.66, benchZ + 5.14)
+  const benchFocus = new T.Vector3(benchX + 1.15, .18, benchZ - 1.83)
+  const benchView = new T.Vector3(benchX + .44, 4.67, benchZ + 5.22)
 
   const flowerPath = createWindowsillFlowerPath(walk, sandY)
   group.add(flowerPath.group)
@@ -439,5 +467,7 @@ export function createHouseExterior(width, depth, stairExit) {
 
   // The parent scene disposes attached geometries and materials on unmount;
   // no asynchronous assets or separate textures belong to the shore.
+  batchPaint(group, part => part.parent === group)
+  group.visible = false
   return { group, cove, walk, bench, seatedView, benchFocus, benchView, breadWindow, observatory, flowerPath, shore: { water, pavers, sandY, coast, tide: TIDE } }
 }
