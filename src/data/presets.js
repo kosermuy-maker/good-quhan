@@ -1,5 +1,4 @@
 export const CHECK_IN_POINTS = 4
-export const DAILY_POINTS_TARGET = 34
 export const GACHA_COST = 70
 export const GAME_FUND_ITEM_ID = 'game-fund-6'
 export const GAME_FUND_GAMES = { swords: '刀刀', nishuihan: '逆水寒' }
@@ -7,8 +6,8 @@ export const BEDTIME_CUTOFF = '凌晨 2 点前'
 
 export const FOCUS_MODES = [
   { id: 'quick', label: '15 分钟', title: '轻度热身', minutes: 15, seconds: 15 * 60, reward: 5 },
-  { id: 'standard', label: '25 分钟', title: '标准封印', minutes: 25, seconds: 25 * 60, reward: 10 },
-  { id: 'deep', label: '45 分钟', title: '深度沉浸', minutes: 45, seconds: 45 * 60, reward: 14 },
+  { id: 'standard', label: '25 分钟', title: '标准封印', minutes: 25, seconds: 25 * 60, reward: 8 },
+  { id: 'deep', label: '45 分钟', title: '深度沉浸', minutes: 45, seconds: 45 * 60, reward: 16 },
   { id: 'demo', label: '10 秒体验', title: '快速体验', minutes: 0, seconds: 10, reward: 0 },
 ]
 
@@ -62,6 +61,12 @@ export const DEFAULT_DAILY_TASKS = [
     icon: 'heart',
   },
 ]
+
+// Milk-tea estimate: check-in, early homework, bedtime and standard focus.
+export const DAILY_POINTS_TARGET = CHECK_IN_POINTS
+  + DEFAULT_DAILY_TASKS.find(task => task.id === 'homework-early').points
+  + DEFAULT_DAILY_TASKS.find(task => task.id === 'sleep-early').points
+  + FOCUS_MODES.find(mode => mode.id === 'standard').reward
 
 export const DEFAULT_SHOP_ITEMS = [
   {

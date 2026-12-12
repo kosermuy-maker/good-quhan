@@ -934,6 +934,8 @@ export default function StudyRoom3D({
     }
     const hgGlassMat = new THREE.MeshPhysicalMaterial({
       color: 0xfff9ef,
+      emissive: 0xffae54,
+      emissiveIntensity: 0,
       transmission: 0.76,
       roughness: 0.08,
       transparent: true,
@@ -1909,11 +1911,13 @@ export default function StudyRoom3D({
       })
 
       // 5. 黄铜沙漏专注流沙与悬浮特效
+      // Warm just the brass hourglass, independent of the reading lamp.
+      hgGlassMat.emissiveIntensity += ((focusing ? .48 : 0) - hgGlassMat.emissiveIntensity) * ease
       sandStream.visible = focusing
       if (focusing && !reduced) {
         hourglassGroup.rotation.y = t * 1.1
         hourglassGroup.position.y = 1.07 + Math.sin(t * 2.5) * 0.03
-        sandMat.emissiveIntensity = 0.72 + Math.sin(t * 4) * 0.25
+        sandMat.emissiveIntensity = .86 + Math.sin(t * 1.3) * .08
       } else {
         hourglassGroup.position.y += (1.028 - hourglassGroup.position.y) * ease
         sandMat.emissiveIntensity += ((focusing ? 0.72 : 0.2) - sandMat.emissiveIntensity) * ease

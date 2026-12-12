@@ -1,10 +1,16 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { focusDeadline } from './focusTimer.js'
+import { FOCUS_MODES } from '../data/presets.js'
 
 const retryDelay = 3_000
 
 // A countdown is a deadline in the journal. This timeout only asks the journal
 // to settle it; the stored session ID and server revision decide who settles.
-export function useFocusCompletion(id, deadline, now, dispatch, onFinish) {
+export function useFocusCompletion(session, now, dispatch, onFinish) {
+  const id = session?.id
+  const modeId = session?.modeId
+  const deadline = focusDeadline(session)
+  const [saving, setSaving] = useState(null)
   useEffect(() => {
     if (!id || deadline === null) return
 
@@ -21,12 +27,21 @@ export function useFocusCompletion(id, deadline, now, dispatch, onFinish) {
       if (remaining > 0) return queue(remaining)
 
       pending = true
-      const result = await dispatch({ type: 'finishFocus', id })
-      pending = false
+      // Reuse the same receipt key if the write succeeded but the reply was lost.
+      setSaving({ id, status: navigator.onLine ? 'saving' : 'offline' })
+      let result
+      try {
+        result = await dispatch({ type: 'finishFocus', id }, 'focus:' + id)
+      } catch {
+        result = { error: true }
+      } finally {
+        pending = false
+      }
       if (disposed) return
 
       if (result?.demo || Number.isFinite(result?.delta)) {
-        onFinish(result)
+        const minutes = FOCUS_MODES.find(mode => mode.id === modeId)?.minutes
+        onFinish({ minutes, delta: result.delta, demo: result.demo })
         return
       }
       if (result?.status === 401) return
@@ -35,6 +50,9 @@ export function useFocusCompletion(id, deadline, now, dispatch, onFinish) {
 
       // A transient network error or an early request can leave the journal
       // unchanged. Keep the countdown eligible until a write actually wins.
+      if (result?.error) {
+        setSaving({ id, status: result.status === 0 || !navigator.onLine ? 'offline' : 'retry' })
+      }
       queue(retryDelay)
     }
     const wake = () => {
@@ -55,5 +73,6 @@ export function useFocusCompletion(id, deadline, now, dispatch, onFinish) {
       window.removeEventListener('pageshow', wake)
       window.removeEventListener('focus', wake)
     }
-  }, [id, deadline, now, dispatch, onFinish])
+  }, [id, modeId, deadline, now, dispatch, onFinish])
+  return deadline !== null && saving?.id === id ? saving.status : null
 }

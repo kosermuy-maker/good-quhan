@@ -78,7 +78,7 @@ export default function App({
   const [decorPreview, setDecorPreview] = useState(null)
   const [decorStatus, setDecorStatus] = useState('loading')
   const [deskLamp, setDeskLamp] = useState(false)
-  const [floor, setFloor] = useState(() => requestGreenhouse ? initialHouseView() : 'study')
+  const [floor, setFloor] = useState(() => requestGreenhouse && !state.focusSession ? initialHouseView() : 'study')
   const [coastStage, setCoastStage] = useState(null)
   const [greenhousePlant, setGreenhousePlant] = useState(null)
   const [greenhouseChime, setGreenhouseChime] = useState(null)
@@ -120,7 +120,7 @@ export default function App({
   const [welcomeCoupon, setWelcomeCoupon] = useState(null)
   const [toast, setToast] = useState(null)
   const [showAdmin, setShowAdmin] = useState(false)
-  const [cameraView, setCameraView] = useState({ id: 'overview' })
+  const [cameraView, setCameraView] = useState(() => ({ id: state.focusSession ? 'desk' : 'overview' }))
   const onSeat = () => setCameraView(({id}) => ({ id: id === 'skylight' ? 'overview' : 'skylight' }))
   const onPlanter = () => setCameraView(({id}) => ({ id: id === 'planter' ? 'overview' : 'planter' }))
   const cameraPreset = cameraView.id
@@ -215,20 +215,10 @@ export default function App({
     })
   }, [showEntrance, dispatch, showToast, onLock])
 
-  const focusId = state.focusSession?.id
   const focusEndsAt = focusDeadline(state.focusSession)
   const focusPaused = isFocusPaused(state.focusSession)
-  const onFocusComplete = useCallback((result) => {
-    if (result.demo) {
-      playCuteSound('pop', result.state.soundEnabled)
-      showToast('体验结束 · 正式专注会计入手账')
-    } else {
-      playCuteSound('celebrate', result.state.soundEnabled)
-      fireGoldConfetti(result.delta > 0)
-      showToast(result.delta ? `专注完成 · +${result.delta} 积分` : '专注完成 · 已记录专注时长')
-    }
-  }, [showToast])
-  useFocusCompletion(focusId, focusEndsAt, focusNow, dispatch, onFocusComplete)
+  const [focusReceipt, setFocusReceipt] = useState(null)
+  const focusSave = useFocusCompletion(state.focusSession, focusNow, dispatch, setFocusReceipt)
 
   const openShop = () => {
     setActiveTab('shop')
@@ -250,7 +240,7 @@ export default function App({
   // 3D 书房物体点击联动
   const handleInteract3D = useCallback(
     (actionId) => {
-      playCuteSound('pop', state.soundEnabled)
+      if (actionId !== 'focus') playCuteSound('pop', state.soundEnabled)
       if (actionId === 'desk-tea') {
         openMilkTeaWallet()
       } else if (actionId === 'lamp') {
@@ -273,7 +263,6 @@ export default function App({
       } else if (actionId === 'focus') {
         setActiveTab('focus')
         setCameraPreset('desk')
-        showToast('点击开始，让黄铜沙漏帮你封印摸鱼')
       } else if (actionId === 'window') {
         if (onLock) showToast({ day: '窗外是白天', dusk: '窗外是黄昏', night: '窗外已是夜晚' }[phase])
         else showToast(goodScore >= 40 ? '窗外已是温柔晨曦，今天很乖' : '窗外仍是凌晨暗夜，完成任务即可点亮晨曦')
@@ -324,8 +313,8 @@ export default function App({
   const handleStartFocus = async (modeId) => {
     const result = await transact({ type: 'startFocus', modeId })
     if (!result) return
+    setFocusReceipt(null)
     setCameraPreset('desk')
-    playCuteSound('pop', result.state.soundEnabled)
   }
 
   const celebrateCoupon = (coupon, big, soundEnabled) => {
@@ -412,12 +401,12 @@ export default function App({
         }`}
       >
         {/* 左侧主舞台：沉浸式 3D 微缩暖光书房 */}
-        <div className={`relative w-full lg:h-full lg:flex-1 shrink-0 overflow-hidden ${requestGreenhouse && (floor === 'house' || coastStage) ? 'h-[70dvh]' : 'h-[46dvh]'} ${activeTab === 'decor' ? 'max-lg:sticky max-lg:top-0 max-lg:z-30' : ''}`}
+        <div className={`relative w-full lg:h-full lg:flex-1 shrink-0 overflow-hidden ${requestGreenhouse && (floor === 'house' || coastStage) ? 'h-[70dvh]' : activeTab === 'focus' && cameraPreset === 'desk' ? 'h-[clamp(17.5rem,37dvh,23rem)]' : 'h-[46dvh]'} ${activeTab === 'decor' ? 'max-lg:sticky max-lg:top-0 max-lg:z-30' : ''}`}
           data-study-phase={onLock ? phase : undefined}>
           <Suspense fallback={<div className="room-fallback absolute inset-0" aria-hidden="true" />}>
             <StudyRoom3D
               goodScore={goodScore}
-              isFocusMode={focusEndsAt !== null}
+              isFocusMode={focusEndsAt !== null && !focusSave}
               hasMilkTeaCoupon={Boolean(availableMilkTea)}
               milkTeaProgress={milkTeaProgress?.percent ?? 0}
               homeworkLeft={homeworkLeft}
@@ -606,6 +595,22 @@ export default function App({
 
           {/* 可滚动内容区 */}
           <main ref={panelRef} className="flex-1 overflow-y-auto px-3 sm:px-5 pt-4 sm:pt-5 pb-8 no-scrollbar">
+            {activeTab === 'focus' && (
+              <FocusTab
+                receipt={focusReceipt}
+                saveStatus={focusSave}
+                onDismiss={() => setFocusReceipt(null)}
+                today={today}
+                focusStats={state.focusStats}
+                earnedToday={state.focusAwards[today] ?? 0}
+                session={state.focusSession}
+                nowForFocus={focusNow}
+                onStart={handleStartFocus}
+                onPause={(id) => transact({ type: 'pauseFocus', id })}
+                onResume={(id) => transact({ type: 'resumeFocus', id })}
+                onCancel={(id) => transact({ type: 'cancelFocus', id })}
+              />
+            )}
             {gifts.length > 0 && <StudyGifts gifts={gifts} onClaim={dispatch} />}
             {(visitorCup || (visitDetailsOpen && (visitorActive || visitorWaving))) &&
               <section className="mb-4 rounded-2xl border border-[#D5B0A0] bg-[#FFF1E2] p-4 text-[#49332A]">
@@ -665,19 +670,6 @@ export default function App({
                 onToggleHomework={(item) => transact({ type: 'setHomework', id: item.id, done: !item.done })}
                 onDeleteHomework={(id) => transact({ type: 'deleteHomework', id })}
                 onJumpToFocus={handleJumpToFocus}
-              />
-            )}
-            {activeTab === 'focus' && (
-              <FocusTab
-                today={today}
-                focusStats={state.focusStats}
-                earnedToday={state.focusAwards[today] ?? 0}
-                session={state.focusSession}
-                nowForFocus={focusNow}
-                onStart={handleStartFocus}
-                onPause={(id) => transact({ type: 'pauseFocus', id })}
-                onResume={(id) => transact({ type: 'resumeFocus', id })}
-                onCancel={(id) => transact({ type: 'cancelFocus', id })}
               />
             )}
             {activeTab === 'shop' && rewards && <MoonPuzzle frozen={isFullHold(state)} rewards={rewards} points={availablePoints(state)}
