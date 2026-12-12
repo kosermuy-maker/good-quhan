@@ -60,13 +60,22 @@
   .cove-toggle.coast-action { top: .85rem; right: .75rem; }
   .study-model[data-floor=house] .cove-toggle { inset: auto auto .8rem .75rem; }
   .cove-routes:not([hidden]) {
-    top: 48%; left: 50%; right: auto;
-    transform: translate(-50%, -50%);
-    max-height: 56%;
+    top: auto;
+    bottom: max(.55rem, env(safe-area-inset-bottom));
+    inset-inline: .625rem;
+    width: auto;
+    max-height: max(44px, calc(100% - 8rem));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
-  .study-model[data-floor=study] .cove-routes:not([hidden]) {
-    top: 8.45rem;
-    transform: translateX(-50%);
-    max-height: max(44px, calc(100% - 14.2rem));
+  .cove-routes button { grid-column: span 2; gap: .125rem; font-size: .75rem; }
+  .cove-routes button:nth-last-child(-n+2),
+  .cove-routes button:last-child:nth-child(odd) { grid-column: span 3; }
+  .study-model[data-floor=house] .cove-routes:not([hidden]) { bottom: 4.2rem; }
+  .study-model:has(.cove-toggle[aria-expanded=true]) ~ :is(.study-cameras, .showcase-status) {
+    visibility: hidden;
   }
+  .cove-routes:has(button:nth-child(4):last-child) button { grid-column: span 3; }
+}
+@media(max-width:374px) {
+  .cove-routes button svg { display: none; }
 }

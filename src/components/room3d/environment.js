@@ -1,3 +1,5 @@
+import { addPaperShadows } from './paperLight'
+import { batchPaint, batchSurfaces, turned } from './craft.js'
 import * as THREE from 'three'
 import { createTerraceStoneTexture } from './textures'
 
@@ -185,18 +187,20 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
 
     const bw = 2.6 + (i % 4) * 0.95
     const bd = 2.6 + ((i * 3) % 4) * 0.85
-    const bh = 6.2 + ((i * 7) % 6) * 1.45
+    const bh = 4.43 + ((i * 7) % 6) * .69
 
     const bGroup = new THREE.Group()
     bGroup.position.set(bx, -6.2 + bh / 2, bz)
-    bGroup.rotation.y = -angle + Math.PI / 2
+    // The window grid is on local +Z. Turn that face towards the deck.
+    bGroup.rotation.y = -angle - Math.PI / 2
 
     const body = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), bldgWallMat)
     bGroup.add(body)
 
     // 巴黎斜坡孟莎屋顶
     const roof = new THREE.Mesh(new THREE.CylinderGeometry(bw * 0.42, bw * 0.68, 1.35, 4), bldgRoofMat)
-    roof.rotation.y = Math.PI / 4
+    roof.geometry.rotateY(Math.PI / 4)
+    roof.scale.z = bd / bw
     roof.position.y = bh / 2 + 0.65
     bGroup.add(roof)
 
@@ -233,6 +237,7 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
   windowTransforms.lit.forEach((matrix, index) => litWindows.setMatrixAt(index, matrix))
   windowTransforms.dim.forEach((matrix, index) => dimWindows.setMatrixAt(index, matrix))
   cityGroup.add(litWindows, dimWindows)
+  batchSurfaces(cityGroup)
   world.add(cityGroup)
 
   // 7. 书房正下方真实法式石材楼体基座（不再悬浮！）
@@ -332,6 +337,7 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
   addRailingSegment(leftEdgeX, frontEdgeZ, leftEdgeX, backEdgeZ)
   addRailingSegment(leftEdgeX, backEdgeZ, rightEdgeX, backEdgeZ)
   addRailingSegment(leftEdgeX, frontEdgeZ, -halfW - 0.12, frontEdgeZ)
+  batchSurfaces(balustradeGroup)
   world.add(balustradeGroup)
 
   // 10. 露台浪漫小景：法式咖啡圆桌、铁艺双椅、发光风灯、两盆地中海丝柏/橄榄树、暖光串灯
@@ -383,12 +389,26 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
   world.add(terraceLanternLight)
 
   // 两把法式细腿铁艺椅
+  // Glazed cup and sandstone saucer beside the storm lantern.
+  const china = new THREE.MeshStandardMaterial({color: 0xa7d0c0, roughness: .31})
+  const cup = new THREE.Group()
+  cup.position.set(bistroX - .249, .803, bistroZ + .122)
+  cup.add(new THREE.Mesh(turned([[0,0],[.117,0],[.151,.022],[.15,.028],[.102,.019],[0,.019]]), china))
+  cup.add(new THREE.Mesh(turned([[0,.019],[.055,.019],[.077,.05],[.094,.135],
+    [.09,.146],[.08,.14],[.067,.075],[0,.048]]), china))
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(.047,.01,6,18), china)
+  handle.position.set(.095,.085,0)
+  const coffee = new THREE.Mesh(new THREE.CylinderGeometry(.079,.078,.008,24),
+    new THREE.MeshStandardMaterial({color:0x5a3329,roughness:.25}))
+  coffee.position.y = .129
+  cup.add(handle,coffee)
+  terraceProps.add(cup)
   const buildBistroChair = (cx, cz, rotY) => {
     const c = new THREE.Group()
     c.position.set(cx, 0.02, cz)
     c.rotation.y = rotY
     const seat = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.24, 0.24, 0.035, 20),
+      turned([[0,-.019],[.206,-.019],[.24,-.011],[.24,.013],[.221,.032],[.18,.04],[0,.043]]),
       new THREE.MeshStandardMaterial({ color: 0xe9dfd2, roughness: 0.75 })
     )
     seat.position.y = 0.46
@@ -407,6 +427,22 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
     const back = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.016, 8, 22, Math.PI), wroughtIronMat)
     back.position.set(0, 0.68, -0.2)
     c.add(back)
+    // Continue the hoop into the two rear feet. A centred fan carries the load.
+    for (const x of [-.22, -.131, 0, .131, .22]) {
+      const point = new THREE.Vector3(x, .68 + Math.sqrt(.22 ** 2 - x ** 2), -.20)
+      const foot = new THREE.Vector3(.72 * x, .46, -.16)
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(.012,.014,point.distanceTo(foot),8), wroughtIronMat)
+      stem.position.lerpVectors(point, foot, .5)
+      stem.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), point.clone().sub(foot).normalize())
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(.023,9,6), brassMat)
+      cap.position.copy(point)
+      c.add(stem, cap)
+    }
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(.232, .012, 6, 32), wroughtIronMat)
+    ring.rotation.x = Math.PI / 2
+    ring.position.y = .443
+    c.add(ring)
+    batchPaint(c)
     return c
   }
   terraceProps.add(buildBistroChair(bistroX - 0.15, bistroZ + 0.85, Math.PI - 0.25))
@@ -418,7 +454,8 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
     tree.position.set(tx, 0.02, tz)
 
     const pot = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.32, 0.22, 0.46, 20),
+      turned([[0,-.23],[.226,-.23],[.232,-.19],[.224,-.16],[.262,-.13],[.31,.155],
+        [.34,.166],[.34,.23],[.324,.25],[.296,.25],[.285,.23],[.28,.146]]),
       new THREE.MeshStandardMaterial({ color: 0xc28567, roughness: 0.78 })
     )
     pot.position.y = 0.23
@@ -453,9 +490,25 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
     clusters.forEach(([lx, ly, lz, r], idx) => {
       const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r * heightScale, 1), idx % 2 === 0 ? leafMat1 : leafMat2)
       puff.position.set(lx * heightScale, ly * heightScale, lz * heightScale)
+      const from = new THREE.Vector3(0, 1.155 * heightScale, 0)
+      const branch = new THREE.Mesh(new THREE.CylinderGeometry(.017,.028,puff.position.distanceTo(from),7), trunk.material)
+      branch.position.lerpVectors(from, puff.position, .5)
+      branch.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),puff.position.clone().sub(from).normalize())
+      tree.add(branch)
       puff.castShadow = true
+      puff.scale.set(1, .82, .84)
       tree.add(puff)
+      for (let i = 0; i < 9; i++) {
+        const a = i * 2.4 + idx * .7
+        const blade = new THREE.Mesh(new THREE.IcosahedronGeometry(1), i % 2 ? leafMat1 : leafMat2)
+        blade.scale.set(.087,.179,.045).multiplyScalar(heightScale)
+        blade.position.copy(puff.position).addScaledVector(new THREE.Vector3(Math.cos(a),
+          .21 + .38 * Math.sin(i), Math.sin(a)), r * .88 * heightScale)
+        blade.rotation.set(.2, -a, -.997, 'YXZ')
+        tree.add(blade)
+      }
     })
+    batchPaint(tree)
     return tree
   }
 
@@ -486,6 +539,14 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
     terraceProps.add(bulb)
   }
 
+  addPaperShadows(terraceProps, [
+    [bistroX,.009,bistroZ,.78,.7,.48],
+    [bistroX-.15,.009,bistroZ+.85,.395,.369,.37],
+    [bistroX+.1,.009,bistroZ-.85,.395,.369,.37],
+    [-halfW-2.35,.009,-halfD-1.75,.43,.4,.44],
+    [-halfW-2.35,.009,halfD-.55,.43,.4,.44],
+  ])
+  batchSurfaces(terraceProps)
   world.add(terraceProps)
 
   // 昼夜过渡色彩调色板

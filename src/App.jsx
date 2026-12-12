@@ -78,14 +78,12 @@ export default function App({
   const [decorPreview, setDecorPreview] = useState(null)
   const [decorStatus, setDecorStatus] = useState('loading')
   const [deskLamp, setDeskLamp] = useState(false)
-  const [floor, setFloor] = useState(() => requestGreenhouse ? initialHouseView() : 'study')
+  const [floor, setFloor] = useState(() => requestGreenhouse && !state.focusSession ? initialHouseView() : 'study')
   const [coastStage, setCoastStage] = useState(null)
   const [greenhousePlant, setGreenhousePlant] = useState(null)
   const [greenhouseChime, setGreenhouseChime] = useState(null)
   const chimeButtonRef = useRef(null)
-  const [seated, setSeated] = useState(false)
   const upstairs = floor === 'greenhouse'
-  const onSeat = useCallback(() => setSeated((current) => !current), [])
   const [paperOpen, setPaperOpen] = useState(false)
   const [visitDetailsOpen, setVisitDetailsOpen] = useState(false)
   const [visitEffects, setVisitEffects] = useState(() => {
@@ -122,7 +120,9 @@ export default function App({
   const [welcomeCoupon, setWelcomeCoupon] = useState(null)
   const [toast, setToast] = useState(null)
   const [showAdmin, setShowAdmin] = useState(false)
-  const [cameraView, setCameraView] = useState({ id: 'overview' })
+  const [cameraView, setCameraView] = useState(() => ({ id: state.focusSession ? 'desk' : 'overview' }))
+  const onSeat = () => setCameraView(({id}) => ({ id: id === 'skylight' ? 'overview' : 'skylight' }))
+  const onPlanter = () => setCameraView(({id}) => ({ id: id === 'planter' ? 'overview' : 'planter' }))
   const cameraPreset = cameraView.id
   const setCameraPreset = useCallback((id) => {
     setCoastStage(null)
@@ -133,7 +133,6 @@ export default function App({
     setCoastStage(null)
     setFloor(next)
     setCameraView({ id: 'overview' })
-    setSeated(false)
   }, [])
   const previewDecor = (id, slot) => {
     setDecorPreview(id)
@@ -216,20 +215,10 @@ export default function App({
     })
   }, [showEntrance, dispatch, showToast, onLock])
 
-  const focusId = state.focusSession?.id
   const focusEndsAt = focusDeadline(state.focusSession)
   const focusPaused = isFocusPaused(state.focusSession)
-  const onFocusComplete = useCallback((result) => {
-    if (result.demo) {
-      playCuteSound('pop', result.state.soundEnabled)
-      showToast('体验结束 · 正式专注会计入手账')
-    } else {
-      playCuteSound('celebrate', result.state.soundEnabled)
-      fireGoldConfetti(result.delta > 0)
-      showToast(result.delta ? `专注完成 · +${result.delta} 积分` : '专注完成 · 已记录专注时长')
-    }
-  }, [showToast])
-  useFocusCompletion(focusId, focusEndsAt, focusNow, dispatch, onFocusComplete)
+  const [focusReceipt, setFocusReceipt] = useState(null)
+  const focusSave = useFocusCompletion(state.focusSession, focusNow, dispatch, setFocusReceipt)
 
   const openShop = () => {
     setActiveTab('shop')
@@ -251,7 +240,7 @@ export default function App({
   // 3D 书房物体点击联动
   const handleInteract3D = useCallback(
     (actionId) => {
-      playCuteSound('pop', state.soundEnabled)
+      if (actionId !== 'focus') playCuteSound('pop', state.soundEnabled)
       if (actionId === 'desk-tea') {
         openMilkTeaWallet()
       } else if (actionId === 'lamp') {
@@ -274,7 +263,6 @@ export default function App({
       } else if (actionId === 'focus') {
         setActiveTab('focus')
         setCameraPreset('desk')
-        showToast('点击开始，让黄铜沙漏帮你封印摸鱼')
       } else if (actionId === 'window') {
         if (onLock) showToast({ day: '窗外是白天', dusk: '窗外是黄昏', night: '窗外已是夜晚' }[phase])
         else showToast(goodScore >= 40 ? '窗外已是温柔晨曦，今天很乖' : '窗外仍是凌晨暗夜，完成任务即可点亮晨曦')
@@ -325,8 +313,8 @@ export default function App({
   const handleStartFocus = async (modeId) => {
     const result = await transact({ type: 'startFocus', modeId })
     if (!result) return
+    setFocusReceipt(null)
     setCameraPreset('desk')
-    playCuteSound('pop', result.state.soundEnabled)
   }
 
   const celebrateCoupon = (coupon, big, soundEnabled) => {
@@ -413,12 +401,12 @@ export default function App({
         }`}
       >
         {/* 左侧主舞台：沉浸式 3D 微缩暖光书房 */}
-        <div className={`relative w-full lg:h-full lg:flex-1 shrink-0 overflow-hidden ${requestGreenhouse && (floor === 'house' || coastStage) ? 'h-[70dvh]' : 'h-[46dvh]'} ${activeTab === 'decor' ? 'max-lg:sticky max-lg:top-0 max-lg:z-30' : ''}`}
+        <div className={`relative w-full lg:h-full lg:flex-1 shrink-0 overflow-hidden ${requestGreenhouse && (floor === 'house' || coastStage) ? 'h-[70dvh]' : activeTab === 'focus' && cameraPreset === 'desk' ? 'h-[clamp(17.5rem,37dvh,23rem)]' : 'h-[46dvh]'} ${activeTab === 'decor' ? 'max-lg:sticky max-lg:top-0 max-lg:z-30' : ''}`}
           data-study-phase={onLock ? phase : undefined}>
           <Suspense fallback={<div className="room-fallback absolute inset-0" aria-hidden="true" />}>
             <StudyRoom3D
               goodScore={goodScore}
-              isFocusMode={focusEndsAt !== null}
+              isFocusMode={focusEndsAt !== null && !focusSave}
               hasMilkTeaCoupon={Boolean(availableMilkTea)}
               milkTeaProgress={milkTeaProgress?.percent ?? 0}
               homeworkLeft={homeworkLeft}
@@ -430,7 +418,7 @@ export default function App({
               coastStage={coastStage}
               onCoastStage={setCoastStage}
               greenhousePlant={greenhousePlant}
-              greenhouseSeated={seated}
+              onGreenhousePlanter={onPlanter}
               onGreenhouseSeat={onSeat}
               greenhouseChime={greenhouseChime}
               onGreenhouseChime={() => chimeButtonRef.current?.click()}
@@ -456,18 +444,18 @@ export default function App({
             className="absolute left-3 top-32 z-20 flex min-h-9 items-center gap-2 rounded-full bg-[#3F302D]/90 px-3 text-xs text-[#FFF4E2]">
             <span>试摆 · {trialItem.name}</span><span className="border-l border-white/30 pl-2">退出</span>
           </button>}
-          {requestGreenhouse && <div className="absolute left-3 top-[5.4rem] z-20 sm:left-5">
+          {requestGreenhouse && <div className="absolute left-3 top-14 sm:top-[5.4rem] z-20 sm:left-5">
             <HouseFloorNav floor={floor} onChange={chooseFloor} />
           </div>}
           {onLock && !upstairs && !coastStage && (
             <button type="button" aria-pressed={deskLamp} onClick={toggleDeskLamp}
-              className="absolute right-3 top-20 z-20 flex min-h-11 sm:top-4 items-center gap-2 rounded-full bg-[#FFF3DE] px-3 text-sm font-medium text-[#49332A] focus-visible:ring-2 focus-visible:ring-[#D9A96D]">
+              className="absolute right-3 top-14 z-20 flex min-h-11 sm:top-4 items-center gap-2 rounded-full bg-[#FFF3DE] px-3 text-sm font-medium text-[#49332A] focus-visible:ring-2 focus-visible:ring-[#D9A96D]">
               <LampDesk className="size-4" aria-hidden="true" />{deskLamp ? '关闭台灯' : '点亮台灯'}
             </button>
           )}
 
           {/* 左上角极简品牌抬头 */}
-          <div className="pointer-events-none absolute top-5 left-5 z-20 flex items-center gap-3">
+          <div className="pointer-events-none absolute top-3 left-3 sm:top-5 sm:left-5 z-20 flex items-center gap-3">
             <div
               className={`pointer-events-auto rounded-2xl px-4 py-2.5 backdrop-blur-md border transition-colors duration-700 ${
                 isNightTheme
@@ -475,10 +463,10 @@ export default function App({
                   : 'bg-white/75 border-[#E7E2DA] text-[#1C1917]'
               }`}
             >
-              <p className="font-serif-display text-[10px] tracking-[0.28em] uppercase text-[#C69C6D] leading-none">
+              <p className="hidden sm:block font-serif-display text-[10px] tracking-[0.28em] uppercase text-[#C69C6D] leading-none">
                 QUHAN ATELIER · 3D STUDY
               </p>
-              <h1 className="font-serif-cn text-sm font-semibold tracking-wide mt-1 leading-none">
+              <h1 className="font-serif-cn text-sm font-semibold tracking-wide sm:mt-1 leading-none">
                 {(floor === 'house' && requestGreenhouse) || coastStage ? '取寒小屋' : upstairs ? '月光花房' : '邪恶驱寒净化书房'}
               </h1>
             </div>
@@ -498,7 +486,7 @@ export default function App({
           )}
 
           {/* 3D 镜头预设切换器 */}
-          {!upstairs && !coastStage && floor !== 'house' && <div className="absolute bottom-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-0.5 sm:bottom-5 sm:left-5 sm:gap-1.5 p-1 rounded-full backdrop-blur-md bg-[#18161F]/75 border border-white/10 text-[#E7DFD3]">
+          {!upstairs && !coastStage && floor !== 'house' && <div className="study-cameras absolute bottom-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-0.5 sm:bottom-5 sm:left-5 sm:gap-1.5 p-1 rounded-full backdrop-blur-md bg-[#18161F]/75 border border-white/10 text-[#E7DFD3]">
             <span className="hidden sm:inline pl-2.5 pr-1 text-[10px] tracking-widest uppercase text-[#C69C6D] flex items-center gap-1">
               <Eye className="w-3 h-3" />
               视角
@@ -530,7 +518,7 @@ export default function App({
           {onLock && <PointsSeal held={heldPoints(state)} points={state.points} />}
           {requestGreenhouse && <div className={upstairs ? 'house-greenhouse-panel' : undefined}>
             <Greenhouse role="owner" request={requestGreenhouse} active={upstairs} onPlant={setGreenhousePlant}
-              seated={seated} onSeat={onSeat} rewards={rewards} dispatch={dispatch}
+              view={cameraView.id} onSeat={onSeat} onPlanter={onPlanter} rewards={rewards} dispatch={dispatch}
               chimeButtonRef={chimeButtonRef} onChime={setGreenhouseChime} />
           </div>}
           {!upstairs && <>
@@ -607,6 +595,22 @@ export default function App({
 
           {/* 可滚动内容区 */}
           <main ref={panelRef} className="flex-1 overflow-y-auto px-3 sm:px-5 pt-4 sm:pt-5 pb-8 no-scrollbar">
+            {activeTab === 'focus' && (
+              <FocusTab
+                receipt={focusReceipt}
+                saveStatus={focusSave}
+                onDismiss={() => setFocusReceipt(null)}
+                today={today}
+                focusStats={state.focusStats}
+                earnedToday={state.focusAwards[today] ?? 0}
+                session={state.focusSession}
+                nowForFocus={focusNow}
+                onStart={handleStartFocus}
+                onPause={(id) => transact({ type: 'pauseFocus', id })}
+                onResume={(id) => transact({ type: 'resumeFocus', id })}
+                onCancel={(id) => transact({ type: 'cancelFocus', id })}
+              />
+            )}
             {gifts.length > 0 && <StudyGifts gifts={gifts} onClaim={dispatch} />}
             {(visitorCup || (visitDetailsOpen && (visitorActive || visitorWaving))) &&
               <section className="mb-4 rounded-2xl border border-[#D5B0A0] bg-[#FFF1E2] p-4 text-[#49332A]">
@@ -666,19 +670,6 @@ export default function App({
                 onToggleHomework={(item) => transact({ type: 'setHomework', id: item.id, done: !item.done })}
                 onDeleteHomework={(id) => transact({ type: 'deleteHomework', id })}
                 onJumpToFocus={handleJumpToFocus}
-              />
-            )}
-            {activeTab === 'focus' && (
-              <FocusTab
-                today={today}
-                focusStats={state.focusStats}
-                earnedToday={state.focusAwards[today] ?? 0}
-                session={state.focusSession}
-                nowForFocus={focusNow}
-                onStart={handleStartFocus}
-                onPause={(id) => transact({ type: 'pauseFocus', id })}
-                onResume={(id) => transact({ type: 'resumeFocus', id })}
-                onCancel={(id) => transact({ type: 'cancelFocus', id })}
               />
             )}
             {activeTab === 'shop' && rewards && <MoonPuzzle frozen={isFullHold(state)} rewards={rewards} points={availablePoints(state)}

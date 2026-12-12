@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { turned, batchPaint } from './craft.js'
 import { createBajiArtTexture, createMilkTeaSleeveTexture } from './textures'
 
 // 1. 精细 3D 珍珠奶茶模型（磨砂杯身 + 奶盖 + 珍珠 + 纸杯套 + 弯折黄铜吸管）
@@ -7,13 +9,14 @@ export function createMilkTeaModel() {
 
   const cupMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
-    transmission: 0.62,
+    transmission: 0.85,
     roughness: 0.14,
     thickness: 0.08,
     transparent: true,
-    opacity: 0.9,
+    opacity: .32,
+    depthWrite: false,
   })
-  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.17, 0.58, 32, 1, false), cupMat)
+  const cup = new THREE.Mesh(turned([[0,-.29],[.159,-.29],[.17,-.275],[.24,.28],[.247,.288],[.244,.298],[.234,.298]]), cupMat)
   cup.position.y = 0.29
   cup.castShadow = true
   group.add(cup)
@@ -28,23 +31,23 @@ export function createMilkTeaModel() {
 
   // 质感牛皮纸杯套 + 烫金细边
   const sleeve = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.222, 0.198, 0.16, 28, 1, true),
+    new THREE.CylinderGeometry(0.225, 0.204, 0.16, 28, 1, true),
     new THREE.MeshStandardMaterial({ map: createMilkTeaSleeveTexture(), roughness: 0.82, side: THREE.DoubleSide })
   )
   sleeve.position.y = 0.28
   group.add(sleeve)
 
   const sleeveBand = new THREE.Mesh(
-    new THREE.TorusGeometry(0.212, 0.006, 8, 32),
+    new THREE.TorusGeometry(0.226, 0.004, 8, 32),
     new THREE.MeshStandardMaterial({ color: 0xc69c6d, metalness: 0.85, roughness: 0.25 })
   )
   sleeveBand.rotation.x = Math.PI / 2
-  sleeveBand.position.y = 0.28
+  sleeveBand.position.y = .359
   group.add(sleeveBand)
 
   // 厚芝士奶盖 + 顶部焦糖洒粉
   const foam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.225, 0.218, 0.09, 28),
+    turned([[0,-.045],[.216,-.045],[.223,.022],[.217,.063],[.191,.081],[.098,.11],[0,.108]]),
     new THREE.MeshStandardMaterial({ color: 0xfff8ef, roughness: 0.48 })
   )
   foam.position.y = 0.515
@@ -72,17 +75,16 @@ export function createMilkTeaModel() {
 
   // 香槟金弯折吸管
   const strawMat = new THREE.MeshStandardMaterial({ color: 0xd6b07b, metalness: 0.88, roughness: 0.18 })
-  const strawMain = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.72, 16), strawMat)
-  strawMain.position.set(0.03, 0.44, 0)
-  strawMain.rotation.z = -0.1
-  strawMain.castShadow = true
-  group.add(strawMain)
-
-  const strawTip = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.18, 16), strawMat)
-  strawTip.position.set(0.11, 0.83, 0)
-  strawTip.rotation.z = -0.65
-  group.add(strawTip)
-
+  const stem = new THREE.CatmullRomCurve3([
+    [-.01,.11,0],[.028,.52,0],[.055,.74,0],[.075,.799,0],[.156,.889,0],
+  ].map(p => new THREE.Vector3(...p)))
+  const straw = new THREE.Mesh(new THREE.TubeGeometry(stem, 22, .021, 10), strawMat)
+  straw.castShadow = true
+  group.add(straw)
+  const opening = new THREE.Mesh(new THREE.TorusGeometry(.018,.004,6,14), strawMat)
+  opening.position.copy(stem.getPoint(1))
+  opening.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), stem.getTangent(1))
+  group.add(opening)
   return group
 }
 
@@ -153,7 +155,8 @@ export function createCakeModel() {
 
   // 鲜红釉面草莓 + 翠绿果蒂
   const berry = new THREE.Mesh(
-    new THREE.ConeGeometry(0.058, 0.12, 18),
+    turned([[0,-.069],[.019,-.062],[.043,-.037],[.061,.008],
+      [.061,.032],[.049,.052],[.024,.061],[0,.054]], 22),
     new THREE.MeshStandardMaterial({ color: 0xc93548, roughness: 0.28, metalness: 0.05 })
   )
   berry.position.set(-0.09, 0.45, -0.02)
@@ -161,14 +164,27 @@ export function createCakeModel() {
   berry.castShadow = true
   group.add(berry)
 
-  const calyx = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.042, 0.01, 0.018, 6),
-    new THREE.MeshStandardMaterial({ color: 0x4b7a47, roughness: 0.6 })
-  )
-  calyx.position.set(-0.08, 0.505, -0.02)
-  calyx.rotation.z = -0.18
-  group.add(calyx)
-
+  const garnish = new THREE.Group()
+  const green = new THREE.MeshStandardMaterial({ color: 0x4b7a47, roughness: .63 })
+  const gold = new THREE.MeshStandardMaterial({ color: 0xffc17e, roughness: .63 })
+  const oval = new THREE.SphereGeometry(1,8,5)
+  for (let i = 0; i < 5; i++) {
+    const a = i * Math.PI * .4
+    const leaf = new THREE.Mesh(oval,green)
+    leaf.position.set(.027 * Math.sin(a), .059, .027 * Math.cos(a))
+    leaf.rotation.set(.16, a, 0, 'YXZ')
+    leaf.scale.set(.013,.006,.033)
+    garnish.add(leaf)
+  }
+  for (const [y, r] of [[-.03,.047],[0,.059],[.03,.061]]) for (let i = 0; i < 8; i++) {
+    const a = Math.PI * i / 4 + y * 13
+    const seed = new THREE.Mesh(oval,gold)
+    seed.position.set(r * Math.sin(a),y,r * Math.cos(a))
+    seed.scale.set(.003,.006,.003)
+    garnish.add(seed)
+  }
+  batchPaint(garnish)
+  berry.add(garnish)
   return group
 }
 
@@ -185,12 +201,12 @@ export function createBajiModel() {
     transparent: true,
     opacity: 0.72,
   })
-  const standBase = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.035, 0.24), acrylicMat)
+  const standBase = new THREE.Mesh(new RoundedBoxGeometry(.32,.035,.24,2,.012), acrylicMat)
   standBase.position.y = 0.018
   standBase.castShadow = true
   group.add(standBase)
 
-  const standBack = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.32, 0.028), acrylicMat)
+  const standBack = new THREE.Mesh(new RoundedBoxGeometry(.24,.32,.028,2,.01), acrylicMat)
   standBack.position.set(0, 0.18, -0.06)
   standBack.rotation.x = -0.25
   group.add(standBack)
@@ -232,7 +248,11 @@ export function createBajiModel() {
   const bowR = bowL.clone()
   bowR.position.x = 0.04
   bowR.rotation.z = -0.3
-  bajiGroup.add(bowL, bowR)
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(.018, 14, 10), rimMat)
+  knot.position.set(0, -.21, .031)
+  bowL.scale.set(1,.65,.6)
+  bowR.scale.copy(bowL.scale)
+  bajiGroup.add(bowL, bowR, knot)
 
   group.add(bajiGroup)
   return group
@@ -245,12 +265,12 @@ export function createMysteryBoxModel() {
   const boxMat = new THREE.MeshStandardMaterial({ color: 0x1b1824, roughness: 0.36, metalness: 0.18 })
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xd6b07b, metalness: 0.88, roughness: 0.2 })
 
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.42), boxMat)
+  const base = new THREE.Mesh(new RoundedBoxGeometry(.42,.34,.42,2,.019), boxMat)
   base.position.y = 0.17
   base.castShadow = true
   group.add(base)
 
-  const lid = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.085, 0.46), boxMat)
+  const lid = new THREE.Mesh(new RoundedBoxGeometry(.46,.085,.46,2,.016), boxMat)
   lid.position.y = 0.365
   lid.castShadow = true
   group.add(lid)
@@ -283,6 +303,7 @@ export function createMysteryBoxModel() {
     const b = new THREE.Mesh(bowGeo, goldMat)
     b.position.set(x, y, z)
     b.rotation.set(rx, ry, rz)
+    b.scale.set(1,.62,.53)
     group.add(b)
   })
 
@@ -304,16 +325,21 @@ export function createGlassCloche() {
     thickness: 0.08,
   })
 
-  const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.37, 0.58, 36, 1, true), glassMat)
-  cyl.position.y = 0.29
-  cloche.add(cyl)
-
-  const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(0.37, 36, 18, 0, Math.PI * 2, 0, Math.PI / 2),
-    glassMat
-  )
-  dome.position.y = 0.58
+  // One rolled lip and continuous shoulder avoid the doubled refraction
+  // where the two separate glass surfaces used to meet.
+  const profile = [[.351,.011],[.361,.002],[.378,.004],[.383,.017],[.37,.055],[.37,.58]]
+  for (let i = 1; i <= 16; i++) {
+    const a = Math.PI * i / 32
+    profile.push([.37 * Math.cos(a), .58 + .37 * Math.sin(a)])
+  }
+  const dome = new THREE.Mesh(turned(profile, 40), glassMat)
   cloche.add(dome)
+  const glint = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+    [-.268,.32,.257],[-.268,.56,.257],[-.247,.731,.232],[-.196,.819,.202],
+  ].map(p => new THREE.Vector3(...p))), 14,.008,5), new THREE.MeshBasicMaterial({
+    color:0xfff7e9,transparent:true,opacity:.48,depthWrite:false,
+  }))
+  cloche.add(glint)
 
   const brassMat = new THREE.MeshStandardMaterial({ color: 0xd6b07b, metalness: 0.9, roughness: 0.2 })
   const knob = new THREE.Mesh(new THREE.SphereGeometry(0.046, 18, 18), brassMat)
@@ -342,7 +368,7 @@ export function createGlassCloche() {
   // 钟罩正前迷你黄铜锁扣徽章
   const lockGroup = new THREE.Group()
   lockGroup.position.set(0, 0.08, 0.39)
-  const lockBody = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.07, 0.024), brassMat)
+  const lockBody = new THREE.Mesh(new RoundedBoxGeometry(.075,.07,.024,2,.009), brassMat)
   const lockArch = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.008, 8, 16, Math.PI), brassMat)
   lockArch.position.y = 0.035
   lockGroup.add(lockBody, lockArch)

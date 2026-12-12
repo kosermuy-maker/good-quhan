@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { GACHA_COST } from '../src/data/presets.js'
+import { DAILY_POINTS_TARGET, GACHA_COST } from '../src/data/presets.js'
 import { applyJournalAction, canUseCoupon, createStarterJournal } from '../src/utils/journal.js'
 import { getInitialState, getTodayStr } from '../src/utils/storage.js'
 
@@ -15,9 +15,10 @@ function completeFocus(state, modeId, now) {
   return finished
 }
 
-test('normal income stays at 34 points per target day and milk tea costs 200', () => {
+test('the standard day earns 32 points and milk tea still costs 200', () => {
+  assert.equal(DAILY_POINTS_TARGET, 32)
   let state = getInitialState()
-  for (const day of [1, 2, 3, 4, 5, 6]) {
+  for (const day of [1, 2, 3, 4, 5, 6, 7]) {
     const now = morning(day)
     state = applyJournalAction(state, { type: 'checkIn' }, { now }).state
     assert.equal(applyJournalAction(state, { type: 'checkIn' }, { now }), null)
@@ -27,12 +28,12 @@ test('normal income stays at 34 points per target day and milk tea costs 200', (
       assert.equal(applyJournalAction(state, action, { now }), null)
     }
     state = completeFocus(state, 'standard', now).state
-    assert.equal(state.points, 34 * day)
+    assert.equal(state.points, DAILY_POINTS_TARGET * day)
   }
 
   const redeem = { type: 'redeem', id: 'milk-tea' }
-  const redeemed = applyJournalAction(state, redeem, { now: morning(6) })
-  assert.equal(redeemed.state.points, 4)
+  const redeemed = applyJournalAction(state, redeem, { now: morning(7) })
+  assert.equal(redeemed.state.points, 24)
   assert.equal(redeemed.state.coupons.length, 1)
   assert.equal(redeemed.state.history[0].delta, -200)
   assert.ok(applyJournalAction(redeemed.state, redeem).error)
@@ -54,11 +55,43 @@ test('focus credits only the highest completed tier and the demo leaves activity
   const day = ['quick', 'standard', 'deep', 'standard'].reduce((state, mode) => {
     return completeFocus(state, mode, now).state
   }, demo.state)
-  assert.equal(day.points, 14)
+  assert.equal(day.points, 16)
   assert.equal(day.focusStats.todayMinutes, 110)
   assert.equal(day.focusStats.totalSessions, 4)
   assert.deepEqual(day.completedDailyTasks[date], ['focus-session'])
   assert.equal(applyJournalAction(day, { type: 'setDailyTask', id: 'focus-session', done: false }, { now }), null)
+})
+
+test('focus snapshots the offered tier, credits only the upgrade and ignores client reward fields', () => {
+  const now = morning(3)
+  const start = { type: 'startFocus', modeId: 'standard', reward: 10 }
+  const opened = applyJournalAction(getInitialState(), start, { now }).state
+  const { id, endsAt, reward } = opened.focusSession
+  assert.equal(reward, 8)
+  const first = applyJournalAction(opened, { type: 'finishFocus', id, reward: 10 }, { now: endsAt })
+  assert.equal(first.delta, 8)
+  const upgrade = completeFocus(first.state, 'deep', endsAt)
+  assert.equal(upgrade.delta, 8)
+  assert.equal(upgrade.state.points, 16)
+  assert.equal(completeFocus(upgrade.state, 'deep', endsAt + 3_600_000).delta, 0)
+})
+
+test('pre-update timers keep their original awards and settled points are never clawed back', () => {
+  const now = morning(3)
+  const date = getTodayStr(new Date(now))
+  for (const [modeId, tier] of [['standard', 10], ['deep', 14]]) {
+    const pending = { ...getInitialState(), focusSession: { id: 'legacy', modeId, endsAt: now } }
+    const old = applyJournalAction(pending, { type: 'finishFocus', id: 'legacy' }, { now })
+    assert.equal(old.delta, tier)
+    const next = completeFocus(old.state, 'standard', now)
+    assert.equal(next.delta, 0)
+    assert.equal(next.state.focusAwards[date], tier)
+    assert.deepEqual(next.state.history, old.state.history)
+    const upgrade = completeFocus(next.state, 'deep', now + 1_500_000)
+    assert.equal(upgrade.delta, 16 - tier)
+    assert.equal(upgrade.state.points, 16)
+    assert.deepEqual(upgrade.state.history.slice(1), old.state.history)
+  }
 })
 
 test('old daily task awards reverse at the historical rate', () => {
@@ -157,7 +190,7 @@ test('focus deadlines survive a reopen, and a saved pause stops time until resum
 
   const paused = action(reopened, 'pauseFocus', begin + 3 * 60_000).state
   const savedPause = JSON.parse(JSON.stringify(paused))
-  assert.deepEqual(savedPause.focusSession, { id: 'one-timer', modeId: 'quick', endsAt: 8.64e15, remainingMs: 12 * 60_000 })
+  assert.deepEqual(savedPause.focusSession, { id: 'one-timer', modeId: 'quick', reward: 5, endsAt: 8.64e15, remainingMs: 12 * 60_000 })
   assert.equal(action(savedPause, 'finishFocus', begin + 3_600_000), null)
   assert.equal(action(savedPause, 'pauseFocus', begin + 3_600_000), null)
   assert.equal(action(savedPause, 'cancelFocus', begin + 3_600_000).state.points, 18)

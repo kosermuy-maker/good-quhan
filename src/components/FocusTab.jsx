@@ -1,11 +1,20 @@
-import React, { useState, useEffect } from 'react'
-import { Play, Pause, Square, Hourglass } from 'lucide-react'
+import React, { useState, useEffect, useRef } from 'react'
+import { Play, Pause, Square, Hourglass, Check, ChevronDown } from 'lucide-react'
 import { FOCUS_MODES } from '../data/presets'
 import Modal from './Modal'
-import { focusDeadline, focusRemaining, isFocusPaused } from '../utils/focusTimer'
+import { focusDeadline, focusRemaining, focusReward, isFocusPaused } from '../utils/focusTimer'
 
-export default function FocusTab({ today, focusStats, earnedToday, session, nowForFocus, onStart, onPause, onResume, onCancel }) {
-  const [selectedId, setSelectedId] = useState(session?.modeId ?? 'standard')
+const dailyCap = Math.max(...FOCUS_MODES.map(mode => mode.reward))
+
+export default function FocusTab({ receipt, saveStatus, onDismiss, today, focusStats, earnedToday, session, nowForFocus, onStart, onPause, onResume, onCancel }) {
+  const [selectedId, setSelectedId] = useState('standard')
+  const cardRef = useRef(null)
+  useEffect(() => {
+    const card = cardRef.current
+    if (window.matchMedia('(max-width: 1023px)').matches && card.getBoundingClientRect().bottom > window.innerHeight) {
+      card.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+    }
+  }, [])
   const [now, setNow] = useState(nowForFocus)
   const [busy, setBusy] = useState(false)
   const [cancelSessionId, setCancelSessionId] = useState(null)
@@ -16,7 +25,7 @@ export default function FocusTab({ today, focusStats, earnedToday, session, nowF
   const timeLeft = session
     ? Math.min(activeMode.seconds, Math.ceil(focusRemaining(session, now) / 1000))
     : activeMode.seconds
-  const pendingReward = Math.max(0, activeMode.reward - earnedToday)
+  const pendingReward = Math.max(0, focusReward(activeMode, session) - earnedToday)
   const todayMinutes = focusStats.todayDate === today ? focusStats.todayMinutes : 0
 
   useEffect(() => {
@@ -47,143 +56,94 @@ export default function FocusTab({ today, focusStats, earnedToday, session, nowF
 
   const mins = String(Math.floor(timeLeft / 60)).padStart(2, '0')
   const secs = String(timeLeft % 60).padStart(2, '0')
-  const progress = (activeMode.seconds - timeLeft) / activeMode.seconds
+  const saving = isRunning && (timeLeft === 0 || saveStatus)
+  const finished = !session && receipt
+  const progress = finished || saving ? 1 : (activeMode.seconds - timeLeft) / activeMode.seconds
+  const heading = finished
+    ? (receipt.demo ? '体验结束了。' : '这一段完成了。歇一下也好。')
+    : saving
+      ? ({ offline: '离线待保存', retry: '暂未保存，正在重试' }[saveStatus] ?? '保存中…')
+      : paused ? '专注已暂停' : isRunning ? '沙漏正在计时' : '留一段时间给自己'
 
   const radius = 98
   const circumference = 2 * Math.PI * radius
   const dashOffset = circumference * (1 - progress)
 
   return (
-    <div className="space-y-5 pb-6">
-      <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-2xl bg-white border border-[#EAE4DC] p-4">
-          <p className="text-[10px] tracking-[0.16em] uppercase text-[#A8A29E]">今日专注</p>
-          <p className="font-serif-display text-3xl text-[#1C1917] mt-1 tabular-nums">
-            {todayMinutes} <span className="font-sans text-xs text-[#A8A29E]">分钟</span>
+    <div className="mb-4 space-y-3">
+      <section ref={cardRef} aria-label="专注计时" className="scroll-mb-3 rounded-[24px] border border-[#E6D7C4] bg-[#FFFDF9] px-4 py-4 text-center text-[#49392D] sm:px-6 sm:py-6">
+        <div role="status" aria-atomic="true">
+          <h2 className="font-serif-cn text-lg font-semibold">{heading}</h2>
+          <p className="mt-1 text-xs text-[#796650]">
+            {finished ? (receipt.demo ? '体验不计入手账' : <>已记 {receipt.minutes} 分钟{receipt.delta > 0 && ` · 本次 +${receipt.delta} 积分`}</>)
+              : saving ? (saveStatus === 'offline' ? '联网后会自动补记，不用重新计时。' : '时间到了，正在确认记录。')
+              : paused ? '重新打开仍会保持暂停' : isRunning ? '重新打开会接上这段计时' : '选好时长，准备好了再开始。'}
           </p>
         </div>
-        <div className="rounded-2xl bg-white border border-[#EAE4DC] p-4">
-          <p className="text-[10px] tracking-[0.16em] uppercase text-[#A8A29E]">累计完成</p>
-          <p className="font-serif-display text-3xl text-[#1C1917] mt-1 tabular-nums">
-            {focusStats.totalSessions} <span className="font-sans text-xs text-[#A8A29E]">次</span>
-          </p>
-        </div>
-      </div>
-
-      {/* 精密极简表盘（无2D小人，联动左侧3D书桌沙漏聚焦） */}
-      <section className="rounded-[24px] bg-white border border-[#EAE4DC] p-6 text-center">
-        <p className="text-[10px] tracking-[0.2em] uppercase text-[#9C7A54]">
-          {paused ? '重新打开仍会保持暂停' : isRunning ? '重新打开会接上这段计时' : `今日专注已得 ${earnedToday} / 14 分`}
-        </p>
-        <h2 className="font-serif-cn text-lg font-semibold text-[#1C1917] mt-1">
-          {paused ? '专注已暂停' : isRunning ? '黄铜沙漏流转中' : '静心专注结界'}
-        </h2>
-
-        <div className="relative aspect-square w-56 max-w-full mx-auto my-5 flex items-center justify-center">
-          <svg className="w-full h-full -rotate-90" viewBox="0 0 220 220">
-            <defs>
-              <linearGradient id="focus-ring" x2="1" y2="1">
-                <stop stopColor="#A56B43" />
-                <stop offset="1" stopColor="#E4B18F" />
-              </linearGradient>
-            </defs>
-            <circle cx="110" cy="110" r={radius} fill="none" stroke="#F2EEE8" strokeWidth="3" />
-            <circle
-              cx="110"
-              cy="110"
-              r={radius}
-              fill="none"
-              stroke="url(#focus-ring)"
-              strokeWidth="3.5"
-              strokeLinecap="round"
-              strokeDasharray={circumference}
-              strokeDashoffset={dashOffset}
-              className="transition-all duration-700 ease-out"
-            />
+        <div className="relative mx-auto my-3 flex aspect-square w-[clamp(9rem,21dvh,13rem)] max-w-full items-center justify-center rounded-full bg-radial from-[#FFF2DA] to-transparent sm:my-5">
+          <svg aria-hidden="true" className="absolute inset-0 size-full -rotate-90" viewBox="0 0 220 220">
+            <circle cx="110" cy="110" r={radius} fill="none" stroke="#EDE2D3" strokeWidth="4" />
+            <circle cx="110" cy="110" r="91" fill="none" stroke="#D8BC96" strokeWidth="4" strokeDasharray="1 8.53" />
+            <circle cx="110" cy="110" r={radius} fill="none" stroke={finished ? '#679389' : '#BD7843'} strokeWidth="4" strokeLinecap="round"
+              strokeDasharray={circumference} strokeDashoffset={dashOffset} className="motion-safe:transition-[stroke-dashoffset]" />
           </svg>
-
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <Hourglass
-              className={`w-5 h-5 stroke-[1.4] text-[#C69C6D] mb-2 ${isRunning ? 'animate-spin' : ''}`}
-              style={{ animationDuration: '6s' }}
-            />
-            <div role="timer" className="font-serif-display text-5xl tracking-wider text-[#1C1917] tabular-nums">
-              {mins}:{secs}
-            </div>
-            <p className="text-[11px] text-[#A8A29E] mt-2">
-              {activeMode.id === 'demo' ? '仅体验 · 0 积分' : pendingReward ? `完成可获 +${pendingReward} 积分` : '完成后继续累计专注时长'}
-            </p>
+          {finished ? <div className="flex flex-col items-center gap-2 text-[#386D62]">
+            <Check aria-hidden="true" className="size-8" />
+            <span className="text-sm">{receipt.demo ? '体验结束' : '已记入手账'}</span>
+          </div> : <div className="flex flex-col items-center gap-1">
+            <Hourglass aria-hidden="true" className="size-4 text-[#AB6B3F]" />
+            <div role="timer" className="font-serif-display text-[clamp(2rem,4.8dvh,3rem)] leading-tight tabular-nums">{mins}:{secs}</div>
+            <span className="text-xs tracking-[0.18em] text-[#805C3D]">{activeMode.label}</span>
+          </div>}
+        </div>
+        {!session ? <>
+          <div className="mb-3 grid grid-cols-3 gap-2">
+            {FOCUS_MODES.filter(mode => mode.minutes).map(mode =>
+              <button key={mode.id} type="button" disabled={busy} aria-pressed={selectedId === mode.id}
+                onClick={() => { onDismiss(); setSelectedId(mode.id) }}
+                className="min-h-11 cursor-pointer rounded-xl border border-[#EADBC7] text-sm font-medium aria-pressed:border-[#AC6B39] aria-pressed:bg-[#FBE9CD] aria-pressed:text-[#784220]">
+                {mode.label}
+              </button>)}
           </div>
-        </div>
-
-        <div className="grid grid-cols-4 gap-2 mb-5">
-          {FOCUS_MODES.map((m) => {
-            const active = activeMode.id === m.id
-            return (
-              <button
-                key={m.id}
-                type="button"
-                disabled={Boolean(session) || busy}
-                aria-pressed={active}
-                onClick={() => setSelectedId(m.id)}
-                className={`py-2 px-1 rounded-xl border text-center transition cursor-pointer ${
-                  active
-                    ? 'bg-[#1C1917] text-[#FAF8F5] border-[#1C1917]'
-                    : 'bg-[#FAF8F5] text-[#57534E] border-[#EAE4DC] hover:border-[#C69C6D]'
-                } ${session ? 'opacity-45 cursor-not-allowed' : ''}`}
-              >
-                <div className="font-serif-display text-sm font-semibold leading-none">{m.label}</div>
-                <div className={`text-[10px] mt-1 ${active ? 'text-[#C69C6D]' : 'text-[#A8A29E]'}`}>
-                  {m.reward ? `最多 ${m.reward} 分` : '0 分'}
-                </div>
-              </button>
-            )
-          })}
-        </div>
-
-        {!session ? (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              setNow(nowForFocus())
-              void run(() => onStart(activeMode.id))
-            }}
-            className="w-full py-3 rounded-xl bg-[#1C1917] hover:bg-[#292524] text-[#FAF8F5] text-xs font-medium tracking-wide active:scale-[0.985] transition flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Play className="w-3.5 h-3.5 stroke-[1.8]" />
-            <span>开启专注 · 聚焦书桌台灯</span>
+          <button type="button" disabled={busy} onClick={() => { setNow(nowForFocus()); void run(() => onStart(selectedId)) }}
+            className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#394F4A] text-sm font-semibold text-white hover:bg-[#304640] disabled:opacity-50">
+            <Play className="size-4" aria-hidden="true" />
+            {finished ? `再开始 ${activeMode.label}` : '开始专注'}
           </button>
-        ) : (
+        </> : !saving && (
           <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              disabled={busy || (!paused && timeLeft === 0)}
-              onClick={() => {
-                setNow(nowForFocus())
-                void run(() => paused ? onResume(session.id) : onPause(session.id))
-              }}
-              className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#1C1917] px-2 text-xs font-medium text-white disabled:opacity-45"
-            >
+            <button type="button" disabled={busy} onClick={() => {
+              setNow(nowForFocus())
+              void run(() => paused ? onResume(session.id) : onPause(session.id))
+            }} className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#394F4A] px-2 text-sm font-medium text-white disabled:opacity-50">
               {paused ? <Play className="size-3.5" aria-hidden="true" /> : <Pause className="size-3.5" aria-hidden="true" />}
               {paused ? '继续计时' : '暂停计时'}
             </button>
-            <button
-              type="button"
-              disabled={busy || (!paused && timeLeft === 0)}
-              onClick={() => setCancelSessionId(session.id)}
-              className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#E2DBD1] bg-[#FAF8F5] px-2 text-xs font-medium text-[#78716C] hover:text-[#9B4E56] disabled:opacity-45"
-            >
-              <Square className="size-3.5" aria-hidden="true" />
-              提前解除结界
+            <button type="button" disabled={busy} onClick={() => setCancelSessionId(session.id)}
+              className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#DDCDB8] px-2 text-sm disabled:opacity-50">
+              <Square className="size-3.5" aria-hidden="true" />提前结束
             </button>
           </div>
         )}
       </section>
-
-      {session && cancelSessionId === session.id && (
+      <details className="group rounded-2xl border border-[#EAE4DC] bg-white px-4 text-sm text-[#645544]">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between">专注记录与积分
+          <ChevronDown aria-hidden="true" className="size-4 group-open:rotate-180" />
+        </summary>
+        <div className="space-y-2 pb-4 text-xs leading-relaxed">
+          <p>今日 {todayMinutes} 分钟 · 累计 {focusStats.totalSessions} 次，共 {focusStats.totalMinutes} 分钟</p>
+          <p>今日专注已得 {earnedToday} / {dailyCap} 分，按当日最高档补差。</p>
+          <p>{FOCUS_MODES.filter(mode => mode.minutes).map(mode => `${mode.minutes} 分钟 ${focusReward(mode, session)} 分`).join(' · ')}</p>
+          {!saving && !finished && <p>{activeMode.id === 'demo' ? '仅体验 · 0 积分' : pendingReward ? `完成可获 +${pendingReward} 积分` : '完成后继续累计专注时长'}</p>}
+          {!session && <button type="button" disabled={busy} onClick={() => {
+            setNow(nowForFocus())
+            void run(() => onStart('demo'))
+          }} className="min-h-11 cursor-pointer rounded-xl bg-[#F8EFE1] px-4">10 秒体验 · 不计分</button>}
+        </div>
+      </details>
+      {session && !saving && cancelSessionId === session.id && (
         <Modal label="提前结束专注" onClose={() => setCancelSessionId(null)} className="max-w-xs bg-white p-6 text-center">
-            <h4 className="font-serif-cn text-lg font-semibold text-[#1C1917] mt-1.5">确定要解除封印吗？</h4>
+            <h4 className="font-serif-cn text-lg font-semibold text-[#1C1917] mt-1.5">确定提前结束吗？</h4>
             <p className="text-xs text-[#78716C] mt-2 leading-relaxed">
               提前结束会放弃本次专注记录{pendingReward ? `和 ${pendingReward} 分奖励` : ''}。
             </p>

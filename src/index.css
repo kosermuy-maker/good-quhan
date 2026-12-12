@@ -411,9 +411,8 @@
   min-width: 44px;
   min-height: 44px;
   place-items: center;
-  border: 1px solid #d1ab74;
   border-radius: 50%;
-  background: #3b2a2be8;
+  background: radial-gradient(circle, #3b2a2be8 12px, #d1ab74 12.5px 13px, transparent 14px);
   color: #ffe4a7;
   cursor: pointer;
   pointer-events: auto;

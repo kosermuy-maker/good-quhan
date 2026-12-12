@@ -67,6 +67,11 @@ export function createHouseStructure(width, depth, grain) {
     const faceHeight = UPPER_FLOOR_Y - .94
     block(x, UPPER_FLOOR_Y / 2, z + .113, .118, faceHeight, .033, seaPaint, .013)
     block(x + .11, UPPER_FLOOR_Y / 2, z, .033, faceHeight, .116, seaPaint, .013)
+    // Recessed, brass-capped tenons at each end of the upright.
+    for (const h of [.405, UPPER_FLOOR_Y - .53]) {
+      block(x, h, z, .252, .047, .262, trim, .011)
+      part(new T.SphereGeometry(.029, 8, 5), x, h, z + .136, cream)
+    }
     block(x, .18, z, .32, .23, .32, lilac, .032)
     block(x, .313, z, .276, .065, .281, timber, .021)
     block(x, UPPER_FLOOR_Y - .38, z, .32, .185, .32, seaPaint, .032)
@@ -94,8 +99,10 @@ export function createHouseStructure(width, depth, grain) {
     const size = newel ? .121 : .070
     block(x, y + .294, z, size, .61, size, seaPaint, .014)
     block(x, y + .12, z, size * 1.24, .075, size * 1.24, rail, .013)
+    block(x, y + .532, z, size * 1.14, .042, size * 1.14, trim, .009)
     if (!newel) return
     block(x, y + .606, z, .155, .064, .155, rail, .02)
+    part(new T.SphereGeometry(.046, 10, 8), x, y + .716, z, trim)
     part(new T.CylinderGeometry(.031, .079, .058, 8), x, y + .655, z, cream)
   }
 
@@ -169,7 +176,9 @@ export function createHouseStructure(width, depth, grain) {
   }
   batch(cap)
   batch(structure)
-  structure.add(cap)
+  const supports = new T.Group()
+  supports.add(...structure.children)
+  structure.add(supports, cap)
 
   const invisible = new T.MeshBasicMaterial({ visible: false })
   const hitArea = (x, y, z, w, h, d, id) => {
@@ -185,5 +194,5 @@ export function createHouseStructure(width, depth, grain) {
     hitArea((startX + landing.x) / 2, 1.28, landing.z, startX - landing.x, 2.46, 1.19, 'stairs'),
     hitArea(landing.x, 3.33, (landing.z + endZ) / 2, 1.17, 2.6, landing.z - endZ, 'stairs'),
   ]
-  return { structure, cap, study, greenhouse, stairs, stairExit: { x: startX, z: landing.z } }
+  return { structure, cap, supports, study, greenhouse, stairs, stairExit: { x: startX, z: landing.z } }
 }

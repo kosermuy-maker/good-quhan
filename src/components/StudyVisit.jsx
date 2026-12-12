@@ -15,19 +15,16 @@ export default function StudyVisit({ requestVisit, requestGreenhouse, onBack, ti
   const [greenhousePlant, setGreenhousePlant] = useState(null)
   const [greenhouseChime, setGreenhouseChime] = useState(null)
   const chimeButtonRef = useRef(null)
-  const [seated, setSeated] = useState(false)
   const upstairs = floor === 'greenhouse'
   function chooseFloor(value) {
     setFloor(value)
     setCameraView({ id: 'overview' })
-    setSeated(false)
-  }
-  function onSeat() {
-    setSeated((current) => !current)
   }
   const [room, setRoom] = useState(null)
   const [phase, setPhase] = useState(studyPhase)
   const [cameraView, setCameraView] = useState({ id: 'overview' })
+  const onSeat = () => setCameraView(({id}) => ({ id: id === 'skylight' ? 'overview' : 'skylight' }))
+  const onPlanter = () => setCameraView(({id}) => ({ id: id === 'planter' ? 'overview' : 'planter' }))
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
@@ -120,7 +117,7 @@ export default function StudyVisit({ requestVisit, requestGreenhouse, onBack, ti
             <StudyRoom3D cameraView={cameraView} studyPhase={phase} decor={room.equipped}
               visitorView visitorActive={active} visitorCup={Boolean(room.cup)}
               houseFloor={floor} onHouseFloor={chooseFloor} greenhousePlant={greenhousePlant}
-              greenhouseSeated={seated} onGreenhouseSeat={onSeat}
+              onGreenhousePlanter={onPlanter} onGreenhouseSeat={onSeat}
               greenhouseChime={greenhouseChime} onGreenhouseChime={() => chimeButtonRef.current?.click()} />
           </Suspense> : <p className="grid h-full place-items-center text-sm text-white" role="status">正在打开书房…</p>}
           <div className="absolute left-3 top-3 z-20"><HouseFloorNav floor={floor} onChange={chooseFloor} /></div>
@@ -132,7 +129,7 @@ export default function StudyVisit({ requestVisit, requestGreenhouse, onBack, ti
         </div>
         <div className={upstairs ? 'house-greenhouse-panel rounded-2xl' : undefined}>
           <Greenhouse role="admin" request={requestGreenhouse} active={upstairs} onPlant={setGreenhousePlant}
-            seated={seated} onSeat={onSeat} chimeButtonRef={chimeButtonRef} onChime={setGreenhouseChime} />
+            view={cameraView.id} onSeat={onSeat} onPlanter={onPlanter} chimeButtonRef={chimeButtonRef} onChime={setGreenhouseChime} />
         {!upstairs && <section className="space-y-4 rounded-2xl border border-[#E8D8C7] bg-[#FFFAF3] p-4">
           <p className="text-sm text-[#674B3D]" role="status">{active ? '来访中' : '等待连上书房'}</p>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="送个小表情">

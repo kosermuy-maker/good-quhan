@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { turned, surface, batchPaint } from './craft.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
@@ -69,6 +70,16 @@ export function createTidalBreadWindow(x, y, z) {
     block([a, .057, 0], [.024, .03, 1.23], 0x72a2aa, roof)
   }
   block([0, -.004, .63], [1.69, .088, .047], edge, roof)
+  // Soft canvas valance, buttoned down where it meets each roof rib.
+  for (let i = 0; i < 9; i++) {
+    const x = (i - 4) * .179
+    const valance = surface(8, 3, (u, v) => [
+      (u - .5) * .179, -v * (.079 + .048 * Math.sin(Math.PI * u)), .043 * Math.sin(v * 2),
+    ])
+    // Face +Z towards the counter.
+    mesh(valance, matte(i % 2 ? cream : 0xc97651), [x, -.026, .645], roof)
+    mesh(new T.SphereGeometry(.012, 7, 4), matte(0xf4bc6e), [x, -.009, .659], roof)
+  }
   const snow = block([0, .055, .574], [1.64, .049, .14], 0xf1f6fa, roof)
   snow.visible = false
 
@@ -88,6 +99,15 @@ export function createTidalBreadWindow(x, y, z) {
 
   block([-.32, .68, -.226], [.53, 1.09, .29], clay)
   block([-.32, .99, -.055], [.49, .07, .25], 0xc38061)
+  for (let i = 0; i < 9; i++) {
+    const a = (i + .5) * Math.PI / 9
+    block([-.32 + .196 * Math.cos(a), .794 + .172 * Math.sin(a), -.066],
+      [.064, .058, .047], i % 2 ? 0xd9956c : 0xd4805e, shell, .007).rotation.z = a - Math.PI / 2
+  }
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) {
+    block([.013 + j * .129, .773 + i * .128, -.418], [.124, .122, .019],
+      (i + j) % 2 ? 0xd3d6ba : 0xb6cbb9, shell, .005)
+  }
   const hearth = toastShape(.35, .31)
   mesh(new T.ShapeGeometry(hearth), matte(0x4a3636), [-.32, .79, -.076])
   const embers = new T.MeshStandardMaterial({ color: 0x9f5b35, emissive: 0xff9b44, emissiveIntensity: .05 })
@@ -97,7 +117,12 @@ export function createTidalBreadWindow(x, y, z) {
   block([.33, 1.03, -.28], [.37, .042, .29], timber)
   block([.33, .82, -.27], [.37, .042, .29], timber)
   for (const [a, height, color] of [[.21, .11, 0x739aa3], [.32, .14, 0xdfc49d], [.44, .085, 0xbe8267]]) {
-    mesh(new T.CylinderGeometry(.038, .049, height, 12), matte(color), [a, 1.051 + height / 2, -.24])
+    lathe([[.034,0],[.047,.01],[.046,height*.8],[.03,height*.9],[.031,height]], color, [a,1.051,-.24])
+    lathe([[.035,0],[.039,.008],[.037,.016],[0,.018]], endgrain, [a,1.05+height,-.24])
+    block([a, 1.051 + height * .45, -.194], [.041,.031,.005], cream, shell, .002)
+    const bun = mesh(new T.SphereGeometry(.056, 12, 8), matte(0xd6914e), [a,.879,-.23])
+    bun.scale.set(.94,.71,1.28)
+    block([a, .907, -.201], [.046,.006,.015], 0xffdf99, shell, .002).rotation.y = -.41
   }
 
   const sign = new T.Group()
@@ -133,8 +158,14 @@ export function createTidalBreadWindow(x, y, z) {
   group.add(cover)
   mesh(new T.SphereGeometry(.238, 22, 12, 0, Math.PI * 2, 0, Math.PI / 2),
     matte(0xa76a46), [0, .012, 0], cover).scale.y = .64
-  block([0, .177, 0], [.085, .04, .055], endgrain, cover)
+  mesh(turned([[.023,.15],[.023,.17],[.052,.185],[.047,.202],[.029,.208],[0,.208]], 18),
+    matte(endgrain), [0,0,0], cover)
+  for (const y of [.052, .066, .133]) {
+    const r = Math.sqrt(.238 ** 2 - ((y - .012) / .64) ** 2)
+    mesh(new T.TorusGeometry(r, .004, 5, 32), matte(0xdeb177), [0,y,0], cover).rotation.x = Math.PI / 2
+  }
   mesh(new T.TorusGeometry(.238, .012, 6, 28), matte(0xcd9864), [0, .018, 0], cover).rotation.x = Math.PI / 2
+  batchPaint(cover)
   const pieces = [[-.018, -.20, 0xc78744, 0xf2c679], [.195, .15, 0x8e4c28, 0xd28a47]].map(([a, angle, crust, crumb]) => {
     const slice = new T.Group()
     slice.position.set(a, .777, .414)
@@ -150,6 +181,7 @@ export function createTidalBreadWindow(x, y, z) {
       pore.rotation.x = -Math.PI / 2
       pore.scale.y = .57
     }
+    batchPaint(slice)
     return slice
   })
 

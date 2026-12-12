@@ -1,7 +1,7 @@
 import { availablePoints, ownVoucher, spendError } from './frost.js'
 import { CHECK_IN_POINTS, currentShopPrices, DAILY_FORTUNES, DEFAULT_DAILY_TASKS, FOCUS_MODES, GACHA_COST, GAME_FUND_GAMES, GAME_FUND_ITEM_ID, MYSTERY_REWARDS } from '../data/presets.js'
 import { generateCouponCode, getInitialState, getTodayStr } from './storage.js'
-import { focusDeadline, isFocusPaused } from './focusTimer.js'
+import { focusDeadline, focusReward, isFocusPaused } from './focusTimer.js'
 import { DECOR_ITEMS, DECOR_SLOTS, ownsDecor } from '../data/decor.js'
 
 const LEGACY_TASK_AWARDS = { 'homework-early': 25, 'sleep-early': 30, 'eat-well': 10, 'be-sweet': 10 }
@@ -186,7 +186,7 @@ export function applyJournalAction(state, action, {
     case 'startFocus': {
       const mode = FOCUS_MODES.find((item) => item.id === action.modeId)
       if (!mode || state.focusSession) return null
-      return result({ ...state, focusSession: { id, modeId: mode.id, endsAt: now + mode.seconds * 1000 } })
+      return result({ ...state, focusSession: { id, modeId: mode.id, reward: mode.reward, endsAt: now + mode.seconds * 1000 } })
     }
     case 'pauseFocus': {
       const session = state.focusSession
@@ -218,14 +218,15 @@ export function applyJournalAction(state, action, {
 
       const date = getTodayStr(new Date(deadline), timeZone)
       const previousAward = state.focusAwards[date] ?? 0
-      const reward = Math.max(0, mode.reward - previousAward)
+      const tier = focusReward(mode, session)
+      const reward = Math.max(0, tier - previousAward)
       const completed = state.completedDailyTasks[date] ?? []
       const earnsTask = mode.minutes >= 25 && !completed.includes(FOCUS_TASK_ID)
       const stats = state.focusStats
       const updateToday = date >= stats.todayDate
       return result({
         ...changePoints(cleared, reward, `静心专注（${mode.title}）`, entry),
-        focusAwards: { ...state.focusAwards, [date]: Math.max(previousAward, mode.reward) },
+        focusAwards: { ...state.focusAwards, [date]: Math.max(previousAward, tier) },
         focusStats: {
           totalMinutes: stats.totalMinutes + mode.minutes,
           totalSessions: stats.totalSessions + 1,

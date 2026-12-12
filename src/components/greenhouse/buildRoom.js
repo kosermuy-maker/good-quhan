@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { STUDY_STAIR } from '../../data/studyStair'
 import { createWindowTideBottle } from './windowTideBottle'
+import { leafGeometry, weaveThrow } from './fabrics'
+import { batchPaint } from '../room3d/craft'
 import { loadBloom } from './bloomModels'
 
 const planterSoilHeight = .448
@@ -104,8 +106,10 @@ export function buildRoom({ connected = false } = {}) {
     return beam
   }
 
+  geometries.set('leaf', leafGeometry())
   function leaf(x, y, z, scale, angle, color, parent) {
-    const blade = ball(x, y, z, scale * .43, scale, scale * .21, color, parent)
+    const blade = shape(geometries.get('leaf'), color, x, y, z, parent)
+    blade.scale.setScalar(scale)
     blade.rotation.z = angle
     blade.rotation.x = .45 * Math.sin(angle + 1)
     return blade
@@ -141,6 +145,9 @@ export function buildRoom({ connected = false } = {}) {
     color: 0x65dfdc, transparent: true, opacity: .42, metalness: .22,
     roughness: .24, side: T.DoubleSide, depthWrite: false,
   })
+  // Each roof pane is a single flat sheet. Back/front sorting would just
+  // submit each of those planes twice without changing its appearance.
+  glass.forceSinglePass = true
   const windowGlass = new T.MeshBasicMaterial({
     color: 0x79dcea, transparent: true, opacity: .30, side: T.DoubleSide, depthWrite: false,
   })
@@ -199,6 +206,13 @@ export function buildRoom({ connected = false } = {}) {
     if (!connected || z !== 1.04) bar([-4.52, .03, z], [-4.52, 3.12, z], .105, 'beam')
     bar([-4.54, 3.20, z], [-2.39, 4.52, z], .103, 'beam')
     bar([-2.39, 4.52, z], [-.15, 3.20, z], .098, 'metal')
+    bar([-2.89, 4.19, z], [-1.86, 4.19, z], .048, 'beam')
+    bar([-2.39, 4.51, z], [-2.39, 4.16, z], .049, 'paleWood')
+    box(-2.39, 4.186, z, .084, .084, .084, 'amber', .016)
+  }
+  if (connected) {
+    for (const z of [.28, 1.47]) bar([-4.52,.035,z],[-4.52,3.19,z],.082,'beam')
+    bar([-4.52,2.55,.28],[-4.52,2.55,1.47],.082,'metal')
   }
   for (const height of [.38, 1.11, 2.13, 3.19]) {
     if (connected && height < 3) {
@@ -218,6 +232,9 @@ export function buildRoom({ connected = false } = {}) {
     const pane = shape(new T.PlaneGeometry(2.50, 1.0), glass, -3.45, 3.86, z)
     pane.rotation.set(-Math.PI / 2, 0, .55, 'ZYX')
     pane.castShadow = false
+    const skylight = shape(new T.PlaneGeometry(2.60, 1.01), glass, -1.27, 3.86, z)
+    skylight.rotation.set(-Math.PI / 2, 0, -.533, 'ZYX')
+    skylight.castShadow = false
     const reflection = box(-3.92, 3.63, z + .19, .57, .015, .045, windowGlass)
     reflection.rotation.z = .55
     reflection.castShadow = false
@@ -321,10 +338,15 @@ export function buildRoom({ connected = false } = {}) {
   const waterCan = new T.Group()
   waterCan.position.set(-1.43, .86, -.48)
   group.add(waterCan)
-  shape(new T.CylinderGeometry(.184, .23, .26, 12), 'mint', 0, .144, 0, waterCan)
+  shape(thrownProfile([[0,.012],[.207,.012],[.228,.027],[.228,.053],[.189,.253],
+    [.174,.273],[.138,.28],[.126,.279],[.124,.247]],28), 'mint', 0, 0, 0, waterCan)
   shape(new T.TorusGeometry(.144, .024, 8, 18), 'metal', .188, .16, 0, waterCan)
-  bar([-.09, .12, 0], [-.43, .31, 0], .054, 'mint', waterCan)
-  ball(-.43, .31, 0, .073, .055, .063, 'metal', waterCan)
+  const spout = new T.CatmullRomCurve3([[-.149,.081,0],[-.28,.123,0],[-.34,.222,0],[-.425,.31,0]]
+    .map(point => new T.Vector3(...point)))
+  shape(new T.TubeGeometry(spout,12,.034,8),'mint',0,0,0,waterCan)
+  const nozzle = shape(thrownProfile([[.03,0],[.044,.018],[.077,.046],[.078,.061],[0,.061]],18),
+    'metal',-.425,.31,0,waterCan)
+  nozzle.rotation.z = .82
   shape(new T.CylinderGeometry(.14, .14, .023, 16), 'teal', 0, .28, 0, waterCan)
   books(-1.58, .338, -.01, ['teal', 'rose', 'cream'])
   box(-3.24, .33, -.44, .69, .12, .66, 'rim', .034)
@@ -343,7 +365,9 @@ export function buildRoom({ connected = false } = {}) {
     foliage(x, y + scale * .52, z, scale * 1.08, x + 8)
   }
   for (const [x, y, z] of [[-3.14, 3.04, -1.54], [-1.36, 2.84, -2.39], [1.31, 2.74, -1.57]]) {
-    bar([x, y, z], [x, y + .60, z], .035, 'walnut')
+    const anchorY = x < 0 ? 4.52 - Math.abs(x + 2.39) * .602 : 3.35
+    if (x > 0) bar([x, anchorY, -3.19], [x, anchorY, z], .053, 'beam')
+    bar([x, y, z], [x, anchorY, z], .027, 'walnut')
     box(x, y + .08, z, .255, .055, .255, 'beam', .02)
     box(x, y - .21, z, .253, .065, .253, 'beam', .02)
     box(x, y - .063, z, .185, .243, .184, luminous, .024)
@@ -394,12 +418,13 @@ export function buildRoom({ connected = false } = {}) {
     pillow.rotation.z = angle
     pillow.rotation.x = -.25
   }
-  for (let i = 0; i < 8; i++) {
-    const x = .28 + i * .077
-    box(x, .673 + .013 * Math.cos(i), .29, .079, .047, .55, i % 2 ? 'pink' : 'rose', .02, sofa, true)
-    const hanging = box(x, .49, .583, .078, .38, .045, i % 2 ? 'rose' : 'pink', .014, sofa, true)
-    hanging.rotation.x = -.06 + .09 * Math.cos(i)
-    box(x, .295, .594, .026, .084, .034, 'cream', .01, sofa)
+  const throwCloth = weaveThrow()
+  shape(throwCloth.geometry, new T.MeshStandardMaterial({
+    map: throwCloth.map, roughness: .98, side: T.DoubleSide,
+  }), 0, 0, 0, sofa)
+  for (let i = 0; i <= 12; i++) {
+    const [x, y, z] = throwCloth.hem(i / 12)
+    bar([x, y, z], [x + .01 * Math.sin(i), y - .058, z + .007], .013, 'cream', sofa)
   }
 
   const rug = new T.Group()
@@ -425,8 +450,9 @@ export function buildRoom({ connected = false } = {}) {
   shape(new T.CylinderGeometry(.34, .33, .065, 20), 'walnut', 0, .038, 0, teaTable)
   for (const [x, z, color] of [[-.22, -.09, 'cream'], [.32, .16, 'mint']]) {
     shape(new T.CylinderGeometry(.138, .11, .025, 20), color, x, .562, z, teaTable)
-    shape(new T.CylinderGeometry(.091, .073, .112, 14), color, x, .625, z, teaTable)
-    shape(new T.CylinderGeometry(.074, .074, .005, 16), 0x8d584c, x, .683, z, teaTable)
+    shape(thrownProfile([[.048,0],[.062,.004],[.076,.025],[.09,.102],[.092,.117],
+      [.081,.118],[.078,.102],[.059,.029],[0,.022]], 24), color, x, .571, z, teaTable)
+    shape(new T.CylinderGeometry(.08, .08, .005, 24), 0x8d584c, x, .673, z, teaTable)
     shape(new T.TorusGeometry(.042, .011, 7, 14), color, x + .092, .625, z, teaTable)
   }
   const journal = box(.06, .563, -.32, .38, .046, .28, 'teal', .016, teaTable)
@@ -494,9 +520,18 @@ export function buildRoom({ connected = false } = {}) {
   for (let i = 0; i < 10; i++) {
     const z = -2.67 + .45 * i
     const x = -4.34 + Math.cos(i) * .08
-    leaf(x, 3.31 - .16 * (i % 3), z, .19, i % 2 ? -.64 : .76, i % 2 ? 'leafBright' : 'leaf', group)
+    const y = 3.04 - .112 * (i % 3)
+    bar([-4.51, 3.18, z], [x, y, z], .024, 'darkLeaf')
+    leaf(x, y, z, .183, .68, i % 2 ? 'leafBright' : 'leaf', group).rotation.y = Math.PI * .45
+    leaf(x, y + .055, z, .154, -.86, 'leaf', group).rotation.y = Math.PI * .52
   }
 
+  // Small mineral flecks stay just above the darker watered patch.
+  for (let i = 1; i <= 41; i++) {
+    const r = .442 * Math.sqrt(i / 41)
+    ball(r * Math.cos(i * 2.4), planterSoilHeight, r * Math.sin(i * 2.4),
+      .012 + random(i) * .012, .009, .014, [0x785748, 0x352839, 0xa97e61][i % 3], mainPlanter)
+  }
   const plant = new T.Group()
   mainPlanter.add(plant)
   let disposed = false
@@ -508,6 +543,44 @@ export function buildRoom({ connected = false } = {}) {
     sofa.add(sofaHitbox)
     mergeStaticFurnishings(group, geometries)
   }
+
+  const planterTarget = shape(new T.CylinderGeometry(.61, .52, .78, 20),
+    new T.MeshBasicMaterial({ visible: false }), 0, .39, 0, mainPlanter)
+  planterTarget.castShadow = planterTarget.receiveShadow = false
+  const patch = new T.CircleGeometry(.312, 48)
+  const points = patch.attributes.position
+  for (let i = 1; i < points.count; i++) {
+    const radius = 1 + .087 * Math.sin(i * Math.PI / 6) + .04 * Math.sin(i * Math.PI / 3)
+    points.setXY(i, radius * points.getX(i), radius * points.getY(i))
+  }
+  patch.rotateX(-Math.PI / 2)
+  const damp = shape(patch, new T.MeshStandardMaterial({ color: 0x221623, roughness: .94 }),
+    0, planterSoilHeight + .002, 0, mainPlanter)
+  damp.scale.z = .89
+  damp.castShadow = false
+  const tag = new T.Group()
+  tag.position.set(.252, planterSoilHeight, -.258)
+  tag.rotation.set(-.19, .42, -.105)
+  mainPlanter.add(tag)
+  box(0, .108, 0, .045, .276, .026, 'paleWood', .006, tag)
+  box(0, .239, 0, .26, .161, .033, 'cream', .016, tag)
+  box(0, .239, .018, .239, .14, .011, 'beam', .005, tag)
+  batchPaint(tag)
+  const petals = new T.MeshStandardMaterial({ color: 0xffffff })
+  const rosette = new T.Group()
+  tag.add(rosette)
+  for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI / 3
+    ball(.033 * Math.cos(a), .239 + .033 * Math.sin(a), .029,
+      .025, .014, .009, petals, rosette).rotation.z = a
+  }
+  const disk = ball(0, .239, .036, .021, .021, .011, 'amber', tag)
+  batchPaint(rosette)
+  const blossom = rosette.children[0].material
+  // The flower has one colour per species, independent of the other trim.
+  blossom.vertexColors = false
+  disk.castShadow = false
+  tag.visible = damp.visible = false
 
   // The glass and its night tints stay out of the static geometry batches.
   const tideBottle = connected ? createWindowTideBottle(group) : null
@@ -546,7 +619,10 @@ export function buildRoom({ connected = false } = {}) {
     new T.MeshBasicMaterial({ visible: false }), .08, -.30, 0, windChime)
   chimeHitbox.castShadow = chimeHitbox.receiveShadow = false
 
-  function setPlant(species, level) {
+  function setPlant(species, level, wet = false) {
+    tag.visible = Boolean(species)
+    damp.visible = Boolean(species && wet)
+    blossom.color.setHex(species === 'hyacinth' ? 0xc7aef0 : 0xfff0ce)
     if (activePlant?.species === species && activePlant?.level === level) return
     activePlant = { species, level }
     plant.clear()
@@ -588,9 +664,21 @@ export function buildRoom({ connected = false } = {}) {
       const z = Math.sin(angle) * spread
       const h = .23 + level * .125 + random(i + 25) * .28
       const tip = [x * 1.45, .44 + h, z * 1.45]
-      bar([x * .66, .42, z * .66], tip, .024, 'darkLeaf', plant)
-      leaf(x - .052, .49 + h * .35, z, .146 + level * .018, .68, 'leafBright', plant)
-      leaf(x + .062, .52 + h * .54, z, .130 + level * .020, -.73, 'leaf', plant)
+      const base = [x * .66, .42, z * .66]
+      bar(base, tip, .019, 'darkLeaf', plant)
+      for (const side of [-1,1]) {
+        const t = side < 0 ? .26 : .47
+        const origin = base.map((v,j) => T.MathUtils.lerp(v,tip[j],t))
+        const length = .128 + level * .021
+        const blade = leaf(...origin, length, -side * .72, side < 0 ? 'leafBright' : 'leaf', plant)
+        blade.rotation.y = (i % 3 - 1) * .63
+        // Seat the cupped blade's base on the stalk.
+        blade.position.sub(new T.Vector3(0,-length,.19 * length).applyEuler(blade.rotation))
+      }
+      if (level < 3) {
+        const shoot = leaf(...tip, .098, .12, 'mint', plant)
+        shoot.position.y += .073
+      }
       if (level === 3) {
         ball(...tip, .078, .106, .08, species === 'daisy' ? 'cream' : 0xa38acb, plant)
       }
@@ -616,12 +704,13 @@ export function buildRoom({ connected = false } = {}) {
     })
     for (const geometry of usedGeometry) geometry.dispose()
     for (const mat of usedMaterials) mat.dispose()
+    throwCloth.map.dispose()
     tapestry.dispose()
     shadowMap.dispose()
     label.map.dispose()
   }
 
-  return { group, sofa, setPlant, dispose, roundWindow, luminous, windChime, chimePivot, chimeStar, chimeHitbox, tideBottle }
+  return { group, sofa, planterTarget, setPlant, dispose, roundWindow, luminous, windChime, chimePivot, chimeStar, chimeHitbox, tideBottle }
 }
 
 // Consolidate opaque upper-floor scenery while preserving window sorting,

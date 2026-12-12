@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { batchPaint, turned } from './craft.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 
@@ -43,6 +44,11 @@ export function createTidepoolObservatory(x, tide, z, shoreAt) {
     for (const px of [-.87, .86]) {
       mesh(house, new T.CylinderGeometry(.075, .102, .83, 9), standard(cedar), px, .31, pz)
       box(house, px, .43, pz, .18, .047, .18, 0xc7906e)
+      for (const h of [.329, .369]) {
+        mesh(house, new T.TorusGeometry(.091, .017, 5, 13),
+          standard(0xf1c58e), px, h, pz).rotation.x = Math.PI / 2
+      }
+      box(house, px * .835, .496, pz, .061, .39, .061, spruce).rotation.z = Math.sign(px) * .79
     }
   }
   // A short footbridge meets the fork on dry land, west of the glasshouse.
@@ -121,6 +127,20 @@ export function createTidepoolObservatory(x, tide, z, shoreAt) {
   )
   mesh(house, new T.TubeGeometry(signWave, 20, .01, 5, false), standard(trim), 0, 0, 0)
 
+  // Painted canvas lifebuoy hung from the front mullion.
+  for (let i = 0; i < 8; i++) {
+    const band = new T.TorusGeometry(.146, .037, 9, 8, Math.PI / 4)
+    mesh(house, band, standard(i % 2 ? trim : 0xcf5740), -.142, 1.154, .653).rotation.z = i * Math.PI / 4
+  }
+  box(house, -.142, 1.37, .649, .021, .131, .026, cedar)
+  for (const x of [-.465, .031, .53]) {
+    box(house, x, 1.529, front + .009, .015, .166, .006, 0xe6fcf7).rotation.z = -.58
+  }
+  for (let i = 0; i < 3; i++) {
+    box(house, -.143 + i * .035, .799 + .035 * i, -.386, .31, .033, .204,
+      [0xce825d, 0xf6deb5, spruce][i]).rotation.y = -.18 + .15 * i
+  }
+  batchPaint(house)
   const reef = new T.Group()
   reef.name = 'Rock pools and hermit crab'
   group.add(reef)
@@ -148,6 +168,17 @@ export function createTidepoolObservatory(x, tide, z, shoreAt) {
     reef.add(line)
   }
 
+  // Small tide marks and clusters of hollow barnacles on the exposed rock.
+  const barnacle = turned([[.031,0],[.026,.035],[.021,.042],[.014,.039],[.011,.017],[0,.016]], 9)
+  for (const [x, y, z] of [[-.488,.338,.969],[.673,.29,1.46],[1.185,.28,.903],[-.198,.301,1.253]]) {
+    for (let i = 0; i < 5; i++) {
+      const a = i * 2.4, r = Math.sqrt(i) * .059
+      const limpet = mesh(reef, barnacle, standard(i % 2 ? 0xe3c5a7 : 0xfbf0d1),
+        x + r * Math.cos(a), y - i * .005, z + r * Math.sin(a))
+      limpet.scale.setScalar(.88 + .35 * Math.cos(i))
+    }
+  }
+  batchPaint(reef)
   const crab = new T.Group()
   crab.position.set(.164, .29, 1.42)
   crab.rotation.y = .35
@@ -171,6 +202,7 @@ export function createTidepoolObservatory(x, tide, z, shoreAt) {
     pebble(body, .052 + side * .045, .127, .141, .017, .042, .017, coral, oval)
     pebble(body, .052 + side * .045, .156, .157, .019, .019, .019, 0x362d38, oval)
   }
+  batchPaint(body)
   const crabTarget = mesh(crab, new T.SphereGeometry(.25, 10, 7), new T.MeshBasicMaterial({ visible: false }), 0, .11, .03)
 
   // Only this stretch of shore rises. The transparent edge blends into the
