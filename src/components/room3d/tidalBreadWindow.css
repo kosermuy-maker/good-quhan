@@ -1,16 +1,3 @@
-.bread-window-entry {
-  position: absolute;
-  z-index: 19;
-  top: 11.2rem;
-  left: .75rem;
-  min-height: 2.75rem;
-  background: #e2eee4;
-  border-color: #698b86;
-  color: #294743;
-}
-
-.bread-window-entry:hover { background: #f0f3dd; }
-
 .bread-window-controls {
   position: absolute;
   z-index: 19;
@@ -61,6 +48,5 @@
 }
 
 @media (min-width: 640px) {
-  .bread-window-entry { left: 1.25rem; }
   .bread-window-controls { bottom: 1.25rem; }
 }
