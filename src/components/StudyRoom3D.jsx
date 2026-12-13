@@ -284,8 +284,8 @@ export default function StudyRoom3D({
     const container = containerRef.current
     if (!container) return
 
-    const width = Math.max(1, container.clientWidth)
-    const height = Math.max(1, container.clientHeight)
+    let width = Math.max(1, container.clientWidth)
+    let height = Math.max(1, container.clientHeight)
     const compact = window.matchMedia('(pointer: coarse), (max-width: 767px)').matches
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -305,7 +305,8 @@ export default function StudyRoom3D({
     }
     renderer.setClearColor(0, 0)
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, compact ? 1.25 : 1.65))
-    renderer.setSize(width, height)
+    renderer.setSize(width, height, false)
+    Object.assign(renderer.domElement.style, { width: '100%', height: '100%', display: 'block' })
     renderer.transmissionResolutionScale = compact ? 0.5 : 0.8
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = THREE.PCFShadowMap
@@ -1731,11 +1732,29 @@ export default function StudyRoom3D({
     const burstOrigin = new THREE.Vector3()
     const showcaseEntries = Object.entries(rewardNodes)
 
+    // ResizeObserver runs after frame callbacks. Changing the drawing buffer
+    // there clears the just-rendered room before the browser presents it.
+    let resizePending = false
+    const handleResize = () => { resizePending = true }
+    const fitDrawingBuffer = () => {
+      resizePending = false
+      const w = container.clientWidth
+      const h = container.clientHeight
+      if (!w || !h || (w === width && h === height)) return
+      width = w
+      height = h
+      renderer.setSize(w, h, false)
+      camera.aspect = w / h
+      camera.updateProjectionMatrix()
+      cameraNeedsFit = true
+    }
+
     const animate = (now) => {
       animFrame = requestAnimationFrame(animate)
       const reduced = motion.matches
       const frameInterval = reduced ? 80 : compact ? 31 : 0
       if (lastFrame && now - lastFrame < frameInterval) return
+      if (resizePending) fitDrawingBuffer()
       const sinceFrame = lastFrame ? (now - lastFrame) / 1000 : 1 / 60
       const delta = Math.min(sinceFrame, .1)
       // A direct cut here avoids flying through the parasol and the slab.
@@ -2188,14 +2207,6 @@ export default function StudyRoom3D({
       }
     }
 
-    const handleResize = () => {
-      const w = Math.max(1, container.clientWidth)
-      const h = Math.max(1, container.clientHeight)
-      camera.aspect = w / h
-      camera.updateProjectionMatrix()
-      cameraNeedsFit = true
-      renderer.setSize(w, h)
-    }
     const handleContextLost = (event) => {
       event.preventDefault()
       contextLost = true
