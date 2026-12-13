@@ -168,18 +168,20 @@ export function buildRoom({ connected = false } = {}) {
   }
 
   // A cool stone potting bay and warm oak dais split the two halves of the room.
+  const flooring = new T.Group()
+  group.add(flooring)
   for (let row = 0; row < 8; row++) {
     for (let column = 0; column < 5; column++) {
       const patina = row * 5 + column
       box(-4.09 + column * .9, -.008, -2.86 + row * .80, .877, .065, .774,
-        tiles[Math.floor(random(patina) * tiles.length)], .008, group, true)
+        tiles[Math.floor(random(patina) * tiles.length)], .008, flooring, true)
     }
   }
   for (let row = 0; row < 13; row++) {
     const z = -3.01 + row * .485
     const offset = (row % 3 - 1) * .29
-    box(1.26 + offset / 2, .029, z, 2.71 + offset, .108, .454, woodColors[row % 4], .012, group, true)
-    box(3.53 + offset / 2, .029, z, 1.79 - offset, .109, .453, woodColors[(row + 2) % 4], .012, group, true)
+    box(1.26 + offset / 2, .029, z, 2.71 + offset, .108, .454, woodColors[row % 4], .012, flooring, true)
+    box(3.53 + offset / 2, .029, z, 1.79 - offset, .109, .453, woodColors[(row + 2) % 4], .012, flooring, true)
   }
   box(-.06, .016, .02, .13, .13, 6.55, 'paleWood', .027)
   box(2.24, .013, 3.15, 4.56, .13, .14, 'paleWood', .02)
@@ -430,7 +432,7 @@ export function buildRoom({ connected = false } = {}) {
   const rug = new T.Group()
   rug.position.set(2.16, .105, .84)
   rug.rotation.y = .095
-  group.add(rug)
+  flooring.add(rug)
   box(0, .007, 0, 3.49, .039, 2.66, 'rose', .02, rug, true)
   box(0, .032, 0, 3.25, .019, 2.42, 'pink', .015, rug, true)
   box(0, .044, 0, 3.03, .012, 2.22, 0x987494, .01, rug, true)
@@ -541,6 +543,7 @@ export function buildRoom({ connected = false } = {}) {
     const sofaHitbox = new T.Mesh(new T.BoxGeometry(2.68, 1.24, 1.27), new T.MeshBasicMaterial({ visible: false }))
     sofaHitbox.position.y = .66
     sofa.add(sofaHitbox)
+    bakeGreenhouseFloor(flooring, tapestry)
     mergeStaticFurnishings(group, geometries)
   }
 
@@ -711,6 +714,48 @@ export function buildRoom({ connected = false } = {}) {
   }
 
   return { group, sofa, planterTarget, setPlant, dispose, roundWindow, luminous, windChime, chimePivot, chimeStar, chimeHitbox, tideBottle }
+}
+
+// Keep the grain, bevels and real light, but mix the four ink washes into
+// the opaque floor itself. Separate transparent sheets just above the tiles
+// can flicker on mobile, especially at the joints and raised rug pattern.
+function bakeGreenhouseFloor(flooring, tapestry) {
+  const pieces = []
+  flooring.updateMatrixWorld(true)
+  flooring.traverse(part => {
+    if (!part.isMesh) return
+    const { geometry, material } = part
+    const piece = geometry.index ? geometry.toNonIndexed() : geometry.clone()
+    piece.applyMatrix4(part.matrixWorld)
+    const colors = new Float32Array(piece.attributes.position.count * 3)
+    for (let i = 0; i < colors.length; i += 3) material.color.toArray(colors, i)
+    piece.setAttribute('color', new T.BufferAttribute(colors, 3))
+    pieces.push(piece)
+  })
+  const material = new T.MeshStandardMaterial({ map: tapestry, roughness: .88, vertexColors: true })
+  material.onBeforeCompile = shader => {
+    // Positions are now in unscaled greenhouse coordinates. Use the original
+    // ink tone after output conversion, just like the unlit paper elsewhere.
+    shader.vertexShader = 'varying vec2 vFloor;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\n vFloor = position.xz;')
+    shader.fragmentShader = `varying vec2 vFloor;
+      float wash(vec2 center, vec2 radius) {
+        float r = length((vFloor - center) / radius);
+        return max(0., 1. - min(r, .48) * (.25 / .48)
+          - clamp(r - .48, 0., .30) * (.51 / .30) - max(r - .78, 0.) * (.24 / .22));
+      }
+    ` + shader.fragmentShader.replace('#include <colorspace_fragment>', `#include <colorspace_fragment>
+      float ink = .47 * wash(vec2(-2.52, -.36), vec2(2.03, 1.36))
+                + .56 * wash(vec2(2.24, -1.54), vec2(1.95, 1.13))
+                + .51 * wash(vec2(1.69, .85), vec2(.72, .63))
+                + .52 * wash(vec2(3.5, 1.53), vec2(.87, .82));
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(52., 37., 73.) / 255., ink);`)
+  }
+  const floor = new T.Mesh(mergeGeometries(pieces), material)
+  floor.name = 'Painted greenhouse floor'
+  floor.castShadow = floor.receiveShadow = true
+  flooring.clear().add(floor)
+  for (const piece of pieces) piece.dispose()
 }
 
 // Consolidate opaque upper-floor scenery while preserving window sorting,
