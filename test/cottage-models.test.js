@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import * as T from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { batchPaint, batchSurfaces, applyPaintedGlass } from '../src/components/room3d/craft.js'
 import { upholsteredBack } from '../src/components/room3d/furniture.js'
 import { frameGreenhouse, showFloors } from '../src/components/room3d/houseView.js'
@@ -30,6 +32,12 @@ test('same-floor cuts keep the lamps, supports and plinth off the isolated green
   showFloors(groups, 'study', null, true, true)
   assert.equal(connector.structure.visible, false)
   assert.equal(model.visible, false)
+  showFloors(groups, 'study', 'lagoon', false, true, true)
+  assert.ok(visibility().every(value => !value))
+  assert.equal(connector.structure.visible, false)
+  showFloors(groups, 'study', 'bench', false, true)
+  assert.equal(connector.structure.visible, true)
+  assert.ok(visibility().every(Boolean))
   showFloors(groups, 'study', 'seated', false, true)
   assert.ok(visibility().every(Boolean))
 })
@@ -87,6 +95,19 @@ test('baking paint keeps the world pose, hidden pick proxies, glass and live tex
   assert.ok(proxy.getWorldPosition(new T.Vector3()).distanceTo(before) < .00001)
   assert.ok(root.children.some(node => node.material === wood && node.geometry.attributes.uv))
   assert.ok(root.children.some(node => node.material.vertexColors && node.geometry.attributes.color))
+})
+
+test('the jetty and two independently deformable rays survive Blender export', async () => {
+  const data = await readFile(new URL('../src/assets/ray-lagoon.glb', import.meta.url))
+  const { scene } = await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength), '')
+  assert.ok(scene.getObjectByName('Jetty').isMesh)
+  const adult = scene.getObjectByName('Adult'), calf = scene.getObjectByName('Calf')
+  for (const ray of [adult, calf]) {
+    assert.ok(ray.geometry.attributes.color)
+    assert.deepEqual(ray.morphTargetDictionary, { Lift: 0, Follow: 1 })
+  }
+  adult.morphTargetInfluences[0] = 1
+  assert.equal(calf.morphTargetInfluences[0], 0)
 })
 
 test('the sail, reflection and gust stay together and moor again on exit', () => {

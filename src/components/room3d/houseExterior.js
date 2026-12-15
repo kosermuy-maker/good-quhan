@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { batchPaint } from './craft.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { lagoonPaths } from './rayLagoon.js'
 import { makeSailCove } from './sailCove'
 import { createTidalBreadWindow } from './tidalBreadWindow'
 import { createTidepoolObservatory } from './tidepoolObservatory'
@@ -254,7 +255,8 @@ export function createHouseExterior(width, depth, stairExit) {
     [stairExit.x - .04, front + 1.33],
     [bakeryX + .76, bakeryZ + .38],
   ].map(([x, z]) => new T.Vector2(x, z)))
-  const trailSections = [[walk, 23], [beaconPath, 11], [breadPath, 3], [observatoryPath, 5]]
+  const { branch, walk: lagoonWalk } = lagoonPaths(beaconPath)
+  const trailSections = [[walk, 23], [beaconPath, 11], [branch, 8], [breadPath, 3], [observatoryPath, 5]]
   const paverCount = trailSections.reduce((count, [, steps]) => count + steps * 2, 0)
   const pavers = new T.InstancedMesh(new RoundedBoxGeometry(.32, .096, .38, 1, .036), standard(0xffffff).clone(), paverCount)
   const shellTints = [0xd5b9aa, 0xcdbcab, 0xf0d6b5, 0xe6c1a9, 0xe3cdb9, 0xbbaaaa]
@@ -465,9 +467,12 @@ export function createHouseExterior(width, depth, stairExit) {
   mesh(sheet(grassPositions, grassColors, grassIndices),
     new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 1 }))
 
-  // The parent scene disposes attached geometries and materials on unmount;
-  // no asynchronous assets or separate textures belong to the shore.
+  // Bake the fixed shoreline before the separate, lazy-loaded jetty arrives.
   batchPaint(group, part => part.parent === group)
   group.visible = false
-  return { group, cove, walk, bench, seatedView, benchFocus, benchView, breadWindow, observatory, flowerPath, shore: { water, pavers, sandY, coast, tide: TIDE } }
+  return {
+    group, cove, walk, lagoonWalk, beacon: new T.Vector2(lightX, lightZ), bench, seatedView,
+    benchFocus, benchView, breadWindow, observatory, flowerPath,
+    shore: { water, foam, pavers, sandY, coast, tide: TIDE },
+  }
 }

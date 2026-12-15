@@ -1,0 +1,35 @@
+.lagoon-controls {
+  position: absolute;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  inset-inline: .65rem;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  gap: .65rem;
+}
+.lagoon-controls .coast-action {
+  min-height: 44px;
+  justify-content: center;
+  padding-inline: 1.1rem;
+}
+.coast-action.lagoon-touch {
+  color: #fff6dc;
+  background: #205859;
+  border-color: #ffdfac;
+}
+.coast-action.lagoon-touch:hover { background: #306d68; }
+.study-model[data-coast=lagoon] .coast-weather-sign {
+  inset: .8rem .8rem auto auto;
+}
+@media (max-width: 639px) {
+  .study-model[data-coast=bench] > div:has(.lagoon-touch) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    left: .75rem;
+  }
+  .study-model[data-coast=bench] .coast-action {
+    justify-content: center;
+    padding-inline: .3rem;
+    font-size: .8rem;
+  }
+}

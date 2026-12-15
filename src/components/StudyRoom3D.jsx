@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Armchair, ArrowLeft, Cloud, CloudDrizzle, CloudFog, Footprints, House, Sailboat, Snowflake, Sun } from 'lucide-react'
+import { Armchair, ArrowLeft, Cloud, CloudDrizzle, CloudFog, Footprints, House, Waves, Sailboat, Snowflake, Sun } from 'lucide-react'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { batchPaint, batchSurfaces, turned, applyPaintedGlass } from './room3d/craft'
@@ -32,6 +32,8 @@ import BottleTideDialog, { BottleTideTrigger } from './BottleTideDialog'
 import { showFloors, frameGreenhouse } from './room3d/houseView'
 import { createHouseStructure } from './room3d/houseStructure'
 import CoastRoutes from './room3d/CoastRoutes'
+import { createRayLagoon } from './room3d/rayLagoon'
+import './room3d/rayLagoon.css'
 import { DRIFT_MS } from './room3d/sailCove'
 import HarbourSky from './room3d/HarbourSky'
 import { addPaperShadows, makeWindowWash } from './room3d/paperLight'
@@ -167,6 +169,9 @@ export default function StudyRoom3D({
   const [bottleTideOpen, setBottleTideOpen] = useState(false)
   const [highTide, setHighTide] = useState(false)
   const [crabHidden, setCrabHidden] = useState(false)
+  const lagoonRef = useRef(null)
+  const lagoonEntry = useRef(null)
+  const inLagoon = coastStage === 'lagoon'
   const observatoryEntry = useRef(null)
   const observatoryHeading = useRef(null)
   const coastFocus = useRef(null)
@@ -212,6 +217,10 @@ export default function StudyRoom3D({
     coastFocus.current = 'observatory'
     changeCoastStage('observatory')
   }, [changeCoastStage])
+  const leaveLagoon = () => {
+    coastFocus.current = 'lagoon-entry'
+    changeCoastStage('bench')
+  }
   const leaveObservatory = () => {
     if (routeFromSign) return backToShore()
     coastFocus.current = 'bench'
@@ -219,7 +228,8 @@ export default function StudyRoom3D({
   }
   useLayoutEffect(() => {
     if (!coastFocus.current) return
-    const destination = observing ? observatoryHeading : resting ? boatRef : !coastStage
+    const destination = coastFocus.current === 'lagoon-entry' ? lagoonEntry
+      : observing ? observatoryHeading : resting ? boatRef : !coastStage
       ? routesRef : coastStage === 'bench' ? observatoryEntry : coastActionRef
     coastFocus.current = null
     destination.current?.focus({ preventScroll: true })
@@ -344,6 +354,8 @@ export default function StudyRoom3D({
     scene.add(model)
     const connector = connected ? createHouseStructure(ROOM_W, ROOM_D, grain) : null
     const exterior = connected ? createHouseExterior(ROOM_W, ROOM_D, connector.stairExit) : null
+    const lagoon = exterior && createRayLagoon(exterior, compact)
+    lagoonRef.current = lagoon
     const breadWindow = exterior?.breadWindow
     const weatherField = exterior && makeCoastWeather({compact, width: ROOM_W, depth: ROOM_D, shore: exterior.shore})
     if (weatherField) scene.add(weatherField.group)
@@ -1543,6 +1555,7 @@ export default function StudyRoom3D({
       if (coast === 'shade') {
         return raycaster.intersectObject(exterior.cove.boat).length ? 'sail' : null
       }
+      if (coast === 'lagoon') return lagoon.pick(raycaster) ? 'lagoon-water' : null
       if (coast === 'bench') {
         const seat = raycaster.intersectObject(exterior.bench, true)[0]
         const hut = raycaster.intersectObject(exterior.observatory.house, true)[0]
@@ -1577,6 +1590,10 @@ export default function StudyRoom3D({
       updatePointer(e)
       raycaster.setFromCamera(pointer, camera)
       const roomTarget = houseHit()
+      if (roomTarget === 'lagoon-water') {
+        renderer.domElement.style.cursor = 'pointer'
+        return
+      }
       if (roomTarget) {
         const tips = { planter: '共享花盆 · 切换远近', shade: '珊瑚伞 · 坐下看海', sail: '轻点小帆船 · 送一阵风', 'bread-window': '潮汐面包窗 · 走近看看', 'bread-cover': '揭开木罩', 'bread-light': '浅烤吐司', 'bread-dark': '深烤吐司', study: '去一楼书房', greenhouse: '去二楼花房', stairs: '楼梯 · 切换楼层', seat: '沙发 · 坐下看看天窗', 'bottle-tide': '窗边小海 · 走近看看', 'coast-seat': '长椅 · 坐下回望小屋', 'coast-observatory': '观察屋 · 走到木栈桥', 'coast-crab': '寄居蟹 · 轻点贝壳', chime: stateRef.current.visitorView ? '风铃 · 留下一声' : '风铃 · 听一下' }
         renderer.domElement.style.cursor = 'pointer'
@@ -1617,6 +1634,7 @@ export default function StudyRoom3D({
       const roomTarget = houseHit()
       const floor = stateRef.current.houseFloor
       if (stateRef.current.coastStage) {
+        if (roomTarget === 'lagoon-water') lagoon.tapWater()
         if (roomTarget === 'sail') sail()
         if (roomTarget === 'coast-seat') changeCoastStage('seated')
         if (roomTarget === 'coast-observatory') enterObservatory()
@@ -1755,6 +1773,7 @@ export default function StudyRoom3D({
       const delta = Math.min(sinceFrame, .1)
       // A direct cut here avoids flying through the parasol and the slab.
       const cutToSea = stateRef.current.coastStage === 'shade' || lastCoastStage === 'shade'
+        || (lastCoastStage === 'lagoon' && stateRef.current.coastStage !== 'lagoon')
       const throughWall = (stateRef.current.cameraView?.id === 'terrace') !== (lastView?.id === 'terrace')
       const cameraBlend = cutToSea || throughWall || reduced || !painted ? 1 : 1 - Math.exp(-8.5 * Math.min(sinceFrame, .28))
       lastFrame = now
@@ -1836,6 +1855,13 @@ export default function StudyRoom3D({
           hemiLight.groundColor.setHex(0xa58d95)
           hemiLight.intensity = .75 + daylight * .34
           scene.environmentIntensity = .51 + daylight * .10
+          if (coast === 'lagoon') {
+            // Keep the lighthouse lens warm against moonlit sand.
+            coastFill.intensity *= 1 - .9 * twilight
+            dirLight.intensity *= 1 - .72 * twilight
+            hemiLight.intensity *= 1 - .5 * twilight
+            scene.environmentIntensity *= 1 - .84 * twilight
+          }
         }
       }
       weatherField?.update(kind, floor === 'house' || coast ? 'shore' : terraceWeather ? 'terrace' : null,
@@ -1848,6 +1874,8 @@ export default function StudyRoom3D({
       if (exterior && facingHome) {
         breadWindow.update({ weather: kind, phase, daylight, time: t, now, delta, reduced, revealedAt: breadRevealedAt, taken: breadTaken })
       }
+      if (coast === 'lagoon') lagoon.update(Math.min(sinceFrame, .25), daylight, reduced)
+      else if (lastCoastStage === 'lagoon') lagoon.leave()
       exterior?.cove.update(coast === 'shade', now, stateRef.current.gust, reduced)
       exterior?.observatory.update(coast === 'observatory' && tideIsHigh, crabInShell, t, ease, reduced)
       for (const sconce of sconces) sconce.intensity = (3.8 - daylight * 2.7) * secondaryLight
@@ -2037,6 +2065,7 @@ export default function StudyRoom3D({
         if (!upper) model.visible = !terrace
         controls.minDistance = preset === 'cat' ? 1.18 : preset === 'planter' ? 1.45 : 4.2
         controls.maxPolarAngle = preset === 'skylight' ? Math.PI * .73 : Math.PI / 2.08
+        if (floor === 'house' || coast) lagoon?.prepare()
         if (exterior) exterior.group.visible = floor === 'house' || Boolean(coast)
         controls.enabled = !coast && !breadNear
         controls.maxDistance = floor === 'house' ? 58 : 35
@@ -2140,6 +2169,7 @@ export default function StudyRoom3D({
         if (!coast && !breadNear && !returningFromBread) desiredCamPos.sub(desiredTarget).multiplyScalar(fitScale).add(desiredTarget)
       }
 
+      if (coast === 'lagoon') desiredFov = lagoon.frame(desiredCamPos, desiredTarget, camera.aspect)
       if (coast === 'walking') {
         const duration = 6
         walkElapsed += sinceFrame
@@ -2162,7 +2192,8 @@ export default function StudyRoom3D({
         // Panning or moving between close-ups on one floor must never
         // bring the other storey back into the scene.
         if (userDragging || controls.target.distanceToSquared(desiredTarget) < .024) changingFloor = false
-        if (showFloors(floorGroups, floor, coast, terraceWeather, !changingFloor)) renderer.shadowMap.needsUpdate = true
+        const onJetty = coast === 'lagoon' && lagoon.arrived()
+        if (showFloors(floorGroups, floor, coast, terraceWeather, !changingFloor, onJetty)) renderer.shadowMap.needsUpdate = true
       }
       if (lastHomeworkLeft !== hwLeft) {
         renderer.shadowMap.needsUpdate = true
@@ -2257,6 +2288,8 @@ export default function StudyRoom3D({
         upper.dispose()
         scene.remove(upper.group)
       }
+      lagoonRef.current = null
+      lagoon?.dispose()
       exterior?.flowerPath.dispose()
       const resources = new Set()
       scene.traverse((object) => {
@@ -2297,10 +2330,11 @@ export default function StudyRoom3D({
   return (
     <div className="study-model relative w-full h-full select-none"
       data-bread={atBreadWindow ? '' : undefined} data-camera={cameraView?.id}
-      onKeyDown={atBreadWindow || resting ? (event) => {
+      onKeyDown={atBreadWindow || resting || inLagoon ? (event) => {
         if (event.key === 'Escape') {
           event.stopPropagation()
-          if (resting) backToShore()
+          if (inLagoon) leaveLagoon()
+          else if (resting) backToShore()
           else backFromBreadWindow()
         }
       } : undefined}
@@ -2338,12 +2372,31 @@ export default function StudyRoom3D({
           </button>
         </section>
       )}
-      {modelReady && coastStage && !observing && !resting && (
+      {modelReady && inLagoon && (
+        <section className="lagoon-controls" aria-label="鳐鱼浅湾">
+          <button type="button" className="coast-action" onClick={leaveLagoon}>
+            <ArrowLeft size={16} aria-hidden="true" />回到长椅
+          </button>
+          <button type="button" className="coast-action lagoon-touch" ref={coastActionRef}
+            onClick={() => lagoonRef.current?.ripple()}>
+            <Waves size={18} aria-hidden="true" />点点水面
+          </button>
+        </section>
+      )}
+      {modelReady && coastStage && !observing && !resting && !inLagoon && (
         <div className="absolute z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-end gap-2 bottom-3 right-3 sm:bottom-5 sm:right-5">
           <span className="sr-only" role="status">
             {coastStage === 'walking' ? '正沿着贝壳石径散步' : coastStage === 'bench' ? '到了灯塔旁的长椅' : coastStage === 'seated' ? '坐在长椅上回望小屋' : ''}
             {coastStage && trailFlower && `。路边开着${trailFlower.name}。`}
           </span>
+          {coastStage === 'bench' && (
+            <button type="button" ref={lagoonEntry} className="coast-action lagoon-touch" onClick={() => {
+              coastFocus.current = 'lagoon'
+              changeCoastStage('lagoon')
+            }}>
+              <Waves size={17} aria-hidden="true" />鳐鱼浅湾
+            </button>
+          )}
           {coastStage === 'bench' && (
             <button type="button" ref={observatoryEntry} className="coast-action tidepool-entry" onClick={enterObservatory}>
               <House className="size-4" aria-hidden="true" />去观察屋
