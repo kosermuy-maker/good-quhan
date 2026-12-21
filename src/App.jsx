@@ -444,7 +444,7 @@ export default function App({
             className="absolute left-3 top-32 z-20 flex min-h-9 items-center gap-2 rounded-full bg-[#3F302D]/90 px-3 text-xs text-[#FFF4E2]">
             <span>试摆 · {trialItem.name}</span><span className="border-l border-white/30 pl-2">退出</span>
           </button>}
-          {requestGreenhouse && <div className="absolute left-3 top-14 sm:top-[5.4rem] z-20 sm:left-5">
+          {requestGreenhouse && <div className={`absolute left-3 z-20 sm:top-[5.4rem] sm:left-5 ${coastStage === 'lagoon' ? 'top-3' : 'top-14'}`}>
             <HouseFloorNav floor={floor} onChange={chooseFloor} />
           </div>}
           {onLock && !upstairs && !coastStage && (
@@ -455,7 +455,7 @@ export default function App({
           )}
 
           {/* 左上角极简品牌抬头 */}
-          <div className="pointer-events-none absolute top-3 left-3 sm:top-5 sm:left-5 z-20 flex items-center gap-3">
+          <div className={`pointer-events-none absolute top-3 left-3 sm:top-5 sm:left-5 z-20 items-center gap-3 ${coastStage === 'lagoon' ? 'hidden sm:flex' : 'flex'}`}>
             <div
               className={`pointer-events-auto rounded-2xl px-4 py-2.5 backdrop-blur-md border transition-colors duration-700 ${
                 isNightTheme

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { batchPaint } from './craft.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { berth, lagoonPaths } from './rayLagoon.js'
 import { makeSailCove } from './sailCove'
 import { createTidalBreadWindow } from './tidalBreadWindow'
 import { createTidepoolObservatory } from './tidepoolObservatory'
@@ -254,14 +255,26 @@ export function createHouseExterior(width, depth, stairExit) {
     [stairExit.x - .04, front + 1.33],
     [bakeryX + .76, bakeryZ + .38],
   ].map(([x, z]) => new T.Vector2(x, z)))
-  const trailSections = [[walk, 23], [beaconPath, 11], [breadPath, 3], [observatoryPath, 5]]
+  const { branch, walk: lagoonWalk } = lagoonPaths(beaconPath)
+  // Turn up from the beach onto the shore end of the rope jetty.
+  const deck = TIDE + .659
+  for (let i = 0; i < 3; i++) {
+    const top = deck - (2-i) * .135
+    const z = berth.y + (2-i) * .317
+    const x = berth.x - .30 + (2-i) * .08
+    block(x, top - .08, z, .65, .16, .34, [0xcab19a, 0xe3c19f, 0xd99464][i], .028)
+    block(x, (top + TIDE - .16)/2, z, .56, top - TIDE - .16, .28, 0x937366, .014)
+  }
+  block(berth.x - .32, deck - .08, berth.y - .32, .65, .16, .34, 0xe6a473, .025)
+  const trailSections = [[walk, 23], [beaconPath, 11], [branch, 8], [breadPath, 3], [observatoryPath, 5]]
   const paverCount = trailSections.reduce((count, [, steps]) => count + steps * 2, 0)
   const pavers = new T.InstancedMesh(new RoundedBoxGeometry(.32, .096, .38, 1, .036), standard(0xffffff).clone(), paverCount)
-  const shellTints = [0xd5b9aa, 0xcdbcab, 0xf0d6b5, 0xe6c1a9, 0xe3cdb9, 0xbbaaaa]
+  const shellTints = [0xc39987, 0xb6a49c, 0xf0d6b5, 0xd8a78b, 0xd6bba7, 0xae9796]
   let index = 0
   for (const [path, steps] of trailSections) {
     for (let i = 0; i < steps; i++) for (let side = 0; side < 2; side++) {
       const t = (i + .11 + side * .32) / steps
+      if (path === branch && i >= steps - 2) continue
       const pos = path.getPointAt(t), tangent = path.getTangentAt(t)
       const shift = (side - .5) * .37 + Math.sin(i * 3.1) * .046
       const x = pos.x - tangent.y * shift, z = pos.y + tangent.x * shift
@@ -273,6 +286,7 @@ export function createHouseExterior(width, depth, stairExit) {
       pavers.setColorAt(index++, new T.Color(shellTints[(i + side * 2) % shellTints.length]))
     }
   }
+  pavers.count = index
   pavers.receiveShadow = true
   group.add(pavers)
 
@@ -387,10 +401,10 @@ export function createHouseExterior(width, depth, stairExit) {
   for (const y of [.61, .75]) benchPart(0, y, -.19, 1.30, .11, .075, 0xc89161)
 
   batchPaint(bench)
-  const seatedView = bench.position.clone().add(new T.Vector3(1.00, 4.95, 4.40))
-  // A view from the land side keeps the bench, beacon, and glasshouse apart.
-  const benchFocus = new T.Vector3(benchX + 1.15, .18, benchZ - 1.83)
-  const benchView = new T.Vector3(benchX + .44, 4.67, benchZ + 5.22)
+  const seatedView = new T.Vector3(10.6, 5.6, 13.1)
+  // Look back from seaward to separate the observation roof and the pool.
+  const benchFocus = new T.Vector3(7.6, -.1, 2.3)
+  const benchView = new T.Vector3(10.8, 6.1, 9.4)
 
   const flowerPath = createWindowsillFlowerPath(walk, sandY)
   group.add(flowerPath.group)
@@ -465,9 +479,12 @@ export function createHouseExterior(width, depth, stairExit) {
   mesh(sheet(grassPositions, grassColors, grassIndices),
     new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 1 }))
 
-  // The parent scene disposes attached geometries and materials on unmount;
-  // no asynchronous assets or separate textures belong to the shore.
+  // Bake the fixed shoreline before the separate, lazy-loaded jetty arrives.
   batchPaint(group, part => part.parent === group)
   group.visible = false
-  return { group, cove, walk, bench, seatedView, benchFocus, benchView, breadWindow, observatory, flowerPath, shore: { water, pavers, sandY, coast, tide: TIDE } }
+  return {
+    group, cove, walk, lagoonWalk, beacon: new T.Vector2(lightX, lightZ), bench, seatedView,
+    benchFocus, benchView, breadWindow, observatory, flowerPath,
+    shore: { water, foam, pavers, sandY, coast, tide: TIDE },
+  }
 }

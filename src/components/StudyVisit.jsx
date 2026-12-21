@@ -11,12 +11,14 @@ const cameras = [['overview', '全景书房'], ['desk', '书桌特写'], ['cat',
 const button = 'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-[#DDCABB] px-3 py-2 text-sm disabled:opacity-45'
 
 export default function StudyVisit({ requestVisit, requestGreenhouse, onBack, timeZone }) {
+  const [coastStage, setCoastStage] = useState(null)
   const [floor, setFloor] = useState(initialHouseView)
   const [greenhousePlant, setGreenhousePlant] = useState(null)
   const [greenhouseChime, setGreenhouseChime] = useState(null)
   const chimeButtonRef = useRef(null)
   const upstairs = floor === 'greenhouse'
   function chooseFloor(value) {
+    setCoastStage(null)
     setFloor(value)
     setCameraView({ id: 'overview' })
   }
@@ -112,16 +114,17 @@ export default function StudyVisit({ requestVisit, requestGreenhouse, onBack, ti
         </button>
       </header>
       <div className="mx-auto grid max-w-6xl gap-4 px-4 pb-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <div className={`relative overflow-hidden rounded-2xl bg-[#221c27] lg:h-[78dvh] ${floor === 'house' ? 'h-[70dvh]' : 'h-[max(48dvh,280px)]'}`}>
+        <div className={`relative overflow-hidden rounded-2xl bg-[#221c27] lg:h-[78dvh] ${floor === 'house' || coastStage ? 'h-[70dvh]' : 'h-[max(48dvh,280px)]'}`}>
           {room ? <Suspense fallback={<div className="room-fallback absolute inset-0" />}>
             <StudyRoom3D cameraView={cameraView} studyPhase={phase} decor={room.equipped}
               visitorView visitorActive={active} visitorCup={Boolean(room.cup)}
+              coastStage={coastStage} onCoastStage={setCoastStage}
               houseFloor={floor} onHouseFloor={chooseFloor} greenhousePlant={greenhousePlant}
               onGreenhousePlanter={onPlanter} onGreenhouseSeat={onSeat}
               greenhouseChime={greenhouseChime} onGreenhouseChime={() => chimeButtonRef.current?.click()} />
           </Suspense> : <p className="grid h-full place-items-center text-sm text-white" role="status">正在打开书房…</p>}
           <div className="absolute left-3 top-3 z-20"><HouseFloorNav floor={floor} onChange={chooseFloor} /></div>
-          {floor === 'study' && <nav aria-label="探望视角" className="absolute bottom-3 left-3 right-3 z-20 flex w-fit flex-wrap gap-1 rounded-xl bg-[#221c27]/90 p-1 text-[#FFF4E8]">
+          {!coastStage && floor === 'study' && <nav aria-label="探望视角" className="absolute bottom-3 left-3 right-3 z-20 flex w-fit flex-wrap gap-1 rounded-xl bg-[#221c27]/90 p-1 text-[#FFF4E8]">
             {cameras.map(([id, label]) => <button key={id} type="button" aria-pressed={cameraView.id === id}
               className="rounded-lg px-2.5 py-2 text-sm aria-pressed:bg-[#F8E8D5] aria-pressed:text-[#38271F]"
               onClick={() => { setFloor('study'); setCameraView({ id }) }}>{label}</button>)}
