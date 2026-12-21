@@ -96,6 +96,11 @@ test('the shared room Worker starts both long focus modes and only credits the u
   const { session } = await unlock('owner')
   const db = await database()
   const deadline = Date.now() - 60_000
+  for (const modeId of ['quick', 'standard', 'deep']) {
+    const denied = await action(session, { type: 'startFocus', modeId })
+    assert.equal(denied.status, 409)
+    assert.match(denied.error, /60 分钟/)
+  }
   for (const [modeId, minutes, reward, delta] of [['hour', 60, 20, 20], ['extended', 90, 25, 5]]) {
     const before = Date.now()
     const started = await action(session, { type: 'startFocus', modeId })

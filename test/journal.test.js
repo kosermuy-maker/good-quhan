@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DAILY_POINTS_TARGET, GACHA_COST } from '../src/data/presets.js'
+import { DAILY_POINTS_TARGET, FOCUS_MODES, GACHA_COST } from '../src/data/presets.js'
 import { applyJournalAction, canUseCoupon, createStarterJournal } from '../src/utils/journal.js'
 import { getInitialState, getTodayStr } from '../src/utils/storage.js'
 
@@ -8,6 +8,16 @@ const morning = (day) => new Date(2026, 11, day, 9).getTime()
 
 function completeFocus(state, modeId, now) {
   const started = applyJournalAction(state, { type: 'startFocus', modeId }, { now }).state
+  return finishStartedFocus(started)
+}
+
+function completeLegacyFocus(state, modeId, now) {
+  const mode = FOCUS_MODES.find(mode => mode.id === modeId)
+  const focusSession = { id: `legacy-${modeId}`, modeId, reward: mode.reward, endsAt: now + mode.seconds * 1000 }
+  return finishStartedFocus({ ...state, focusSession })
+}
+
+function finishStartedFocus(started) {
   const { id, endsAt } = started.focusSession
   assert.equal(applyJournalAction(started, { type: 'finishFocus', id }, { now: endsAt - 1 }), null)
   const finished = applyJournalAction(started, { type: 'finishFocus', id }, { now: endsAt + 1 })
@@ -15,10 +25,10 @@ function completeFocus(state, modeId, now) {
   return finished
 }
 
-test('the standard day earns 32 points and milk tea still costs 200', () => {
-  assert.equal(DAILY_POINTS_TARGET, 32)
+test('the 60-minute day earns 44 points and milk tea still costs 200', () => {
+  assert.equal(DAILY_POINTS_TARGET, 44)
   let state = getInitialState()
-  for (const day of [1, 2, 3, 4, 5, 6, 7]) {
+  for (const day of [1, 2, 3, 4, 5]) {
     const now = morning(day)
     state = applyJournalAction(state, { type: 'checkIn' }, { now }).state
     assert.equal(applyJournalAction(state, { type: 'checkIn' }, { now }), null)
@@ -27,13 +37,13 @@ test('the standard day earns 32 points and milk tea still costs 200', () => {
       state = applyJournalAction(state, action, { now }).state
       assert.equal(applyJournalAction(state, action, { now }), null)
     }
-    state = completeFocus(state, 'standard', now).state
+    state = completeFocus(state, 'hour', now).state
     assert.equal(state.points, DAILY_POINTS_TARGET * day)
   }
 
   const redeem = { type: 'redeem', id: 'milk-tea' }
-  const redeemed = applyJournalAction(state, redeem, { now: morning(7) })
-  assert.equal(redeemed.state.points, 24)
+  const redeemed = applyJournalAction(state, redeem, { now: morning(5) })
+  assert.equal(redeemed.state.points, 20)
   assert.equal(redeemed.state.coupons.length, 1)
   assert.equal(redeemed.state.history[0].delta, -200)
   assert.ok(applyJournalAction(redeemed.state, redeem).error)
@@ -53,7 +63,7 @@ test('focus credits only the highest completed tier and the demo leaves activity
   assert.deepEqual(demo.state.focusStats, initial.focusStats)
   assert.equal(demo.state.points, 0)
   const day = ['quick', 'standard', 'deep', 'standard'].reduce((state, mode) => {
-    return completeFocus(state, mode, now).state
+    return completeLegacyFocus(state, mode, now).state
   }, demo.state)
   assert.equal(day.points, 16)
   assert.equal(day.focusStats.todayMinutes, 110)
@@ -64,16 +74,24 @@ test('focus credits only the highest completed tier and the demo leaves activity
 
 test('focus snapshots the offered tier, credits only the upgrade and ignores client reward fields', () => {
   const now = morning(3)
-  const start = { type: 'startFocus', modeId: 'standard', reward: 10 }
+  const start = { type: 'startFocus', modeId: 'hour', reward: 999 }
   const opened = applyJournalAction(getInitialState(), start, { now }).state
   const { id, endsAt, reward } = opened.focusSession
-  assert.equal(reward, 8)
+  assert.equal(reward, 20)
   const first = applyJournalAction(opened, { type: 'finishFocus', id, reward: 10 }, { now: endsAt })
-  assert.equal(first.delta, 8)
-  const upgrade = completeFocus(first.state, 'deep', endsAt)
-  assert.equal(upgrade.delta, 8)
-  assert.equal(upgrade.state.points, 16)
-  assert.equal(completeFocus(upgrade.state, 'deep', endsAt + 3_600_000).delta, 0)
+  assert.equal(first.delta, 20)
+  const upgrade = completeFocus(first.state, 'extended', endsAt)
+  assert.equal(upgrade.delta, 5)
+  assert.equal(upgrade.state.points, 25)
+  assert.equal(completeFocus(upgrade.state, 'hour', endsAt + 3_600_000).delta, 0)
+})
+
+test('new short focus sessions are unavailable, without invalidating existing sessions', () => {
+  for (const modeId of ['quick', 'standard', 'deep']) {
+    const initial = getInitialState()
+    assert.match(applyJournalAction(initial, { type: 'startFocus', modeId }).error, /60 分钟/)
+    assert.equal(initial.focusSession, null)
+  }
 })
 
 test('the 60- and 90-minute tiers preserve full durations and cap same-day points at 25', () => {
@@ -105,13 +123,13 @@ test('pre-update timers keep their original awards and settled points are never 
     const pending = { ...getInitialState(), focusSession: { id: 'legacy', modeId, endsAt: now } }
     const old = applyJournalAction(pending, { type: 'finishFocus', id: 'legacy' }, { now })
     assert.equal(old.delta, tier)
-    const next = completeFocus(old.state, 'standard', now)
+    const next = completeLegacyFocus(old.state, 'standard', now)
     assert.equal(next.delta, 0)
     assert.equal(next.state.focusAwards[date], tier)
     assert.deepEqual(next.state.history, old.state.history)
-    const upgrade = completeFocus(next.state, 'deep', now + 1_500_000)
-    assert.equal(upgrade.delta, 16 - tier)
-    assert.equal(upgrade.state.points, 16)
+    const upgrade = completeFocus(next.state, 'hour', now + 1_500_000)
+    assert.equal(upgrade.delta, 20 - tier)
+    assert.equal(upgrade.state.points, 20)
     assert.deepEqual(upgrade.state.history.slice(1), old.state.history)
   }
 })
@@ -205,7 +223,7 @@ test('focus deadlines survive a reopen, and a saved pause stops time until resum
   const options = { timeZone: 'Asia/Shanghai', id: 'one-timer' }
   const action = (state, type, now) => applyJournalAction(state, { type, id: 'one-timer', modeId: 'quick' }, { ...options, now })
   const original = { ...getInitialState(), points: 18, totalEarned: 18 }
-  const running = action(original, 'startFocus', begin).state
+  const running = { ...original, focusSession: { id: 'one-timer', modeId: 'quick', reward: 5, endsAt: begin + 15 * 60_000 } }
   const reopened = JSON.parse(JSON.stringify(running))
   assert.equal(reopened.focusSession.endsAt, begin + 15 * 60_000)
   assert.equal(action(reopened, 'finishFocus', begin + 2 * 60_000), null)

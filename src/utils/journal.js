@@ -1,5 +1,5 @@
 import { availablePoints, ownVoucher, spendError } from './frost.js'
-import { CHECK_IN_POINTS, currentShopPrices, DAILY_FORTUNES, DEFAULT_DAILY_TASKS, FOCUS_MODES, GACHA_COST, GAME_FUND_GAMES, GAME_FUND_ITEM_ID, MYSTERY_REWARDS } from '../data/presets.js'
+import { CHECK_IN_POINTS, currentShopPrices, DAILY_FORTUNES, DEFAULT_DAILY_TASKS, FOCUS_MODES, GACHA_COST, GAME_FUND_GAMES, GAME_FUND_ITEM_ID, MYSTERY_REWARDS, STARTABLE_FOCUS_MODES } from '../data/presets.js'
 import { generateCouponCode, getInitialState, getTodayStr } from './storage.js'
 import { focusDeadline, focusReward, isFocusPaused } from './focusTimer.js'
 import { DECOR_ITEMS, DECOR_SLOTS, ownsDecor } from '../data/decor.js'
@@ -184,8 +184,11 @@ export function applyJournalAction(state, action, {
     case 'deleteHomework':
       return result({ ...state, homeworkList: state.homeworkList.filter((item) => item.id !== action.id) })
     case 'startFocus': {
-      const mode = FOCUS_MODES.find((item) => item.id === action.modeId)
-      if (!mode || state.focusSession) return null
+      const mode = action.modeId === 'demo'
+        ? FOCUS_MODES.find((item) => item.id === 'demo')
+        : STARTABLE_FOCUS_MODES.find((item) => item.id === action.modeId)
+      if (state.focusSession) return null
+      if (!mode) return { error: '现在从 60 分钟起步，请刷新后选 60 或 90 分钟。' }
       return result({ ...state, focusSession: { id, modeId: mode.id, reward: mode.reward, endsAt: now + mode.seconds * 1000 } })
     }
     case 'pauseFocus': {
@@ -221,6 +224,7 @@ export function applyJournalAction(state, action, {
       const tier = focusReward(mode, session)
       const reward = Math.max(0, tier - previousAward)
       const completed = state.completedDailyTasks[date] ?? []
+      // Already-started short timers retain their previous task eligibility.
       const earnsTask = mode.minutes >= 25 && !completed.includes(FOCUS_TASK_ID)
       const stats = state.focusStats
       const updateToday = date >= stats.todayDate
