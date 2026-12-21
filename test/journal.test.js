@@ -76,6 +76,28 @@ test('focus snapshots the offered tier, credits only the upgrade and ignores cli
   assert.equal(completeFocus(upgrade.state, 'deep', endsAt + 3_600_000).delta, 0)
 })
 
+test('the 60- and 90-minute tiers preserve full durations and cap same-day points at 25', () => {
+  const now = morning(3)
+  const date = getTodayStr(new Date(now))
+  for (const [modeId, minutes, reward] of [['hour', 60, 20], ['extended', 90, 25]]) {
+    const started = applyJournalAction(getInitialState(), { type: 'startFocus', modeId, reward: 999 }, { now }).state
+    assert.equal(started.focusSession.endsAt, now + minutes * 60_000)
+    assert.equal(started.focusSession.reward, reward)
+    const result = completeFocus(getInitialState(), modeId, now)
+    assert.equal(result.delta, reward)
+    assert.equal(result.state.focusStats.todayMinutes, minutes)
+  }
+
+  const initial = getInitialState()
+  const sixty = completeFocus(initial, 'hour', now)
+  const ninety = completeFocus(sixty.state, 'extended', now + 60 * 60_000)
+  assert.equal(ninety.delta, 5)
+  assert.equal(ninety.state.points, 25)
+  assert.equal(ninety.state.focusAwards[date], 25)
+  assert.equal(completeFocus(ninety.state, 'hour', now + 150 * 60_000).delta, 0)
+  assert.equal(completeFocus(ninety.state, 'hour', morning(4)).delta, 20)
+})
+
 test('pre-update timers keep their original awards and settled points are never clawed back', () => {
   const now = morning(3)
   const date = getTodayStr(new Date(now))

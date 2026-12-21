@@ -97,11 +97,11 @@ export default function FocusTab({ receipt, saveStatus, onDismiss, today, focusS
           </div>}
         </div>
         {!session ? <>
-          <div className="mb-3 grid grid-cols-3 gap-2">
-            {FOCUS_MODES.filter(mode => mode.minutes).map(mode =>
+          <div className="mb-3 grid grid-cols-6 gap-2 sm:grid-cols-5">
+            {FOCUS_MODES.filter(mode => mode.minutes).map((mode, index) =>
               <button key={mode.id} type="button" disabled={busy} aria-pressed={selectedId === mode.id}
                 onClick={() => { onDismiss(); setSelectedId(mode.id) }}
-                className="min-h-11 cursor-pointer rounded-xl border border-[#EADBC7] text-sm font-medium aria-pressed:border-[#AC6B39] aria-pressed:bg-[#FBE9CD] aria-pressed:text-[#784220]">
+                className={`${index < 3 ? 'col-span-2' : 'col-span-3'} min-h-11 cursor-pointer rounded-xl border border-[#EADBC7] text-sm font-medium aria-pressed:border-[#AC6B39] aria-pressed:bg-[#FBE9CD] aria-pressed:text-[#784220] sm:col-span-1`}>
                 {mode.label}
               </button>)}
           </div>

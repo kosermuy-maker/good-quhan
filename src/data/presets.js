@@ -8,6 +8,8 @@ export const FOCUS_MODES = [
   { id: 'quick', label: '15 分钟', title: '轻度热身', minutes: 15, seconds: 15 * 60, reward: 5 },
   { id: 'standard', label: '25 分钟', title: '标准封印', minutes: 25, seconds: 25 * 60, reward: 8 },
   { id: 'deep', label: '45 分钟', title: '深度沉浸', minutes: 45, seconds: 45 * 60, reward: 16 },
+  { id: 'hour', label: '60 分钟', title: '一小时专注', minutes: 60, seconds: 60 * 60, reward: 20 },
+  { id: 'extended', label: '90 分钟', title: '长段专注', minutes: 90, seconds: 90 * 60, reward: 25 },
   { id: 'demo', label: '10 秒体验', title: '快速体验', minutes: 0, seconds: 10, reward: 0 },
 ]
 
