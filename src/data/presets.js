@@ -4,6 +4,7 @@ export const GAME_FUND_ITEM_ID = 'game-fund-6'
 export const GAME_FUND_GAMES = { swords: '刀刀', nishuihan: '逆水寒' }
 export const BEDTIME_CUTOFF = '凌晨 2 点前'
 
+// Short modes are kept here so existing saved sessions can still finish.
 export const FOCUS_MODES = [
   { id: 'quick', label: '15 分钟', title: '轻度热身', minutes: 15, seconds: 15 * 60, reward: 5 },
   { id: 'standard', label: '25 分钟', title: '标准封印', minutes: 25, seconds: 25 * 60, reward: 8 },
@@ -12,6 +13,8 @@ export const FOCUS_MODES = [
   { id: 'extended', label: '90 分钟', title: '长段专注', minutes: 90, seconds: 90 * 60, reward: 25 },
   { id: 'demo', label: '10 秒体验', title: '快速体验', minutes: 0, seconds: 10, reward: 0 },
 ]
+
+export const STARTABLE_FOCUS_MODES = FOCUS_MODES.filter(mode => mode.minutes >= 60)
 
 export const LEVELS = [
   { level: 1, roman: 'I', title: '摸鱼大王', minPoints: 0, desc: '作业尚在排队，请先收回贪玩的心思。' },
@@ -40,8 +43,8 @@ export const DEFAULT_DAILY_TASKS = [
   },
   {
     id: 'focus-session',
-    title: '放下手机专注 25 分钟',
-    desc: '完成一次 25 分钟以上的专注后自动打卡',
+    title: '放下手机专注一小时',
+    desc: '完成一次 60 分钟或 90 分钟专注后自动打卡',
     automatic: true,
     category: '戒断摸鱼',
     icon: 'sparkles',
@@ -64,11 +67,11 @@ export const DEFAULT_DAILY_TASKS = [
   },
 ]
 
-// Milk-tea estimate: check-in, early homework, bedtime and standard focus.
+// Milk-tea estimate: check-in, early homework, bedtime and one hour of focus.
 export const DAILY_POINTS_TARGET = CHECK_IN_POINTS
   + DEFAULT_DAILY_TASKS.find(task => task.id === 'homework-early').points
   + DEFAULT_DAILY_TASKS.find(task => task.id === 'sleep-early').points
-  + FOCUS_MODES.find(mode => mode.id === 'standard').reward
+  + STARTABLE_FOCUS_MODES[0].reward
 
 export const DEFAULT_SHOP_ITEMS = [
   {
