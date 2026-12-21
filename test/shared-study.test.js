@@ -91,6 +91,33 @@ test('private credentials gate both roles; codes alone, wrong role and revoked b
   assert.equal((await request('/unlock', { body: { device: owner.device, code: codes.owner } })).role, 'owner')
 })
 
+test('the shared room Worker starts both long focus modes and only credits the upgrade', async (t) => {
+  const { database, action, unlock } = await start(t)
+  const { session } = await unlock('owner')
+  const db = await database()
+  const deadline = Date.now() - 60_000
+  for (const [modeId, minutes, reward, delta] of [['hour', 60, 20, 20], ['extended', 90, 25, 5]]) {
+    const before = Date.now()
+    const started = await action(session, { type: 'startFocus', modeId })
+    assert.equal(started.status, 200)
+    const timer = started.state.focusSession
+    assert.equal(timer.reward, reward)
+    assert.ok(timer.endsAt >= before + minutes * 60_000 && timer.endsAt <= Date.now() + minutes * 60_000)
+
+    // Fast-forward only this isolated test database, not a live session.
+    await db.prepare("UPDATE journal SET data=json_set(data, '$.state.focusSession.endsAt', ?) WHERE id=1")
+      .bind(deadline).run()
+    const finishAction = { type: 'finishFocus', id: timer.id }
+    const requestId = randomUUID()
+    const finished = await action(session, finishAction, requestId)
+    assert.equal(finished.status, 200)
+    assert.equal(finished.delta, delta)
+    assert.equal(finished.state.points, reward)
+    assert.equal(finished.state.focusSession, null)
+    assert.equal((await action(session, finishAction, requestId)).state.points, reward)
+  }
+})
+
 test('new room starts from zero, awards welcome once across devices, and persists scores on reopen', async (t) => {
   const { restart, codes, request, unlock, action } = await start(t)
   const [first, second, admin] = await Promise.all([unlock('owner'), unlock('owner'), unlock('admin')])
