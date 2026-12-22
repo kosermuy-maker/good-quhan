@@ -54,7 +54,7 @@ export function createWindowCat() {
     if (!disposed) console.warn('Could not load the study cat', error)
   })
 
-  function update(focusing, time, reduced, ease) {
+  function update(focusing, time, reduced, ease, stride = 0) {
     if (!parts) return
     if (asleep && !focusing) wakeTime = time
     asleep = focusing
@@ -70,8 +70,8 @@ export function createWindowCat() {
     head.rotation.z = easeTo(head.rotation.z, (looking ? -.17 : .055) - .16 * curled, ease)
     parts['eyes-open'].visible = curled < .65 && !blink
     parts['eyes-closed'].visible = !parts['eyes-open'].visible
-    parts['paw-near'].position.x = .225 - .11 * curled + .16 * stretch
-    parts['paw-far'].position.x = .22 - .11 * curled + .12 * stretch
+    parts['paw-near'].position.x = .225 - .11 * curled + .16 * stretch + .072 * stride
+    parts['paw-far'].position.x = .22 - .11 * curled + .12 * stretch - .072 * stride
     parts.near.scale.x = parts.far.scale.x = .134 + .066 * stretch
     parts.near.position.x = parts.far.position.x = -.102 - .05 * stretch
     tail.rotation.y = reduced ? 0 : Math.sin(time * 1.8) * .045 + curled * .13

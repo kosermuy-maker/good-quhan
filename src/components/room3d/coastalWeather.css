@@ -1,3 +1,30 @@
+.cottage-sky {
+  position:absolute; top:8.55rem; left:1.25rem; z-index:16; display:flex;
+  color:#ffe6c6; background:#20243ee6; border:1px solid #ffdcad55;
+  border-radius:12px; font-size:12px; padding:0 5px;
+}
+.cottage-sky select { cursor:pointer; padding:7px 1px; color-scheme:dark }
+.cottage-sky option { background:#25283d }
+@media(max-width:639px) {
+  .cottage-sky {top:.75rem;left:auto;right:.65rem}
+  .cottage-sky[data-visit] {top:3.75rem;left:.75rem;right:auto}
+  .cottage-sky[data-study]:not([data-visit]) {top:6.65rem;left:.75rem;right:auto}
+  .house-floor-nav button {min-width:38px!important;padding:.2rem .35rem!important}
+}
+.window-precipitation {
+  position:absolute; inset:-100px 0 0;
+  background:radial-gradient(circle at 18px 19px,#fff 1.3px,transparent 2px) 0 0/71px 100px,
+    radial-gradient(circle at 36px 41px,#ffffffe0 1px,transparent 1.7px) 0 0/49px 50px;
+}
+[data-weather=rain] .window-precipitation {
+  background:radial-gradient(ellipse 1px 9px at 16px 24px,#d4f4ff,transparent) 0 0/32px 50px;
+  transform:skewX(-9deg);
+}
+@media(prefers-reduced-motion:no-preference){
+  .window-precipitation {animation:passing-weather 4s linear infinite}
+  [data-weather=rain] .window-precipitation {animation-duration:.38s}
+}
+@keyframes passing-weather {to{background-position:0 100px}}
 /* Behind the transparent 3D canvas, never over the books, controls or warm lamps. */
 .coast-weather-sky {
   position: absolute; inset: 0; pointer-events: none; overflow: hidden;

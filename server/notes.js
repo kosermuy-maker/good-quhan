@@ -89,5 +89,54 @@ export function studyNotes(db) {
     return { notes: results.slice(0, notebookPageSize).map(({ note }) => JSON.parse(note)), hasOlderNotes: results.length > notebookPageSize }
   }
 
-  return { send, markRead, older }
+  async function schedule(role, action, requestId, sessionHash) {
+    const now = Date.now()
+    const cancel = action.type === 'cancelNote'
+    const body = typeof action.body === 'string' ? action.body.trim() : ''
+    if (cancel) {
+      if (typeof action.id !== 'string') return {status:400,error:'请选择要撤回的信。'}
+    } else {
+      if (action.atLamp && role !== 'admin') return permissionError
+      if (!body || body.includes('\0') || [...body].length > NOTE_LENGTH ||
+        !Number.isSafeInteger(action.at) || action.at <= now || action.at > now + 366 * 86400000) {
+        return {status:400,error:'请填写信件，选择未来一年内的北京时间。'}
+      }
+    }
+    const change = cancel
+      ? db.prepare(`UPDATE future_letters SET body=NULL WHERE author=? AND id=? AND deliver_at>?
+          AND body IS NOT NULL AND ${activeSession}`).bind(role,action.id,now,sessionHash,now)
+      : db.prepare(`INSERT OR IGNORE INTO future_letters(id,author,request_id,body,deliver_at,lamp)
+          SELECT ?,?,?,?,?,? WHERE ${activeSession} AND
+          (SELECT count(*) FROM future_letters WHERE author=? AND body IS NOT NULL)<8`)
+        .bind(crypto.randomUUID(),role,requestId,body,action.at,Number(Boolean(action.atLamp)),sessionHash,now,role)
+    const [, , check] = await db.batch([
+      change,
+      db.prepare('UPDATE journal SET revision=revision+1 WHERE id=1 AND changes()>0'),
+      db.prepare(`SELECT ${activeSession} AS valid, EXISTS(SELECT 1 FROM future_letters WHERE author=?
+        AND body IS NULL AND id=? AND deliver_at>?) AS cancelled,
+        EXISTS(SELECT 1 FROM future_letters WHERE author=? AND request_id=? AND body=? AND deliver_at=? AND lamp=?) AS saved`)
+        .bind(sessionHash,now,role,cancel?action.id:'',now,role,requestId,body,cancel?0:action.at,Number(Boolean(action.atLamp))),
+    ])
+    const {valid,cancelled,saved}=check.results[0]
+    if (!valid) return lockError
+    if (cancel ? cancelled : saved) return {}
+    return {status:409,error:cancel?'无法撤回，请检查投递时间。':'最多预约八封信，请检查待寄列表。'}
+  }
+
+  // Assign a notebook sequence only at delivery. The receiver cannot infer
+  // future text via replies, unread counts, the lamp, or wall references.
+  async function publish() {
+    const now = Date.now()
+    const due = 'body IS NOT NULL AND deliver_at<=?'
+    await db.batch([
+      db.prepare(`INSERT INTO study_notes(id,request_id,body,sent_at)
+        SELECT id,'future:'||hex(randomblob(40)),body,deliver_at FROM future_letters WHERE ${due} ORDER BY deliver_at,id`).bind(now),
+      db.prepare(`INSERT INTO study_note_details(note_id,author) SELECT id,author FROM future_letters WHERE ${due}`).bind(now),
+      db.prepare(`INSERT INTO study_lamp_notes(note_id) SELECT id FROM future_letters WHERE lamp=1 AND ${due}`).bind(now),
+      db.prepare(`UPDATE future_letters SET body=NULL WHERE ${due}`).bind(now),
+      db.prepare('UPDATE journal SET revision=revision+1 WHERE id=1 AND changes()>0'),
+    ])
+  }
+
+  return { send, markRead, older, schedule, publish }
 }

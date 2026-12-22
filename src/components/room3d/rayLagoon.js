@@ -261,12 +261,15 @@ export function createRayLagoon(exterior, compact) {
     target.set(clamp(x, 9.27, 9.93), clamp(z, -.44, .70))
   }
 
-  function update(dt, daylight, reduced, stage) {
+  function update(elapsed, daylight, reduced, stage) {
+    // Keep the crossing on real time even if rendering stalls. Only the
+    // swimming simulation needs a bounded step.
+    const dt = Math.min(elapsed, .25)
     const approaching = stage === 'lagoon'
     const returning = stage === 'from-jetty'
     passage = reduced || skipApproach ? Number(approaching)
-      : approaching ? Math.min(1, passage + dt / 3.45)
-        : returning ? Math.max(0, passage - dt / 2.9) : 0
+      : approaching ? Math.min(1, passage + elapsed / 3.45)
+        : returning ? Math.max(0, passage - elapsed / 2.9) : 0
     skipApproach = false
     const close = passage > 0 || stage === 'bench'
     if (!rings) prepareDetails()

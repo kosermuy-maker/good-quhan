@@ -66,6 +66,8 @@ export default {
         await env.STUDY_DB.batch([
           env.STUDY_DB.prepare('SELECT 1 FROM journal LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM study_notes LIMIT 1'),
+          env.STUDY_DB.prepare('SELECT 1 FROM memory_wall LIMIT 1'),
+          env.STUDY_DB.prepare('SELECT 1 FROM future_letters LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM study_notes_read LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM study_lamp_notes LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM study_goal LIMIT 1'),

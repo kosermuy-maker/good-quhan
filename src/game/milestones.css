@@ -1,0 +1,21 @@
+.star-book {margin:auto;width:min(94vw,480px);max-height:88dvh;overflow:auto;border-radius:22px;border:3px double #d7ae71;background:#fff2dc;color:#563a31;box-shadow:0 20px 70px #110e2544}
+.star-book::backdrop{background:#11142a99;backdrop-filter:blur(4px)}
+.star-book header,.star-book section>div,.star-book ol,.star-total{display:flex;align-items:center;gap:7px}
+.star-book header{background:radial-gradient(circle at 70% -60%,#716078,#24253f);color:#ffe5af;padding:16px 20px;justify-content:space-between}
+.star-book header button{cursor:pointer;padding:12px}
+.star-book h2{font:600 24px serif;margin-top:5px}
+.star-total{font-size:13px;color:#82511f;padding:10px 20px;background:#f5dfb7}
+.star-book section{padding:12px 20px;border-bottom:1px solid #ead4b0;font-size:14px}
+.star-book strong,.star-book section small{margin-left:auto}
+.star-book strong{font:600 18px serif;color:#235e58}
+.star-book b{font-size:12px}
+.star-book progress{appearance:none;width:100%;height:5px;display:block;margin:9px 0;border:0;background:#e9d4b5;border-radius:5px;overflow:hidden}
+.star-book progress::-webkit-progress-bar{background:#e9d4b5}
+.star-book progress::-webkit-progress-value{background:linear-gradient(90deg,#43837a,#9eb674)}
+.star-book ol{justify-content:space-between;margin-top:7px;gap:1px}
+.star-book li{display:grid;justify-items:center;gap:2px;min-width:25px;color:#887362;font-size:10px}
+.star-book li[data-lit=true]{color:#a55a12;font-weight:bold}
+.star-book li[data-lit=true] svg{color:#e29b24}
+.star-book footer{padding:12px 20px;font-size:11px}
+.moon-world .attic-tools button[aria-label="努力里程碑"]{display:flex;align-items:center;gap:4px;color:#ffdc93}
+@media(max-width:520px){.moon-world .attic-tools button{padding:10px 6px}.moon-world .attic-tools{font-size:12px}.star-book section{padding:10px 13px}}

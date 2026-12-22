@@ -1,25 +1,24 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Coffee, RefreshCw } from 'lucide-react'
+import { Coffee, RefreshCw } from 'lucide-react'
 import Greenhouse from './Greenhouse'
-import HouseFloorNav from './HouseFloorNav'
-import { initialHouseView } from '../data/moonlightHouse'
+import World from '../game/World'
 import { studyPhase } from '../utils/studyClock'
 import { VISIT_CUP_LENGTH, VISIT_EMOJIS, VISIT_HEARTBEAT } from '../utils/visits'
 
 const StudyRoom3D = lazy(() => import('./StudyRoom3D'))
-const cameras = [['overview', '全景书房'], ['desk', '书桌特写'], ['cat', '看看小猫']]
 const button = 'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-[#DDCABB] px-3 py-2 text-sm disabled:opacity-45'
 
-export default function StudyVisit({ requestVisit, requestGreenhouse, onBack, timeZone }) {
+export default function StudyVisit({ requestVisit, requestGreenhouse, snapshot, page, setPage, children, onLock, timeZone }) {
   const [coastStage, setCoastStage] = useState(null)
-  const [floor, setFloor] = useState(initialHouseView)
+  const [floor, setFloor] = useState('study')
   const [greenhousePlant, setGreenhousePlant] = useState(null)
   const [greenhouseChime, setGreenhouseChime] = useState(null)
   const chimeButtonRef = useRef(null)
   const upstairs = floor === 'greenhouse'
   function chooseFloor(value) {
     setCoastStage(null)
-    setFloor(value)
+    setFloor(value==='coast'?'house':value)
+    if(value==='coast')setCoastStage('bench')
     setCameraView({ id: 'overview' })
   }
   const [room, setRoom] = useState(null)
@@ -32,7 +31,8 @@ export default function StudyVisit({ requestVisit, requestGreenhouse, onBack, ti
   const [notice, setNotice] = useState('')
   const visit = useRef(null)
   const retryCup = useRef(null)
-  const active = Boolean(room?.activeUntil)
+  const visiting = page === 'visit'
+  const active = visiting && Boolean(room?.activeUntil)
 
   useEffect(() => {
     let mounted = true
@@ -45,6 +45,13 @@ export default function StudyVisit({ requestVisit, requestGreenhouse, onBack, ti
     async function sync() {
       if (!mounted || document.hidden || syncing) return
       syncing = true
+      if (!visiting) {
+        const data = await requestVisit()
+        syncing = false
+        if (mounted && !data.error) setRoom({...data, activeUntil:null})
+        if (mounted && data.error) setNotice(data.error)
+        return
+      }
       const id = (visit.current ??= crypto.randomUUID())
       const data = await requestVisit({ type: 'enter', id })
       syncing = false
@@ -71,7 +78,7 @@ export default function StudyVisit({ requestVisit, requestGreenhouse, onBack, ti
       window.removeEventListener('pageshow', sync)
       leave()
     }
-  }, [requestVisit])
+  }, [requestVisit, visiting])
 
   async function interact(type, emoji) {
     const id = visit.current
@@ -104,36 +111,27 @@ export default function StudyVisit({ requestVisit, requestGreenhouse, onBack, ti
     timeZone, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
   }).format(room.cup.leftAt)
 
-  return (
-    <main className="min-h-dvh bg-[#F8F1E7] text-[#392B25]">
-      <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3">
-        <button type="button" className={button} onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" /> 返回后台</button>
-        <h1 className="font-serif-cn text-xl font-semibold">探望她的书房</h1>
-        <button type="button" className={button} onClick={() => interact('refresh')} disabled={busy || !active}>
-          <RefreshCw className="size-4" aria-hidden="true" /> 刷新布置
-        </button>
-      </header>
-      <div className="mx-auto grid max-w-6xl gap-4 px-4 pb-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <div className={`relative overflow-hidden rounded-2xl bg-[#221c27] lg:h-[78dvh] ${floor === 'house' || coastStage ? 'h-[70dvh]' : 'h-[max(48dvh,280px)]'}`}>
-          {room ? <Suspense fallback={<div className="room-fallback absolute inset-0" />}>
+  return <World admin state={snapshot.state} tab={page} setTab={setPage} onLock={onLock}
+    unread={snapshot.unreadNotes} floor={floor} coast={coastStage} choose={chooseFloor}
+    look={id=>{chooseFloor('study');setCameraView({id})}}
+    toast={!room && notice}
+    scene={sceneProps => room ? <Suspense fallback={<div className="room-fallback absolute inset-0" />}>
             <StudyRoom3D cameraView={cameraView} studyPhase={phase} decor={room.equipped}
               visitorView visitorActive={active} visitorCup={Boolean(room.cup)}
               coastStage={coastStage} onCoastStage={setCoastStage}
-              houseFloor={floor} onHouseFloor={chooseFloor} greenhousePlant={greenhousePlant}
+              houseFloor={floor} {...sceneProps} greenhousePlant={greenhousePlant}
               onGreenhousePlanter={onPlanter} onGreenhouseSeat={onSeat}
-              greenhouseChime={greenhouseChime} onGreenhouseChime={() => chimeButtonRef.current?.click()} />
-          </Suspense> : <p className="grid h-full place-items-center text-sm text-white" role="status">正在打开书房…</p>}
-          <div className="absolute left-3 top-3 z-20"><HouseFloorNav floor={floor} onChange={chooseFloor} /></div>
-          {!coastStage && floor === 'study' && <nav aria-label="探望视角" className="absolute bottom-3 left-3 right-3 z-20 flex w-fit flex-wrap gap-1 rounded-xl bg-[#221c27]/90 p-1 text-[#FFF4E8]">
-            {cameras.map(([id, label]) => <button key={id} type="button" aria-pressed={cameraView.id === id}
-              className="rounded-lg px-2.5 py-2 text-sm aria-pressed:bg-[#F8E8D5] aria-pressed:text-[#38271F]"
-              onClick={() => { setFloor('study'); setCameraView({ id }) }}>{label}</button>)}
-          </nav>}
-        </div>
-        <div className={upstairs ? 'house-greenhouse-panel rounded-2xl' : undefined}>
+              greenhouseChime={greenhouseChime} onGreenhouseChime={() => {setPage("garden");chimeButtonRef.current?.click()}} />
+          </Suspense> : <p className="grid h-full place-items-center text-sm text-white" role="status">正在打开书房…</p>}>
+      {children}
+      <div hidden={page!=='garden'}>
           <Greenhouse role="admin" request={requestGreenhouse} active={upstairs} onPlant={setGreenhousePlant}
             view={cameraView.id} onSeat={onSeat} onPlanter={onPlanter} chimeButtonRef={chimeButtonRef} onChime={setGreenhouseChime} />
-        {!upstairs && <section className="space-y-4 rounded-2xl border border-[#E8D8C7] bg-[#FFFAF3] p-4">
+      </div>
+      {visiting && <button type="button" className={button} onClick={() => interact('refresh')} disabled={busy || !active}>
+        <RefreshCw className="size-4" /> 刷新布置
+      </button>}
+        {visiting && <section className="space-y-4 rounded-2xl border border-[#E8D8C7] bg-[#FFFAF3] p-4">
           <p className="text-sm text-[#674B3D]" role="status">{active ? '来访中' : '等待连上书房'}</p>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="送个小表情">
             {VISIT_EMOJIS.map(([emoji, label]) => <button key={emoji} type="button" className={button}
@@ -156,8 +154,5 @@ export default function StudyVisit({ requestVisit, requestGreenhouse, onBack, ti
           {room?.cup && <p className="wrap-anywhere border-t border-[#E8D8C7] pt-3 text-sm">上一次留杯 · {cupTime}{room.cup.message && <><br />{room.cup.message}</>}</p>}
           {notice && <p role="status" className="text-sm text-[#814531]">{notice}</p>}
         </section>}
-        </div>
-      </div>
-    </main>
-  )
+  </World>
 }

@@ -473,35 +473,6 @@ export function buildRoom({ connected = false } = {}) {
     box(Math.cos(angle) * .592, .134, Math.sin(angle) * .592, .042, .12, .032,
       i % 2 ? 'paper' : 'trim', .007, catBed).rotation.y = -angle
   }
-  const cat = makeCat()
-  cat.position.set(0, .31, 0)
-  cat.rotation.y = .40
-  catBed.add(cat)
-
-  function makeCat() {
-    const cat = new T.Group()
-    ball(.015, .10, -.035, .365, .174, .257, 'cream', cat)
-    ball(-.188, .166, .123, .192, .156, .155, 0xf9d9b0, cat)
-    ball(.153, .073, .156, .122, .083, .124, 0xe6a580, cat)
-    for (const x of [-.294, -.090]) {
-      const ear = shape(new T.ConeGeometry(.072, .185, 5), 0xd89a7c, x, .307, .093, cat)
-      ear.rotation.z = (x > -.18 ? -1 : 1) * .18
-      shape(new T.ConeGeometry(.040, .101, 5), 'pink', x, .284, .138, cat).rotation.z = ear.rotation.z
-    }
-    for (const x of [-.252, -.126]) {
-      const eye = new T.CatmullRomCurve3([
-        new T.Vector3(x - .035, .172, .254), new T.Vector3(x, .155, .267), new T.Vector3(x + .032, .172, .257),
-      ])
-      shape(new T.TubeGeometry(eye, 5, .008, 5), 'walnut', 0, 0, 0, cat)
-    }
-    ball(-.187, .13, .269, .024, .013, .015, 'rose', cat)
-    ball(-.039, .079, .183, .116, .063, .104, 'cream', cat)
-    const tail = new T.CatmullRomCurve3([
-      [.22,.105,-.16],[.385,.128,-.015],[.355,.097,.196],[.235,.09,.25],[.129,.105,.21],
-    ].map((point) => new T.Vector3(...point)))
-    shape(new T.TubeGeometry(tail, 16, .060, 8), 0xda967b, 0, 0, 0, cat)
-    return cat
-  }
 
   // Botanical drawings, a side stool and a woven basket fill the quieter edges.
   for (const [x, y, color] of [[.58, 2.17, 'teal'], [1.32, 1.94, 'rose']]) {

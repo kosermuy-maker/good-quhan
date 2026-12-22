@@ -60,6 +60,64 @@ async function start(t) {
   }
 }
 
+test('future letters are private until delivery, cancellable only by author, published once', async t => {
+  const { unlock, action, request, database } = await start(t)
+  const a = (await unlock('admin')).session
+  const b = (await unlock('owner')).session
+  const send = {type:'scheduleNote',at:Date.now()+600000,body:'待到花开',atLamp:true}
+  assert.equal((await action(b, send)).status,403)
+  const key = randomUUID()
+  const first = await action(a,send,key)
+  const id = first.pendingLetters[0].id
+  assert.equal((await action(a,send,key)).pendingLetters.length,1)
+  const study = () => request('/study',{session:b})
+  const before = await study()
+  assert.equal(JSON.stringify(before).includes(send.body),false)
+  assert.equal(before.unreadNotes,0)
+  assert.equal((await action(b,{type:'wall',pin:true,id,revision:before.revision})).status,409)
+  assert.equal((await action(b,{type:'cancelNote',id})).status,409)
+  const own = await action(b,{...send,atLamp:false})
+  assert.equal((await action(b,{type:'cancelNote',id:own.pendingLetters[0].id})).pendingLetters.length,0)
+  await (await database()).prepare('UPDATE future_letters SET deliver_at=?').bind(Date.now()-1).run()
+  const [one,two] = await Promise.all([study(),study()])
+  assert.equal(one.lampPaper.body,send.body)
+  assert.equal(two.notes.length,1)
+  assert.equal(two.notes[0].author,'admin')
+  assert.equal(two.unreadNotes,1)
+  assert.equal((await action(b,{type:'wall',pin:true,id,revision:two.revision})).memories.length,1)
+})
+
+test('eight shared slots preserve older notes, lamp paper, order and session boundaries', async t => {
+  const { unlock, action, request, restart } = await start(t)
+  const a = (await unlock('admin')).session
+  const b = (await unlock('owner')).session
+  const ids = []
+  let data
+  for (let i = 0; i < 31; i++) {
+    data = await action(i % 2 ? b : a, { type:'sendNote', body:'星光' + i, atLamp:i === 0 })
+    ids.push(data.noteId)
+  }
+  const wall = (session, id, pin = true, revision = data.revision) =>
+    action(session, { type:'wall', id, pin, revision })
+  assert.equal((await wall('invalid', ids[0])).status, 401)
+  assert.equal((await wall(a, 'missing')).status, 409)
+  for (let i = 0; i < 8; i++) {
+    const rev = data.revision
+    data = await wall(i % 2 ? a : b, ids[i])
+    assert.equal(data.revision, rev + 1)
+  }
+  assert.equal((await wall(a, ids[8])).status, 409)
+  assert.equal(data.memories[0].atLamp, 1)
+  const stale = data.revision
+  data = await wall(a, ids[0], false)
+  assert.equal((await wall(b, ids[0], true, stale)).status, 409)
+  data = await wall(b, ids[8])
+  await restart()
+  const other = await request('/study', { session:(await unlock('admin')).session })
+  assert.deepEqual(other.memories.map(c => c.id), [ids[8], ...ids.slice(1,8)])
+  assert.equal((await request('/notes?before=2', {session:b})).notes[0].body, '星光0')
+})
+
 test('private credentials gate both roles; codes alone, wrong role and revoked bindings are refused', async (t) => {
   const { restart, invitations, codes, request, unlock, action } = await start(t)
   assert.equal((await request('/unlock', { body: { code: codes.owner } })).status, 401)
@@ -394,6 +452,7 @@ test('admin data uses the authenticated snapshot without exposing voucher codes 
   assert.equal(dashboard.state.checkins.total, 1)
   assert.equal(dashboard.state.checkins.recent.length, 1)
   assert.deepEqual(dashboard.state.completedDailyTasks[0][1], ['eat-well'])
+  assert.equal(dashboard.state.taskTotal,1)
   assert.equal(dashboard.state.history.length, 2)
   assert.equal(dashboard.state.coupons[0].used, true)
   assert.ok(dashboard.state.coupons[0].usedAt)
@@ -822,12 +881,14 @@ test('partial frost reserves only the named points and a single owned voucher', 
   assert.equal((await action(o,{type:'redeem',id:'milk-tea'})).status,409)
   assert.equal((await action(o,{type:'drawMoon',allowPoints:true})).moonCost,0)
   const paid = await action(o,{type:'drawStarlight'})
-  assert.equal(paid.state.points,170)
+  // Starlight can return a points rebate even when part of the balance is held.
+  const balance = 240 - GACHA_COST + paid.bonusPoints
+  assert.equal(paid.state.points,balance)
   assert.equal(paid.state.heldPoints,60)
   const spent = await action(o,{type:'buyDecor',id:'ruby-rug'})
-  assert.equal(spent.state.points,135)
+  assert.equal(spent.state.points,balance - 35)
   const earned = await action(o,{type:'checkIn'})
-  assert.ok(earned.state.points>135)
+  assert.ok(earned.state.points>spent.state.points)
   assert.equal(earned.state.heldPoints,60)
   assert.equal((await hold(-20)).state.heldPoints,40)
   const vkey=randomUUID()

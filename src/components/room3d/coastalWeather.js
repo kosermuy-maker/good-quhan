@@ -98,8 +98,8 @@ export function makeCoastWeather({ compact, width, depth, shore }) {
         shore.pavers.material.color.setHex(kind === 'rain' ? 0xccd4de : kind === 'snow' ? 0xf0f6ff : 0xffffff)
         prevKind = kind
       }
-      group.rotation.y = zone === 'terrace' ? Math.PI : 0
-      group.position.y = zone === 'terrace' ? 1.18 : 0
+      group.rotation.y = zone === 'shore' ? 0 : Math.PI
+      group.position.y = zone === 'greenhouse' ? 4.46 : zone === 'terrace' ? 1.18 : 0
       const showRain = kind === 'rain'
       rain.visible = showRain && !reduced
       snow.visible = kind === 'snow' && !reduced

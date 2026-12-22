@@ -1,0 +1,107 @@
+.moon-world .whole-house,.house-stops {
+  border:3px double var(--gold);border-radius:24px;box-shadow:var(--shade);
+  color:var(--paper);background:var(--glass);white-space:nowrap;
+}
+.moon-world .whole-house {font-size:13px;justify-content:center}
+.house-stops {display:flex;position:absolute;bottom:var(--b);left:50%;transform:translateX(-50%);padding:3px}
+.house-stops button {min-height:40px;padding:0 13px;border-radius:20px}
+.house-stops button:hover,.house-stops button:focus-visible{background:#ffdfa8;color:#432e2a}
+.moon-world[data-place=house] .dock,.moon-world[data-place=house] .whole-house,
+.moon-world:has(.bread-window-controls) .house-stops,.moon-world:has(.cove-toggle[aria-expanded=true]) .house-stops {display:none}
+@media(max-width:980px){
+  .house-stops button {font-size:12px;padding:0 7px}
+  .moon-world[data-place=house] .house-stops{bottom:var(--b)}
+  .moon-world[data-place=house] .lenses {bottom:calc(var(--b) + 60px)}
+  .moon-world .lenses .whole-house {padding:0 8px;gap:4px}
+}
+@media(max-width:650px){
+  .moon-world .lenses .whole-house{flex-direction:column;height:52px;font-size:11px;gap:1px}
+  .moon-world[data-place=coast] .lenses .whole-house{height:41px}
+  .moon-world[data-place=attic] .attic-tools{bottom:calc(var(--b) + 88px)}
+}
+@media(max-height:520px){
+  .moon-world[data-place=attic] .attic-tools {bottom:calc(var(--b) + 62px)}
+  .moon-world[data-place=house] .lenses {bottom:var(--b)}
+}
+@media(min-width:651px) and (max-width:980px){
+  .moon-world[data-place=house] .lenses {bottom:var(--b)}
+}
+.moon-world .moon-window[data-page=map] .binding { width:min(100%,760px) }
+.world-chart {display:grid;grid-template-columns:.93fr 1.07fr;align-items:center;gap:24px}
+.world-chart .atlas {max-width:330px;width:100%;margin:auto}
+.sea-chart,.moon-world .study-model .cove-routes:not([hidden]) {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+}
+.sea-chart h3 {grid-column:1/-1;display:flex;align-items:center;gap:10px;letter-spacing:.14em;font:600 16px serif}
+.sea-chart h3::after {content:'';flex:1;height:1px;background:#cda578}
+.moon-world .study-model .cove-routes:not([hidden]){
+  width:min(340px,calc(100% - 24px));right:var(--r);left:auto;
+  padding:12px;border-radius:12px 19px;border:4px double #bc8956;background:#fff1d6;
+}
+.moon-world :is(.sea-chart,.cove-routes) button[data-stop] {
+  grid-column:span 1;display:flex;gap:6px;align-items:center;justify-content:center;
+  min-height:46px;padding:6px;border-radius:10px;background:#fff8e7;border:1px solid #c79d74;
+  color:var(--ink);box-shadow:0 2px #96674133;font-size:14px;font-weight:600;cursor:pointer;
+}
+.moon-world button[data-stop] svg {display:block;flex-shrink:0;color:#357574}
+.moon-world :is(.sea-chart,.cove-routes) button[data-stop=lagoon] {
+  grid-column:1/-1;text-align:left;justify-content:start;gap:10px;min-height:76px;padding:8px 14px;
+  background:linear-gradient(125deg,#193f52,#2c7275);color:#fff3cf;
+  border:3px double #f3cd87;font:600 18px serif;
+}
+.moon-world button[data-stop=lagoon] svg {color:#ffdc9d}
+.moon-world button[data-stop=lagoon] small {display:block;font:12px/1.7 sans-serif;color:#cceae7}
+.moon-world button[data-stop=lagoon] .chart-ray {margin-left:auto;width:33%;max-width:110px}
+.moon-world button[data-stop][aria-current] {outline:2px solid #bf813c;outline-offset:1px}
+.moon-world .cove-routes button[data-stop=bottle]:last-child:nth-of-type(even),
+.moon-world .sea-chart button[data-stop=bottle]:last-child:nth-of-type(even){grid-column:1/-1}
+.moon-world .study-model .tidepool-panel {right:var(--r);bottom:calc(var(--b) + 88px);background:#fff4da;border:3px double #c19463}
+@media(min-width:981px) {
+  .moon-world[data-coast=lagoon] .lagoon-controls {bottom:var(--b)}
+}
+@media(min-width:981px) and (max-height:745px) {
+  .moon-world[data-place=study] .study-model .cove-toggle.coast-action {bottom:var(--b)}
+  .moon-world[data-place=study] .study-model .cove-routes:not([hidden]){bottom:calc(var(--b) + 56px)}
+}
+@media(max-width:650px){
+  .moon-world:has(.bread-window-controls) .lenses {visibility:hidden}
+}
+.bay-shimmer {position:absolute;inset:0;pointer-events:none}
+.bay-shimmer i {position:absolute;height:1px;border-radius:100%;opacity:0;background:#fff9df;box-shadow:0 0 4px 1px #fffbdc99}
+@media(prefers-reduced-motion:no-preference) {
+  .bay-shimmer i {animation:bay-light ease-in-out infinite}
+  @keyframes bay-light {
+    0%,55%,100% {opacity:0;transform:scaleX(.1)}
+    27% {opacity:.85;transform:translate(3px,2px) scaleX(1)}
+  }
+}
+.moon-world[data-place=study] .study-model[data-camera=overview] .study-model-sky:has(.bay-sky)::after {
+  content:'';position:absolute;inset:0;background:radial-gradient(ellipse 39% 13% at 50% 70%,#14183188,transparent);
+}
+@media(max-width:650px){
+  .moon-world[data-place=study] .study-model[data-camera=overview] .study-model-sky:has(.bay-sky)::after {
+    background:radial-gradient(ellipse 48% 9% at 50% 61%,#12122e91,transparent)
+  }
+}
+.moon-world .cove-toggle.coast-action,.moon-world .bottle-tide-trigger {
+  background:var(--glass);color:var(--paper);border:3px double var(--gold);border-radius:23px;box-shadow:var(--shade);
+}
+.moon-world .cove-toggle.coast-action svg {color:var(--gold)}
+.moon-world[data-place=study] .cove-toggle.coast-action {right:var(--r);bottom:calc(var(--b) + 88px);top:auto}
+.moon-world .study-model .cove-routes:not([hidden]) {max-height:calc(100dvh - 192px);overflow:auto}
+.moon-world .study-model:has(.cove-routes:not([hidden])) {z-index:26}
+.moon-world .lagoon-controls .coast-action,.moon-world .cove-pier .coast-action,.moon-world .study-model .coast-action.lagoon-touch {
+  border:3px double var(--gold);border-radius:24px;min-height:44px;box-shadow:var(--shade)
+}
+@media(hover:hover){.moon-world button[data-stop]:hover{filter:brightness(1.06);outline:2px solid #d39754}}
+@media(max-width:680px){
+  .world-chart {grid-template-columns:1fr;gap:16px}
+  .world-chart .atlas {max-width:265px}
+  .moon-world .moon-window[data-page=map] .folio{padding:12px}
+  .moon-world :is(.sea-chart,.cove-routes) button[data-stop]{font-size:13px}
+  .moon-world :is(.sea-chart,.cove-routes) button[data-stop=lagoon]{font-size:17px}
+}
+@media(max-height:520px) {
+  .moon-world[data-place=study] .cove-toggle.coast-action{bottom:var(--b)}
+  .moon-world[data-place=study] .study-model .cove-routes:not([hidden]){bottom:calc(var(--b) + 52px);max-height:calc(100dvh - 85px)}
+}

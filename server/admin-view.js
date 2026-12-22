@@ -1,5 +1,6 @@
 import { heldPoints } from '../src/utils/frost.js'
 import { ownerRoomView } from './database.js'
+import { completedCount } from '../src/game/milestones.js'
 
 // Return only the room records needed by the admin console and its data view.
 export function studyView(role, response, supportsFocusPause) {
@@ -14,6 +15,7 @@ export function studyView(role, response, supportsFocusPause) {
       pointsFrozen: heldPoints(response.state) > 0, heldPoints: heldPoints(response.state),
       history: history.slice(0, 12).map(({ id, time, timestamp, reason, delta }) => ({ id, time, timestamp, reason, delta })),
       checkins: { total: checkins.length, recent: [...checkins].sort().reverse().slice(0, 8) },
+      taskTotal: completedCount(completedDailyTasks),
       completedDailyTasks: Object.entries(completedDailyTasks)
         .filter(([, taskIds]) => taskIds.length > 0)
         .sort(([a], [b]) => b.localeCompare(a))

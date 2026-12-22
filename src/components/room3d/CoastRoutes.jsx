@@ -1,14 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Armchair, Croissant, Footprints, Shell, Signpost, Umbrella } from 'lucide-react'
+import { Signpost } from 'lucide-react'
+import SeaChart from '../../game/SeaChart'
 import './coastRoutes.css'
-
-const stops = [
-  ['shade', Umbrella, '伞下歇一会'],
-  ['bread', Croissant, '潮汐面包窗'],
-  ['bench', Armchair, '灯塔长椅'],
-  ['observatory', Shell, '潮间带观察屋'],
-  ['walking', Footprints, '沿海散步'],
-]
 
 export default function CoastRoutes({ trigger, onChoose, visitor }) {
   const [open, setOpen] = useState(false)
@@ -41,14 +34,7 @@ export default function CoastRoutes({ trigger, onChoose, visitor }) {
         <Signpost size={18} aria-hidden="true"/>去海边
       </button>
       <nav ref={panel} id={routes} aria-label="海边路牌" className="cove-routes" hidden={!open}>
-        {stops.map(([id, Icon, name]) => visitor && id === 'bread' ? null : (
-          <button type="button" key={id} onClick={() => {
-            setOpen(false)
-            onChoose(id)
-          }}>
-            <Icon size={18} aria-hidden="true"/>{name}
-          </button>
-        ))}
+        <SeaChart visitor={visitor} onChoose={id => { setOpen(false); onChoose(id) }}/>
       </nav>
     </>
   )

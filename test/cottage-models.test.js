@@ -10,6 +10,54 @@ import { DRIFT_MS, makeSailCove } from '../src/components/room3d/sailCove.js'
 import { createTidalBreadWindow } from '../src/components/room3d/tidalBreadWindow.js'
 import { createTidepoolObservatory } from '../src/components/room3d/tidepoolObservatory.js'
 import { UPPER_FLOOR_Y } from '../src/data/moonlightHouse.js'
+import { atticCamera } from '../src/components/room3d/atticCamera.js'
+
+test('loft orbit ignores jitter, releases drags without picking, and resets zoom and framing',()=>{
+  const canvas=Object.assign(new EventTarget(),{clientWidth:900,clientHeight:700,setPointerCapture(){}})
+  const reset=new EventTarget()
+  const camera=new T.PerspectiveCamera(45,9/7,.05,50)
+  let picks=0
+  const controls=atticCamera(canvas,camera,reset,()=>picks++)
+  const send=(type,x,id=1)=>canvas.dispatchEvent(Object.assign(new Event(type),{
+    button:0,pointerId:id,clientX:x,clientY:120,
+  }))
+  controls.update(0)
+  const start=camera.position.clone()
+  send('pointerdown',100);send('pointerup',102)
+  send('pointerdown',100);send('pointermove',280);send('pointerup',100)
+  controls.update(0)
+  assert.equal(picks,1)
+  assert.ok(camera.position.distanceTo(start)>1)
+  send('pointerdown',100);send('pointerdown',240,2);send('pointermove',330,2)
+  send('pointerup',330,2);send('pointerup',100)
+  controls.update(0)
+  assert.equal(picks,1)
+  assert.ok(camera.zoom>1)
+  reset.dispatchEvent(new Event('click'))
+  controls.update(0)
+  assert.ok(camera.position.equals(start))
+  assert.equal(camera.zoom,1)
+  controls.dispose()
+})
+
+test('Blender loft retains open glazing, palette and independent interactive furniture', async () => {
+  const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js')
+  const bytes = await readFile(new URL('../src/assets/moon-loft.glb', import.meta.url))
+  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+    .parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), '')
+  for (const name of ['Stair','Supports','Gallery','WindowGlow','Roof','Ceiling','Joinery','Settee','SetteeTrim','Prize']) {
+    assert.ok(scene.getObjectByName(name)?.geometry.attributes.color, name)
+  }
+  scene.updateMatrixWorld(true)
+  const stair=new T.Box3().setFromObject(scene.getObjectByName('Stair')).expandByObject(scene.getObjectByName('StairEntry'))
+  assert.ok(stair.max.x>3 && stair.max.z>4 && stair.min.y< -3.45)
+  const ray = new T.Raycaster(new T.Vector3(.41,4.38,0), new T.Vector3(0,0,-1))
+  assert.equal(ray.intersectObject(scene.getObjectByName('Joinery')).length, 0)
+  for (const [name,x,y] of [['Prize',2.95,2],['Settee',-3,.4]]) {
+    ray.ray.origin.set(x,y,4)
+    assert.ok(ray.intersectObject(scene.getObjectByName(name)).length, name)
+  }
+})
 
 test('same-floor cuts keep the lamps, supports and plinth off the isolated greenhouse', () => {
   const room = new T.Group(), model = new T.Group()

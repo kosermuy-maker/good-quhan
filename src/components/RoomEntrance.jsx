@@ -26,7 +26,7 @@ export default function RoomEntrance({ onFinish }) {
       <div className="room-entrance-page room-entrance-right" aria-hidden="true" />
       <div className="room-entrance-title" aria-hidden="true">
         <span className="room-entrance-seal"><BookOpen className="size-7" strokeWidth={1.3} /></span>
-        <p className="font-serif-cn text-lg font-semibold tracking-[0.12em] sm:text-2xl">邪恶驱寒净化书房</p>
+        <p className="font-serif-cn text-lg font-semibold tracking-[0.12em] sm:text-2xl">月光小屋 · 属于我们的世界</p>
       </div>
       <button type="button" className="room-entrance-skip" onClick={onFinish}>
         跳过动画 <ArrowRight className="size-3.5" aria-hidden="true" />
