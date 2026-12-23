@@ -1,0 +1,15 @@
+[Unit]
+Description=Install verified GitHub main bundle on Moonlight staging
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/libexec/quhan-pull.py
+TimeoutStartSec=220
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=full
+ReadWritePaths=/etc/quhan-stage
+NoNewPrivileges=yes
+MemoryMax=144M
+CPUQuota=40%
+LimitCORE=0

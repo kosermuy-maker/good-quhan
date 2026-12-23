@@ -1,0 +1,36 @@
+[Unit]
+Description=Moonlight House isolated staging
+After=network.target
+[Service]
+User=quhanstage
+Group=quhanstage
+WorkingDirectory=/opt/quhan-stage/current
+StateDirectory=quhan-stage
+StateDirectoryMode=0700
+LoadCredential=bindings:/etc/quhan-stage/bindings.json
+LoadCredential=key:/etc/quhan-stage/tls.key
+LoadCredential=cert:/etc/quhan-stage/tls.crt
+ExecStart=/opt/quhan-stage/node/bin/node --max-old-space-size=96 ops/aws/service.mjs
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+MemoryMax=192M
+CPUQuota=60%
+TasksMax=32
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=localhost
+CapabilityBoundingSet=
+LimitCORE=0
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=Verify and retain Moonlight staging snapshots
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/libexec/quhan-stage-backup.py
+ProtectSystem=strict
+ReadWritePaths=/var/lib/quhan-stage /var/backups/quhan-stage
+PrivateNetwork=true
+NoNewPrivileges=yes
+ProtectHome=yes
+MemoryMax=96M
+UMask=0077
