@@ -3,6 +3,7 @@ import { BookOpen } from 'lucide-react'
 import App from '../App'
 import { DEVICE_KEY, readInvitation, studyRequest } from '../utils/sharedApi'
 import StudyAdmin from './StudyAdmin'
+import { Wall } from './wallContext'
 import { useVisitSignals } from '../utils/useVisitSignals'
 
 function readDevice() {
@@ -31,9 +32,10 @@ function StudySession({ login, onEnd }) {
 
   const dispatch = useCallback(async (action, requestId = crypto.randomUUID()) => {
     const options = { session, body: { action, requestId } }
-    let data = await studyRequest('/action?focus=2', options)
+    const route=action.type==='winterLetter'?'/winter':'/action?focus=2'
+    let data = await studyRequest(route, options)
     // A lost response can be retried with the same identity without applying the action again.
-    if (data.status === 0) data = await studyRequest('/action?focus=2', options)
+    if (data.status === 0) data = await studyRequest(route, options)
     accept(data)
     return data
   }, [session, accept])
@@ -87,16 +89,17 @@ function StudySession({ login, onEnd }) {
     }
   }, [session, accept, notebookVisible])
 
-  if (role === 'admin') {
-    return <StudyAdmin snapshot={snapshot} dispatch={dispatch} onLock={lock} timeZone={login.timeZone}
+  const winterMedia=useCallback(()=>studyRequest('/winter',{session}),[session])
+  return <Wall.Provider value={{ cards: snapshot.memories ?? [], pending: snapshot.pendingLetters ?? [], revision: snapshot.revision, dispatch, winterMedia }}>
+    {role === 'admin' ? <StudyAdmin snapshot={snapshot} dispatch={dispatch} onLock={lock} timeZone={login.timeZone}
       loadOlderNotes={loadOlderNotes} onNotebookView={setNotebookVisible} requestVisit={requestVisit}
       requestGreenhouse={requestGreenhouse} />
-  }
-  return <App state={snapshot.state} dispatch={dispatch} gifts={snapshot.gifts} onLock={lock} timeZone={login.timeZone}
+    : <App state={snapshot.state} dispatch={dispatch} gifts={snapshot.gifts} onLock={lock} timeZone={login.timeZone}
       notes={snapshot.notes} notesReadThrough={snapshot.notesReadThrough} unreadNotes={snapshot.unreadNotes}
       hasOlderNotes={snapshot.hasOlderNotes} loadOlderNotes={loadOlderNotes} onNotebookView={setNotebookVisible}
       tomorrowGoal={snapshot.tomorrowGoal} lampPaper={snapshot.lampPaper} visitSignals={visitSignals}
-      requestGreenhouse={requestGreenhouse} focusNow={focusNow} />
+      requestGreenhouse={requestGreenhouse} focusNow={focusNow} />}
+  </Wall.Provider>
 }
 
 export default function SharedStudy({ initialInvitation }) {
@@ -154,10 +157,11 @@ export default function SharedStudy({ initialInvitation }) {
   if (login) return <StudySession login={login} onEnd={end} />
 
   return (
-    <main className="room-fallback grid min-h-dvh place-items-center px-4 py-8">
+    <main className="moon-gate room-fallback grid min-h-dvh place-items-center px-4 py-8">
       <section className="w-full max-w-sm space-y-5 rounded-3xl border border-[#DFCEB8] bg-[#FAF8F5] p-6 text-center shadow-2xl sm:p-8">
         <BookOpen className="mx-auto size-8 text-[#9C7A54]" aria-hidden="true" />
-        <h1 className="font-serif-cn text-2xl font-semibold text-[#30241F]">取寒书房</h1>
+        <h1 className="font-serif-cn text-2xl font-semibold text-[#30241F]">月光小屋</h1>
+        <p className="text-sm tracking-widest text-[#805838]">属于我们的世界</p>
         {invitation || device ? (
           <form className="space-y-4" onSubmit={unlock}>
             <p className="text-sm text-[#665951]">{invitation ? '输入你的入口码，绑定此浏览器。' : '输入入口码，打开你的书房。'}</p>

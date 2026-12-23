@@ -1,0 +1,40 @@
+.moon-window[data-page=achievements] .binding{width:min(100%,768px)}
+.moon-window[data-page=achievements] .folio{padding:0}
+.star-book{color:#583d32;font-size:13px;line-height:1.55}
+.star-cover,.star-prize,.star-prize b,.star-paths section>div,.star-paths ol{display:flex;align-items:center;gap:7px}
+.star-cover,.star-prize,.star-paths ol{justify-content:space-between}
+.star-cover{background:radial-gradient(circle at 72% 53%,#534f70,#282641 74%);padding:10px 6%;color:#ffe8c1}
+.star-cover h3{font:600 clamp(21px,3vw,28px)/1.65 Georgia,serif;white-space:nowrap}
+.star-cover img{width:min(47%,236px)}
+.star-cover small{letter-spacing:.12em;color:#f3cf99}
+.star-prize{background:#e2eee3;color:#214e48;padding:13px 5%;border-bottom:1px solid #b6cbbd}
+.star-prize b{font-size:14px}
+.star-prize p{margin-top:3px}
+.star-prize button{background:#23574e;color:#fff5de;min-height:43px;padding:8px 16px;border-radius:13px;white-space:nowrap;font-weight:bold;box-shadow:0 3px #173e37;cursor:pointer}
+.star-prize button:disabled{opacity:.65}
+.star-paths{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:15px}
+.star-paths section{padding:12px 15px 10px;background:#fffbf1;border:1px solid #e6cca4;border-radius:16px;box-shadow:0 3px #9b623514}
+.star-paths h4{font:600 17px/1.5 serif}
+.star-paths section>div>:last-child{margin-left:auto}
+.star-paths strong,.star-paths b{color:#27635a}
+.star-paths strong{font-size:15px}
+.star-paths progress{appearance:none;width:100%;height:6px;display:block;margin:8px 0 6px;border:none;background:#e9d4b5;border-radius:5px;overflow:hidden}
+.star-paths progress::-webkit-progress-bar{background:#e9d4b5}
+.star-paths progress::-webkit-progress-value{background:linear-gradient(90deg,#43837a,#9eb674)}
+.star-paths ol{margin:9px 0;gap:1px;padding:0}
+.star-paths li{display:grid;justify-items:center;gap:2px;min-width:24px;color:#887362;font-size:11px}
+.star-paths li[data-state=paid]{color:#aa611a}
+.star-paths li[data-state=ready]{color:#21756b;font-weight:bold}
+.star-paths li[data-state=paid] svg{color:#e29b24}
+.star-book footer{padding:10px 18px 14px;font-size:12px;border-top:1px dashed #d8b78e;color:#76523f}
+.moon-world .attic-tools button[aria-label="月光成就册"]{display:flex;align-items:center;position:relative;gap:4px;color:#ffdc93}
+.moon-world .options .book-link{color:#fff0cb;background:#36445b}
+@media(max-width:670px){
+  .star-paths{grid-template-columns:1fr;padding:10px;gap:10px}
+  .star-prize{padding:12px;flex-wrap:wrap}
+  .star-prize button{padding-inline:12px}
+  .star-paths section{padding:10px 12px}
+  .star-cover{padding:12px}
+}
+@media(max-width:520px){.moon-world .attic-tools button{padding:10px 6px}.moon-world .attic-tools{font-size:12px}}
+@media(max-height:520px) and (min-width:671px){.star-cover img{width:134px}}

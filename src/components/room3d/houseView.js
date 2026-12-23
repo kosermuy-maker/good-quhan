@@ -31,8 +31,8 @@ export function frameGreenhouse(position, target, view, height, aspect) {
 
 export function frameCoast(position, aim, aspect) {
   // Keep the entire island in the horizontal field, even with a tall canvas.
-  const distance = Math.max(38, Math.min(54, 46 / aspect))
-  aim.set(2.85, 1.25, 1.2)
-  position.set(.493, .545, .679).multiplyScalar(distance).add(aim)
+  const distance = Math.max(41, Math.min(54, 46 / aspect))
+  aim.set(1.55, 3.06, .65)
+  position.set(-.28, .45, .85).multiplyScalar(distance).add(aim)
   return Math.max(34, 360 / Math.PI * Math.atan(12.45 / (distance * aspect)))
 }

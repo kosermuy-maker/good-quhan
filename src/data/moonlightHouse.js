@@ -5,6 +5,7 @@ export const HOUSE_VIEWS = [
   ['house', '整栋'],
   ['study', '一楼'],
   ['greenhouse', '二楼'],
+  ['attic', '阁楼'],
 ]
 
 export function initialHouseView() {

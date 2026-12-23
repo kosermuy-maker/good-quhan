@@ -548,6 +548,15 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
   ])
   batchSurfaces(terraceProps)
   world.add(terraceProps)
+  // The terrace belongs to the cottage. Only its distant city panorama
+  // and tall foundation are exclusive to the close-up.
+  const deck = new THREE.Group()
+  deck.add(cornice,terraceFloor,balustradeGroup,terraceProps,terraceLanternLight)
+  const terraceHit = new THREE.Mesh(new THREE.BoxGeometry(3.1,2.2,6.2),new THREE.MeshBasicMaterial({visible:false}))
+  terraceHit.position.set(-halfW-1.7,1,-1.9)
+  terraceHit.userData.houseTarget='terrace'
+  deck.add(terraceHit)
+  scene.add(deck)
 
   // 昼夜过渡色彩调色板
   const nightTop = new THREE.Color(0x0b1026)
@@ -573,7 +582,13 @@ export function createOutdoorWorld(scene, roomWidth, roomDepth) {
   const marineDay = new THREE.Color(0xacc4d0)
   const marine = new THREE.Color()
   return {
-    setVisible(visible) { world.visible = visible },
+    terraceHit,
+    setVisible(visible, overview=false) {
+      world.visible=visible
+      deck.visible=visible || overview
+      deck.position.y=visible ? 0 : -.13
+      terraceLanternLight.visible=visible
+    },
     update(t, blend, cover = 0) {
       // 1. 360° 天空穹顶昼夜平滑渐变
       skyUniforms.uTopColor.value.lerpColors(nightTop, dawnTop, blend)

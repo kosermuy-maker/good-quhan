@@ -4,11 +4,10 @@ import { studyDatabase } from './database.js'
 import { studyGreenhouse } from './greenhouse.js'
 import { studyVisits } from './visits.js'
 
-async function readBody(req) {
+async function readBody(req,maximum=16*1024) {
   if (req.headers.get('content-type')?.split(';')[0] !== 'application/json') {
     throw Object.assign(new Error(), { status: 415 })
   }
-  const maximum = 16 * 1024
   const reader = req.body?.getReader()
   if (!reader) throw new SyntaxError()
   const bytes = new Uint8Array(maximum)
@@ -66,6 +65,8 @@ export default {
         await env.STUDY_DB.batch([
           env.STUDY_DB.prepare('SELECT 1 FROM journal LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM study_notes LIMIT 1'),
+          env.STUDY_DB.prepare('SELECT 1 FROM memory_wall LIMIT 1'),
+          env.STUDY_DB.prepare('SELECT 1 FROM future_letters LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM study_notes_read LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM study_lamp_notes LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM study_goal LIMIT 1'),
@@ -100,6 +101,18 @@ export default {
       if (!role) return locked()
 
       switch (route) {
+        case 'GET /winter': {
+          const {state}=await database.snapshot(role)
+          const w=state.winter
+          if(!w?.letter || (role!=='admin'&&!w.opened))return reply({status:403,error:'未拆封'})
+          return reply({photo:w.letter.photo,audio:w.letter.audio,id:w.letter.id})
+        }
+        case 'POST /winter': {
+          if(role!=='admin')return reply({status:403,error:'仅守护者可写信'})
+          const {action,requestId}=await readBody(req,192*1024)
+          if(action?.type!=='winterLetter')return reply({status:400,error:'请检查信件'})
+          return reply(studyView(role,await database.mutate(role,action,requestId,await digest(secret)),supportsFocusPause))
+        }
         case 'GET /study':
           return reply(studyView(role, await database.snapshot(role), supportsFocusPause))
         case 'GET /notes':

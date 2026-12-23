@@ -142,7 +142,13 @@ function tailLights(mesh) {
   }
 }
 
+import { hat, lanterns } from './winter'
 function swimmer(group, mesh, silhouette, young, tide, beacon) {
+  const cap=hat()
+  cap.name='WinterCap'
+  cap.position.set(0,.14,.18)
+  cap.visible=false
+  mesh.add(cap)
   const size = young ? .73 : 1.08
   mesh.scale.setScalar(size)
   const shadow = new T.Mesh(silhouette, new T.MeshBasicMaterial({
@@ -158,7 +164,8 @@ function swimmer(group, mesh, silhouette, young, tide, beacon) {
   // The two quadrature keys deform the full disc (including spots) and tail.
   const pos = mesh.position
   let yaw = 0, started = false
-  return (t, dt, centre, pull, daylight, still, close) => {
+  return (t, dt, centre, pull, daylight, still, close, festive) => {
+    cap.visible=festive
     const phase = (young ? 3.24 : 2.48)*t + (young ? 2.3 : 0)
     // Swim on opposite sides of the same moving centre, including on repeat taps.
     const angle = .46*t + (young ? 4.61 : 1.33)
@@ -206,6 +213,9 @@ export function createRayLagoon(exterior, compact) {
   const halo = lampHalo(beacon.x, beacon.y)
   const details = new T.Group()
   group.add(halo, details)
+  const candles=lanterns()
+  candles.visible=false
+  group.add(candles)
 
   function prepare() {
     if (loading || jetty) return
@@ -261,12 +271,17 @@ export function createRayLagoon(exterior, compact) {
     target.set(clamp(x, 9.27, 9.93), clamp(z, -.44, .70))
   }
 
-  function update(dt, daylight, reduced, stage) {
+  function update(elapsed, daylight, reduced, stage, festive=false) {
+    candles.visible=festive
+    candles.position.y=tide+(reduced?0:.025*sin(time*1.3))
+    // Keep the crossing on real time even if rendering stalls. Only the
+    // swimming simulation needs a bounded step.
+    const dt = Math.min(elapsed, .25)
     const approaching = stage === 'lagoon'
     const returning = stage === 'from-jetty'
     passage = reduced || skipApproach ? Number(approaching)
-      : approaching ? Math.min(1, passage + dt / 3.45)
-        : returning ? Math.max(0, passage - dt / 2.9) : 0
+      : approaching ? Math.min(1, passage + elapsed / 3.45)
+        : returning ? Math.max(0, passage - elapsed / 2.9) : 0
     skipApproach = false
     const close = passage > 0 || stage === 'bench'
     if (!rings) prepareDetails()
@@ -280,7 +295,7 @@ export function createRayLagoon(exterior, compact) {
     const pull = reduced ? Number(age < 2.45) : smoothstep(age, 0, 1.3) * (1 - smoothstep(age, 2.45, 4.85))
     const goal = age < 2.45 ? target : shoal
     centre.lerp(goal, still ? 1 : 1 - Math.exp(-dt * (age < 2.45 ? 2.2 : 1.34)))
-    for (const swim of swimmers ?? []) swim(still ? 0 : time, dt, centre, pull, daylight, still, close)
+    for (const swim of swimmers ?? []) swim(still ? 0 : time, dt, centre, pull, daylight, still, close, festive)
     rings.forEach((ring, i) => {
       const u = reduced ? .22 + i*.20 : (age - i*.29)/2.37
       ring.visible = age < (reduced ? 2.45 : 4) && u >= 0 && u < 1

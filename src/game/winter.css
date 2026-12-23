@@ -1,0 +1,56 @@
+.gift-album{padding:0 14px 16px}
+.gift-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(198px,100%),1fr));gap:10px}
+.gift-grid article{display:grid;align-content:space-between;gap:10px;background:linear-gradient(130deg,#fffefa,#f9e7ce);border:1px solid #d9b886;border-radius:13px;padding:12px}
+.gift-grid article[data-worn=true]{background:linear-gradient(120deg,#fefff7,#d7ecdd);border-color:#77a695}
+.gift-grid article>div:first-child{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:10px}
+.gift-grid article i{grid-row:1/3;font:31px/1.5 sans-serif}
+.gift-grid small{font-size:12px;color:#725440}
+.gift-actions{display:flex;gap:6px}
+.gift-album .gift-actions button,.snow-box .gift-actions button{flex:1;font-size:13px;padding:9px 7px}
+.gift-album [data-worn=true] .gift-actions button:not(:last-child){background:#fff8e9;color:#704634;border:1px solid #ceac83}
+@media(max-width:480px){.gift-grid{grid-template-columns:1fr}.gift-grid article{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:10px}.gift-actions button{white-space:nowrap}}
+.snow-game>div:nth-child(2){display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.snow-game button{font-size:18px;padding:6px;background:#863337;border:3px double #deb779}
+.snow-game button[data-up=true]{background:#fff2cb;opacity:1;filter:none}
+.snow-game button:not([data-up]){font-size:13px}
+.snow-game{margin-bottom:10px}
+.moon-world .winter-badge{z-index:1}
+.moon-world .instruments[aria-hidden=true] .winter-badge{visibility:hidden}
+.winter-book .snow-grid button:disabled{opacity:.8}
+@media(max-width:670px){
+  .moon-world .instruments:has(.winter-badge) .agenda{top:calc(var(--t) + 118px)}
+  .moon-world .instruments:has(.winter-badge) .agenda[data-fold=false]{max-height:calc(100dvh - 213px);overflow:auto;pointer-events:auto}
+}
+.moon-window[data-page=winter] .binding{width:min(100%,730px);background:#fff6e3}
+.moon-window[data-page=winter] .folio{padding:0}
+.moon-window[data-page=winter] .binding>header{background:#772e31}
+.winter-book{color:#48342a;font-size:14px;line-height:1.6}
+.winter-book nav,.snow-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.winter-book nav{background:#f4e4c6;padding:6px}
+.winter-book button,.snow-row label{background:#1a5548;color:#fff7dd;border-radius:10px;padding:9px 12px;font-weight:600;cursor:pointer}
+.winter-book nav button{flex:1;padding:8px 0;font-size:14px}
+.winter-book nav button[aria-pressed=false]{background:transparent;color:#603629}
+.snow-status{text-align:center;padding:8px;color:#8c3731;font-weight:600;position:sticky;top:0;z-index:1;background:#fff6e3}
+.snow-layout,.snow-shop{display:grid;grid-template-columns:42% 1fr;padding:0 14px 14px;gap:15px}
+.snow-scene,.snow-box{display:flex;flex-direction:column;text-align:center;align-items:center;justify-content:center;color:#ffe8af;border:4px double #d5b074;border-radius:70px 70px 15px 15px;background:radial-gradient(1px 1px at 20px 32px,#fff8ce 90%,transparent) 0 0/53px 71px,radial-gradient(1px 1px at 6px 8px,#fff 70%,transparent) 0 0/79px 47px,radial-gradient(ellipse at 50% 70%,#49766e,#113c41 53%,#102335);padding:16px 6px;overflow:hidden}
+.snow-scene canvas{width:100%;height:280px;object-fit:contain;cursor:grab;touch-action:none}
+.snow-scene p,.snow-box p{font-size:12px;color:#ffebd4}
+.winter-book h3{font:700 19px/1.6 "Noto Serif SC",serif}
+.snow-items{padding:5px 0}
+.snow-items p{font-size:13px;margin-bottom:10px}
+.snow-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.snow-grid button,.snow-grid>div{display:grid;grid-template-columns:auto 1fr;align-items:center;color:#67342a;background:linear-gradient(125deg,#fffefa,#fae8ca);border:1px solid #d9b886;text-align:left;box-shadow:0 2px 0 #d8bc8c55;padding:9px;border-radius:12px}
+.snow-grid i{grid-row:1/3;font:26px/1.4 sans-serif;margin-right:8px}
+.snow-grid small{color:#206054;font-size:12px}
+.snow-row{margin:8px 0;flex-wrap:wrap}
+.snow-box{gap:14px;padding:22px;background-color:#213d3a}
+.snow-box i,.pine-fallback{font:72px/1.4 sans-serif}
+.snow-box button,.snow-row button:first-child{background:#932e31}
+.snow-letter{display:grid;gap:12px;max-width:540px;margin:auto;padding:10px 18px 20px;overflow-wrap:anywhere}
+.snow-letter input:not([hidden]),.snow-letter textarea{width:100%;background:#fffdf7;border:1px solid #d2b186;border-radius:8px;padding:8px;font-size:16px}
+.snow-letter>*{min-width:0}
+.snow-letter img,.snow-letter audio{max-width:100%;max-height:300px;margin:auto}
+.moon-world .winter-badge{top:var(--t);left:50%;transform:translateX(-50%);background:linear-gradient(105deg,#8c2929,#602434);border:3px double #fdd995;color:#fff1ca;padding:9px 16px;border-radius:25px;box-shadow:0 4px 14px #42152245;white-space:nowrap}
+@media(max-width:1120px){.moon-world .winter-badge{top:calc(var(--t) + 74px);font-size:12px;padding:7px 11px}}
+@media(max-width:670px){.snow-layout,.snow-shop{display:block;padding:0 10px 12px}.snow-scene{border-radius:30px;padding:8px}.snow-scene canvas{height:163px}.snow-grid button{padding:6px}.snow-grid i{font-size:21px}.winter-book h3{font-size:17px}.snow-status{font-size:12px}.snow-scene small{display:none}.snow-box{gap:6px}.snow-box i{font-size:42px}.snow-items{padding-top:10px}.snow-row button{font-size:13px}.moon-world .winter-badge{left:var(--l);transform:none;top:calc(var(--t) + 66px)}}
+@media(prefers-reduced-motion:no-preference){.lit canvas,.snow-box i{animation:tree-light 1.6s ease-out both}@keyframes tree-light{0%{scale:.83}45%{scale:1.05;filter:drop-shadow(0 0 16px #ffd75e)}100%{scale:1;filter:drop-shadow(0 0 5px #ffc46166)}}}

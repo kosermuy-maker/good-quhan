@@ -1,0 +1,25 @@
+.attic { position:absolute; inset:0; background:#17142c; color:#ffe4bd; animation:arrive .48s ease-out }
+@keyframes arrive { from {opacity:.45; transform:translateY(-3%)} }
+@media(prefers-reduced-motion:reduce){.attic{animation:none}}
+.attic canvas { width:100%; height:100%; display:block; cursor:grab; touch-action:none }
+.attic canvas:active { cursor:grabbing }
+.attic-reset:not([hidden]) { position:absolute; left:50%; top:15%; transform:translateX(-50%); display:flex; align-items:center; gap:6px; padding:10px 16px; border:1px solid #e9c88a; border-radius:22px; background:#19162bea; color:#ffe4bd; font-size:13px; cursor:pointer }
+.moon-world[data-clean=true] .attic-reset {display:none}
+.attic>p { position:absolute; top:48%; width:100%; text-align:center }
+.attic-tools {position:absolute; bottom:14px; left:50%; transform:translateX(-50%); display:flex; white-space:nowrap; padding:4px; border-radius:30px; background:#19162bea; border:1px solid #ffdfa966; font-size:13px}
+.attic-tools button,.attic-book button {cursor:pointer; padding:10px 13px; border-radius:24px}
+.attic-tools button:first-child,.attic-tools button:hover{background:#ffda9d; color:#462637}
+.attic-book {margin:auto; width:min(92vw,510px); max-height:82dvh; padding:20px; background:#fff6e5; color:#653e30; border:1px solid #edd1ac; border-radius:20px; font-size:14px}
+.attic-book::backdrop{background:#11122bbb;backdrop-filter:blur(5px)}
+.attic-book header{display:flex; align-items:center; justify-content:space-between; font:20px serif; margin-bottom:12px}
+.attic-book button {background:#f1dfc5;font-size:13px}
+.attic-book p {white-space:pre-wrap; overflow-wrap:anywhere; margin:14px 0; line-height:1.85}
+.attic-book article p {font-size:17px}
+.attic-book section {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.attic-book section button {border-radius:6px;text-align:left;min-width:0;height:78px;border-top:3px solid #b6644b}
+.attic-book section button:disabled {opacity:.55;cursor:default;border-color:#c2a586}
+.attic-book span {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.memory-calendar {display:grid;grid-template-columns:repeat(7,1fr);text-align:center;margin-top:14px;gap:3px}
+.memory-calendar div {border-top:1px solid #e8cfad;padding:3px 0;min-height:42px}
+.memory-calendar button {display:block;margin:2px auto;padding:5px;background:#733b38;color:#ffe6a9}
+@media(max-width:420px){.attic-tools button{padding:10px 8px}}

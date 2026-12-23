@@ -1,3 +1,5 @@
+import { validLetter, winterAction } from './winter.js'
+import { season } from '../src/game/winter.js'
 import { heldPoints, availablePoints, ownVoucher } from '../src/utils/frost.js'
 import { GAME_FUND_ITEM_ID, currentShopPrices } from '../src/data/presets.js'
 import { FULL_BLOOM } from '../src/data/greenhouse.js'
@@ -18,8 +20,16 @@ const optionalNote = note => note === undefined || (typeof note === 'string' && 
 
 const rules = {
   owner: {
+    winterOpen: () => true,
+    winterLight: () => true,
+    winterEquip: a=>text(a.item,24)&&typeof a.wear==='boolean',
+    winterTree: a=>Number.isInteger(a.index)&&typeof a.buy==='boolean'&&typeof a.wear==='boolean',
+    winterBox: a=>Number.isInteger(a.cost),
+    winterSnow: a=>Number.isInteger(a.index),
+    winterTrade: a=>Number.isInteger(a.index),
     enterRoom: () => true,
     checkIn: () => true,
+    claimAchievements: () => true,
     setDailyTask: (a) => text(a.id, 100) && typeof a.done === 'boolean',
     addHomework: (a) => text(a.text, 500),
     setHomework: (a) => text(a.id, 100) && typeof a.done === 'boolean',
@@ -45,6 +55,7 @@ const rules = {
     readPointsMail: (a) => text(a.id, 64),
   },
   admin: {
+    winterLetter: validLetter,
     changeHeldPoints: a => Number.isSafeInteger(a.delta) && a.delta !== 0 && optionalNote(a.note),
     adminUseVoucher: a => text(a.id, 100) && (a.game === undefined || text(a.game, 30)),
     setVoucherHold: a => text(a.id, 100) && typeof a.frozen === 'boolean' && optionalNote(a.note),
@@ -77,6 +88,11 @@ function nextRoom(current, action, { now, id, draw, timeZone }) {
     pointsMail: [{ id, sentAt: now, note: (action.note ?? '').trim(), read: false, ...details },
       ...(state.pointsMail ?? [])].slice(0, 30) }, gifts }, details: {} })
   const conflict = error => ({ error: { status: 409, error } })
+  if(action.type.startsWith('winter')){
+    const result=winterAction(state,action,{now,id,draw,timeZone})
+    if(result.error)return result
+    return {next:{state:result.state,gifts},details:result.details}
+  }
 
 
   switch (action.type) {
@@ -180,6 +196,14 @@ export function studyDatabase(db, timeZone) {
       SELECT ${noteJson} AS note FROM study_notes AS n ${noteJoins}
       ORDER BY n.sequence DESC LIMIT ${notebookPageSize}
     )) AS notes,
+    (SELECT json_group_array(json(card)) FROM (
+      SELECT json_set(${noteJson}, '$.slot', w.slot) AS card
+      FROM memory_wall w JOIN study_notes n ON n.id=w.note_id ${noteJoins}
+      WHERE n.sent_at <= ? ORDER BY w.slot
+    )) AS memories,
+    EXISTS(SELECT 1 FROM future_letters WHERE body IS NOT NULL AND deliver_at<=?) AS due,
+    (SELECT json_group_array(json_object('id',id,'at',deliver_at,'body',body))
+      FROM future_letters WHERE author=? AND body IS NOT NULL) AS pending,
     EXISTS (SELECT 1 FROM study_notes LIMIT 1 OFFSET ${notebookPageSize}) AS hasOlderNotes,
     marker.sequence AS notesReadThrough,
     (SELECT COUNT(*) FROM study_notes AS n LEFT JOIN study_note_details AS d ON d.note_id=n.id
@@ -187,7 +211,7 @@ export function studyDatabase(db, timeZone) {
     (SELECT json_object('id', id, 'body', body, 'sentAt', sent_at) FROM study_notes
       WHERE EXISTS (SELECT 1 FROM study_lamp_notes WHERE note_id=study_notes.id) ORDER BY sequence DESC LIMIT 1) AS lampPaper,
     (SELECT json_object('body', body, 'date', target_date) FROM study_goal WHERE id=1 AND body<>'') AS tomorrowGoal
-    FROM journal CROSS JOIN marker WHERE id=1`).bind(role)
+    FROM journal CROSS JOIN marker WHERE id=1`).bind(Date.now(), Date.now(), role, role)
 
   async function snapshot(role) {
     let row = await selectSnapshot(role).first()
@@ -197,8 +221,14 @@ export function studyDatabase(db, timeZone) {
         .bind(JSON.stringify({ state, gifts: [] })).run()
       row = await selectSnapshot(role).first()
     }
+    if (row.due) {
+      await notes.publish()
+      row = await selectSnapshot(role).first()
+    }
     return {
       ...JSON.parse(row.data), revision: row.revision, notes: JSON.parse(row.notes),
+      pendingLetters: JSON.parse(row.pending),
+      memories: JSON.parse(row.memories),
       notesReadThrough: row.notesReadThrough, unreadNotes: row.unreadNotes, hasOlderNotes: Boolean(row.hasOlderNotes),
       tomorrowGoal: JSON.parse(row.tomorrowGoal), lampPaper: JSON.parse(row.lampPaper),
     }
@@ -206,6 +236,39 @@ export function studyDatabase(db, timeZone) {
 
   async function mutate(role, action, requestId, sessionHash) {
     const type = action?.type
+    if (type === 'scheduleNote' || type === 'cancelNote') {
+      if (!text(requestId, 80)) return { status: 400, error: '请重新提交。' }
+      const result = await notes.schedule(role, action, requestId, sessionHash)
+      return result.status ? result : snapshot(role)
+    }
+    if (type === 'wall') {
+      if (!['owner','admin'].includes(role)) return { status: 403, error: '无法访问回忆墙。' }
+      if (!text(requestId, 80) || !text(action.id, 64) || typeof action.pin !== 'boolean' ||
+          !Number.isSafeInteger(action.revision)) return { status: 400, error: '请选择一页留言。' }
+      const now = Date.now()
+      // Revision guards prevent replaying a delayed pin after a subsequent removal.
+      const guard = `(SELECT revision FROM journal WHERE id=1)=?
+        AND EXISTS (SELECT 1 FROM sessions WHERE token=? AND expires>?)`
+      const sql = action.pin
+        ? `WITH slots(slot) AS (VALUES(1),(2),(3),(4),(5),(6),(7),(8))
+           INSERT OR IGNORE INTO memory_wall(slot,note_id)
+           SELECT slot,? FROM slots WHERE ${guard} AND EXISTS
+           (SELECT 1 FROM study_notes WHERE id=? AND sent_at<=?)
+           AND slot NOT IN (SELECT slot FROM memory_wall) ORDER BY slot LIMIT 1`
+        : `DELETE FROM memory_wall WHERE note_id=? AND ${guard}`
+      const [, , check] = await db.batch([
+        db.prepare(sql).bind(action.id, action.revision, sessionHash, now, ...(action.pin ? [action.id, now] : [])),
+        db.prepare('UPDATE journal SET revision=revision+1 WHERE id=1 AND changes()>0'),
+        db.prepare(`SELECT EXISTS(SELECT 1 FROM sessions WHERE token=? AND expires>?) AS valid,
+          EXISTS(SELECT 1 FROM memory_wall WHERE note_id=?) AS pinned,
+          (SELECT COUNT(*) FROM memory_wall) AS total`).bind(sessionHash, now, action.id),
+      ])
+      const { valid, pinned, total } = check.results[0]
+      if (!valid) return { status: 401, error: '书房已锁定。' }
+      if (Boolean(pinned) !== action.pin) return { status: 409, error: total === 8 && action.pin
+        ? '八个位置都满了，先取下一张吧。' : '书房有更新，请稍后重新选择。' }
+      return snapshot(role)
+    }
     if (type === 'saveGoal') {
       if (!text(requestId, 80)) return { status: 400, error: '请重新提交。' }
       const result = await saveGoal(db, role, action, requestId, sessionHash)
@@ -278,6 +341,7 @@ export function ownerRoomView(response, supportsFocusPause) {
   const { state } = response
   return { ...response, serverTime: Date.now(), state: {
     ...state,
+    winter:season(state,Date.now()),
     pointsFrozen: heldPoints(state) > 0,
     heldPoints: heldPoints(state),
     pointsMail: state.pointsMail ?? [],

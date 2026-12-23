@@ -1,4 +1,16 @@
 export const STUDY_ZONE = 'Asia/Shanghai'
+
+export function sunlight(ms, preview = 'auto') {
+  if (preview !== 'auto') return { day: 1, dusk: .36, night: 0 }[preview]
+  const h = (ms / 3600000 + 8) % 24
+  const smooth = x => (1 - Math.cos(Math.PI * Math.max(0, Math.min(x, 1)))) / 2
+  return smooth((h - 5) / 3) * smooth((20 - h) / 4)
+}
+
+export function seasonalSky(kind, ms) {
+  const month = new Date(ms + 28800000).getUTCMonth()
+  return kind === 'snow' && month > 1 && month < 11 ? (month < 5 ? 'mist' : 'rain') : kind
+}
 const studyHour = new Intl.DateTimeFormat('en-GB', {
   timeZone: STUDY_ZONE, hour: '2-digit', hourCycle: 'h23',
 })

@@ -111,7 +111,7 @@ export default function WalletTab({ coupons, history, onUseCoupon, initialCoupon
 
                 <div className="mt-5 pt-4 border-t border-[#EFEBE5] flex items-center justify-between gap-3">
                   <div className="text-left min-w-0">
-                    <p className="text-[11px] text-[#A8A29E]">当前陈列</p>
+                    <p className="text-[11px] text-[#85756A]">{featuredCoupon.source === 'winter-tree' ? '冬日来信 · 圣诞树点灯奖励' : featuredCoupon.source === 'achievement' ? '月光成就册 · 16 星奖励' : '当前陈列'}</p>
                     <p className="font-serif-cn text-sm font-semibold text-[#1C1917] truncate">
                       {featuredCoupon.name}
                     </p>

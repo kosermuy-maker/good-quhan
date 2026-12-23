@@ -60,6 +60,64 @@ async function start(t) {
   }
 }
 
+test('future letters are private until delivery, cancellable only by author, published once', async t => {
+  const { unlock, action, request, database } = await start(t)
+  const a = (await unlock('admin')).session
+  const b = (await unlock('owner')).session
+  const send = {type:'scheduleNote',at:Date.now()+600000,body:'待到花开',atLamp:true}
+  assert.equal((await action(b, send)).status,403)
+  const key = randomUUID()
+  const first = await action(a,send,key)
+  const id = first.pendingLetters[0].id
+  assert.equal((await action(a,send,key)).pendingLetters.length,1)
+  const study = () => request('/study',{session:b})
+  const before = await study()
+  assert.equal(JSON.stringify(before).includes(send.body),false)
+  assert.equal(before.unreadNotes,0)
+  assert.equal((await action(b,{type:'wall',pin:true,id,revision:before.revision})).status,409)
+  assert.equal((await action(b,{type:'cancelNote',id})).status,409)
+  const own = await action(b,{...send,atLamp:false})
+  assert.equal((await action(b,{type:'cancelNote',id:own.pendingLetters[0].id})).pendingLetters.length,0)
+  await (await database()).prepare('UPDATE future_letters SET deliver_at=?').bind(Date.now()-1).run()
+  const [one,two] = await Promise.all([study(),study()])
+  assert.equal(one.lampPaper.body,send.body)
+  assert.equal(two.notes.length,1)
+  assert.equal(two.notes[0].author,'admin')
+  assert.equal(two.unreadNotes,1)
+  assert.equal((await action(b,{type:'wall',pin:true,id,revision:two.revision})).memories.length,1)
+})
+
+test('eight shared slots preserve older notes, lamp paper, order and session boundaries', async t => {
+  const { unlock, action, request, restart } = await start(t)
+  const a = (await unlock('admin')).session
+  const b = (await unlock('owner')).session
+  const ids = []
+  let data
+  for (let i = 0; i < 31; i++) {
+    data = await action(i % 2 ? b : a, { type:'sendNote', body:'星光' + i, atLamp:i === 0 })
+    ids.push(data.noteId)
+  }
+  const wall = (session, id, pin = true, revision = data.revision) =>
+    action(session, { type:'wall', id, pin, revision })
+  assert.equal((await wall('invalid', ids[0])).status, 401)
+  assert.equal((await wall(a, 'missing')).status, 409)
+  for (let i = 0; i < 8; i++) {
+    const rev = data.revision
+    data = await wall(i % 2 ? a : b, ids[i])
+    assert.equal(data.revision, rev + 1)
+  }
+  assert.equal((await wall(a, ids[8])).status, 409)
+  assert.equal(data.memories[0].atLamp, 1)
+  const stale = data.revision
+  data = await wall(a, ids[0], false)
+  assert.equal((await wall(b, ids[0], true, stale)).status, 409)
+  data = await wall(b, ids[8])
+  await restart()
+  const other = await request('/study', { session:(await unlock('admin')).session })
+  assert.deepEqual(other.memories.map(c => c.id), [ids[8], ...ids.slice(1,8)])
+  assert.equal((await request('/notes?before=2', {session:b})).notes[0].body, '星光0')
+})
+
 test('private credentials gate both roles; codes alone, wrong role and revoked bindings are refused', async (t) => {
   const { restart, invitations, codes, request, unlock, action } = await start(t)
   assert.equal((await request('/unlock', { body: { code: codes.owner } })).status, 401)
@@ -91,17 +149,20 @@ test('private credentials gate both roles; codes alone, wrong role and revoked b
   assert.equal((await request('/unlock', { body: { device: owner.device, code: codes.owner } })).role, 'owner')
 })
 
-test('the shared room Worker starts both long focus modes and only credits the upgrade', async (t) => {
+test('the shared room Worker accepts short, custom and long timers and only credits the upgrade', async (t) => {
   const { database, action, unlock } = await start(t)
   const { session } = await unlock('owner')
   const db = await database()
   const deadline = Date.now() - 60_000
-  for (const modeId of ['quick', 'standard', 'deep']) {
+  for (const modeId of ['minute-14','minute-91','minute-19.5']) {
     const denied = await action(session, { type: 'startFocus', modeId })
     assert.equal(denied.status, 409)
-    assert.match(denied.error, /60 分钟/)
+    assert.match(denied.error, /15 到 90/)
   }
-  for (const [modeId, minutes, reward, delta] of [['hour', 60, 20, 20], ['extended', 90, 25, 5]]) {
+  for (const [modeId, minutes, reward, delta] of [
+    ['quick',15,5,5], ['standard',25,8,3], ['minute-37',37,13,5],
+    ['deep',45,16,3], ['hour',60,20,4], ['extended',90,25,5],
+  ]) {
     const before = Date.now()
     const started = await action(session, { type: 'startFocus', modeId })
     assert.equal(started.status, 200)
@@ -121,6 +182,93 @@ test('the shared room Worker starts both long focus modes and only credits the u
     assert.equal(finished.state.focusSession, null)
     assert.equal((await action(session, finishAction, requestId)).state.points, reward)
   }
+})
+
+test('legacy Christmas tree gives one redeemable tea across devices, retries and restarts',async t=>{
+  const {unlock,action,database,restart}=await start(t)
+  const [{session:a},{session:b},{session:admin}]=await Promise.all([unlock('owner'),unlock('owner'),unlock('admin')])
+  const light={type:'winterLight'}
+  assert.equal((await action(admin,light)).status,403)
+  const db=await database()
+  const all=[0,1,2,3,4,5,6,7]
+  await db.prepare("UPDATE journal SET data=json_set(data,'$.state.winter',json(?)) WHERE id=1")
+    .bind(JSON.stringify({owned:all,hung:all})).run()
+  const ids=[randomUUID(),randomUUID()]
+  const results=await Promise.all([action(a,light,ids[0]),action(b,light,ids[1])])
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409])
+  const retry=await action(a,light,ids[results.findIndex(r=>r.status===200)])
+  assert.equal(retry.state.points,0)
+  assert.equal(retry.state.coupons.filter(c=>c.source==='winter-tree').length,1)
+  const tea=retry.state.coupons.find(c=>c.source==='winter-tree')
+  assert.equal((await action(a,{type:'useCoupon',id:tea.uid})).status,200)
+  await restart()
+  const next=await unlock('owner')
+  assert.equal(next.state.winter.treeTea,true)
+  assert.equal((await action(next.session,light)).status,409)
+})
+
+test('winter placement uses server ownership and survives simultaneous devices and restart',async t=>{
+  const {unlock,action,database,restart}=await start(t)
+  const [{session:a},{session:b},{session:admin}]=await Promise.all([unlock('owner'),unlock('owner'),unlock('admin')])
+  const db=await database()
+  const wear=item=>({type:'winterEquip',item,wear:true})
+  await db.prepare("UPDATE journal SET data=json_set(data,'$.state.winter',json(?)) WHERE id=1")
+    .bind(JSON.stringify({boxes:{'2026-12-23':{index:6},'2026-12-24':{index:5}}})).run()
+  assert.equal((await action(admin,wear('box-6'))).status,403)
+  assert.equal((await action(a,wear('box-1'))).status,409)
+  const results=await Promise.all([action(a,wear('box-6')),action(b,wear('box-5'))])
+  assert.ok(results.every(r=>r.status===200))
+  await restart()
+  const next=await unlock('admin')
+  assert.deepEqual(next.state.winter.equipped.sort(),['box-5','box-6'])
+})
+
+test('sealed winter media stays private and simultaneous opening issues just one gift',async t=>{
+  const {unlock,action,database,request}=await start(t)
+  const [{session:a},{session:b},{session:admin}]=await Promise.all([unlock('owner'),unlock('owner'),unlock('admin')])
+  const db=await database()
+  const letter={id:'sealed',at:Date.now()+60000,body:'private-winter',coupon:'热可可',photo:'data:image/jpeg;base64,AAAA',audio:''}
+  await db.prepare("UPDATE journal SET data=json_set(data,'$.state.winter',json(?)) WHERE id=1").bind(JSON.stringify({letter})).run()
+  const read=session=>request('/winter',{session})
+  const open={type:'winterOpen'}
+  assert.equal((await action(a,open)).status,409)
+  assert.equal((await action(admin,open)).status,403)
+  assert.equal((await action(b,{type:'winterLetter'})).status,403)
+  assert.equal((await read(a)).status,403)
+  assert.equal((await read(admin)).photo,letter.photo)
+  await db.prepare("UPDATE journal SET data=json_set(data,'$.state.winter.letter.at',1) WHERE id=1").run()
+  assert.equal((await read(b)).status,403)
+  const before=await request('/study',{session:a})
+  assert.equal(before.state.winter.ready,true)
+  assert.equal(JSON.stringify(before).includes(letter.body),false)
+  const pair=await Promise.all([action(a,open),action(b,open)])
+  assert.deepEqual(pair.map(r=>r.status).sort(),[200,409])
+  const after=await request('/study',{session:b})
+  assert.equal(after.state.coupons.filter(c=>c.source==='winter').length,1)
+  assert.equal(after.state.winter.letter.body,letter.body)
+  assert.equal((await read(a)).photo,letter.photo)
+})
+
+test('owner-only milestone claim persists across devices, duplicate requests and restart',async t=>{
+  const {unlock,action,database,restart}=await start(t)
+  const [a,b,admin]=await Promise.all([unlock('owner'),unlock('owner'),unlock('admin')])
+  const claim={type:'claimAchievements',points:999}
+  assert.equal((await action(admin.session,claim)).status,403)
+  const db=await database()
+  await db.prepare("UPDATE journal SET data=json_set(data,'$.state.focusStats.totalMinutes',30000,'$.state.focusStats.totalSessions',300) WHERE id=1").run()
+  const requestId=randomUUID()
+  const pair=await Promise.all([action(a.session,claim,requestId),action(b.session,claim)])
+  assert.deepEqual(pair.map(r=>r.achievementAward.points).sort((x,y)=>x-y),[0,40])
+  const retry=await action(a.session,claim,requestId)
+  assert.equal(retry.state.points,40)
+  assert.equal(retry.state.coupons.filter(c=>c.source==='achievement').length,1)
+  await restart()
+  const next=await unlock('owner')
+  assert.equal(next.state.history.filter(row=>row.reason.includes('成就册')).length,1)
+  assert.equal((await action(next.session,claim)).achievementAward.points,0)
+  const view=await unlock('admin')
+  assert.equal(view.state.achievementClaims.tea,true)
+  assert.ok(view.state.coupons.every(c=>!c.code))
 })
 
 test('new room starts from zero, awards welcome once across devices, and persists scores on reopen', async (t) => {
@@ -394,6 +542,7 @@ test('admin data uses the authenticated snapshot without exposing voucher codes 
   assert.equal(dashboard.state.checkins.total, 1)
   assert.equal(dashboard.state.checkins.recent.length, 1)
   assert.deepEqual(dashboard.state.completedDailyTasks[0][1], ['eat-well'])
+  assert.equal(dashboard.state.taskTotal,1)
   assert.equal(dashboard.state.history.length, 2)
   assert.equal(dashboard.state.coupons[0].used, true)
   assert.ok(dashboard.state.coupons[0].usedAt)
@@ -822,12 +971,14 @@ test('partial frost reserves only the named points and a single owned voucher', 
   assert.equal((await action(o,{type:'redeem',id:'milk-tea'})).status,409)
   assert.equal((await action(o,{type:'drawMoon',allowPoints:true})).moonCost,0)
   const paid = await action(o,{type:'drawStarlight'})
-  assert.equal(paid.state.points,170)
+  // Starlight can return a points rebate even when part of the balance is held.
+  const balance = 240 - GACHA_COST + paid.bonusPoints
+  assert.equal(paid.state.points,balance)
   assert.equal(paid.state.heldPoints,60)
   const spent = await action(o,{type:'buyDecor',id:'ruby-rug'})
-  assert.equal(spent.state.points,135)
+  assert.equal(spent.state.points,balance - 35)
   const earned = await action(o,{type:'checkIn'})
-  assert.ok(earned.state.points>135)
+  assert.ok(earned.state.points>spent.state.points)
   assert.equal(earned.state.heldPoints,60)
   assert.equal((await hold(-20)).state.heldPoints,40)
   const vkey=randomUUID()

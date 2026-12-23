@@ -100,7 +100,7 @@ export default function HomeTab({
             </h2>
             <p className={`text-xs mt-1 ${isEvil ? 'text-[#A69EB3]' : 'text-[#78716C]'}`}>
               {isEvil
-                ? '完成签到或作业，把左侧书房从暗夜点亮为暖光。'
+                ? '完成签到或作业，把书房从暗夜点亮为暖光。'
                 : `书房已亮起温柔暖光，今晚记得在${BEDTIME_CUTOFF}入睡。`}
             </p>
           </div>

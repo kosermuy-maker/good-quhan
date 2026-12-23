@@ -1,7 +1,7 @@
 import { availablePoints, heldPoints, isFullHold } from './utils/frost'
 import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import confetti from 'canvas-confetti'
-import { Sparkles, Timer, ShoppingBag, Ticket, Volume2, VolumeX, KeyRound, Eye, CupSoda, BookOpen, LampDesk, Armchair, Coffee, Mail } from 'lucide-react'
+import { BookOpen, Coffee } from 'lucide-react'
 import WelcomeCoupon from './components/WelcomeCoupon'
 import RoomEntrance from './components/RoomEntrance'
 import HomeTab from './components/HomeTab'
@@ -21,8 +21,7 @@ import TomorrowGoal from './components/TomorrowGoal'
 import { BOOKMARK_SPOTS, WEEKLY_FINDINGS } from './data/roomRewards'
 import MoonPuzzle from './components/MoonPuzzle'
 import Greenhouse from './components/Greenhouse'
-import HouseFloorNav from './components/HouseFloorNav'
-import { initialHouseView } from './data/moonlightHouse'
+import World from './game/World'
 import { studyPhase, studyWeek } from './utils/studyClock'
 import { useJournal } from './utils/useJournal'
 import { focusDeadline, isFocusPaused } from './utils/focusTimer'
@@ -73,12 +72,13 @@ export default function App({
     setShowEntrance(false)
   }, [])
   const [today, setToday] = useState(() => getTodayStr(undefined, timeZone))
-  const [activeTab, setActiveTab] = useState(() => state.focusSession ? 'focus' : 'home')
+  const [activeTab, setActiveTab] = useState(() => state.focusSession ? 'focus' : null)
   const inboxUnread = Boolean(state.pointsMail?.some((letter) => !letter.read))
   const [decorPreview, setDecorPreview] = useState(null)
   const [decorStatus, setDecorStatus] = useState('loading')
-  const [deskLamp, setDeskLamp] = useState(false)
-  const [floor, setFloor] = useState(() => requestGreenhouse && !state.focusSession ? initialHouseView() : 'study')
+  const [manualLamp, setDeskLamp] = useState(null)
+  const deskLamp = manualLamp ?? (Boolean(onLock) && studyPhase() === 'night')
+  const [floor, setFloor] = useState('study')
   const [coastStage, setCoastStage] = useState(null)
   const [greenhousePlant, setGreenhousePlant] = useState(null)
   const [greenhouseChime, setGreenhouseChime] = useState(null)
@@ -123,7 +123,6 @@ export default function App({
   const [cameraView, setCameraView] = useState(() => ({ id: state.focusSession ? 'desk' : 'overview' }))
   const onSeat = () => setCameraView(({id}) => ({ id: id === 'skylight' ? 'overview' : 'skylight' }))
   const onPlanter = () => setCameraView(({id}) => ({ id: id === 'planter' ? 'overview' : 'planter' }))
-  const cameraPreset = cameraView.id
   const setCameraPreset = useCallback((id) => {
     setCoastStage(null)
     setFloor('study')
@@ -131,7 +130,8 @@ export default function App({
   }, [])
   const chooseFloor = useCallback((next) => {
     setCoastStage(null)
-    setFloor(next)
+    setFloor(next === 'coast' ? 'house' : next)
+    if (next === 'coast') setCoastStage('bench')
     setCameraView({ id: 'overview' })
   }, [])
   const previewDecor = (id, slot) => {
@@ -153,6 +153,7 @@ export default function App({
     })
   }, [])
   const openVisitDetails = useCallback(() => {
+    setActiveTab('events')
     setVisitDetailsOpen(true)
     requestAnimationFrame(() => panelRef.current?.scrollIntoView({ block: 'nearest' }))
   }, [])
@@ -233,15 +234,17 @@ export default function App({
   }, [availableMilkTea])
 
   const toggleDeskLamp = useCallback(() => {
-    setDeskLamp((value) => !value)
+    setDeskLamp(!deskLamp)
     setPaperOpen(false)
-  }, [])
+  }, [deskLamp])
 
   // 3D 书房物体点击联动
   const handleInteract3D = useCallback(
     (actionId) => {
       if (actionId !== 'focus') playCuteSound('pop', state.soundEnabled)
-      if (actionId === 'desk-tea') {
+      if (['wallet','decor','home','inbox'].includes(actionId)) {
+        setActiveTab(actionId)
+      } else if (actionId === 'desk-tea') {
         openMilkTeaWallet()
       } else if (actionId === 'lamp') {
         if (onLock) toggleDeskLamp()
@@ -264,7 +267,7 @@ export default function App({
         setActiveTab('focus')
         setCameraPreset('desk')
       } else if (actionId === 'window') {
-        if (onLock) showToast({ day: '窗外是白天', dusk: '窗外是黄昏', night: '窗外已是夜晚' }[phase])
+        if (onLock) setActiveTab('sky')
         else showToast(goodScore >= 40 ? '窗外已是温柔晨曦，今天很乖' : '窗外仍是凌晨暗夜，完成任务即可点亮晨曦')
       } else if (actionId.startsWith('reward:')) {
         const rewardId = actionId.split(':')[1]
@@ -282,7 +285,7 @@ export default function App({
       }
     },
     [state.soundEnabled, goodScore, unlocked3DIds, milkTeaProgress, openMilkTeaWallet, openNotebook, openVisitDetails,
-      setCameraPreset, showToast, onLock, toggleDeskLamp, phase, visitorActive, visitorWaving]
+      setCameraPreset, showToast, onLock, toggleDeskLamp, visitorActive, visitorWaving]
   )
 
   const handleCheckIn = async () => {
@@ -389,21 +392,34 @@ export default function App({
   const unusedCount = state.coupons.filter(canUseCoupon).length
   const trialItem = activeTab === 'decor' && DECOR_ITEMS.find(({ id }) => id === decorPreview)
   const roomDecor = trialItem ? { ...state.decor?.equipped, [trialItem.slot]: trialItem.id } : state.decor?.equipped
-  const isNightTheme = onLock ? phase !== 'day' || deskLamp : goodScore < 40
 
   return (
     <>
       {showEntrance && <RoomEntrance onFinish={finishEntrance} />}
       <div
         inert={showEntrance}
-        className={`min-h-dvh overflow-x-clip lg:h-dvh lg:overflow-hidden flex flex-col lg:flex-row transition-colors duration-700 ${
-          isNightTheme ? 'bg-[#16141D]' : 'bg-[#F3ECE4]'
-        }`}
       >
-        {/* 左侧主舞台：沉浸式 3D 微缩暖光书房 */}
-        <div className={`relative w-full lg:h-full lg:flex-1 shrink-0 overflow-hidden ${requestGreenhouse && (floor === 'house' || coastStage) ? 'h-[70dvh]' : activeTab === 'focus' && cameraPreset === 'desk' ? 'h-[clamp(17.5rem,37dvh,23rem)]' : 'h-[46dvh]'} ${activeTab === 'decor' ? 'max-lg:sticky max-lg:top-0 max-lg:z-30' : ''}`}
-          data-study-phase={onLock ? phase : undefined}>
-          <Suspense fallback={<div className="room-fallback absolute inset-0" aria-hidden="true" />}>
+        <World tab={activeTab} setTab={setActiveTab} state={state} shared={Boolean(onLock)}
+          claimAchievements={()=>dispatch({type:'claimAchievements'})}
+          floor={floor} coast={coastStage} choose={chooseFloor} look={setCameraPreset} toast={toast}
+          unread={unreadNotes} mail={inboxUnread} gifts={gifts.some(g=>g.amount===null)} count={unusedCount} moon={Boolean(rewards)}
+          focus={focusPaused ? '已暂停' : focusEndsAt ? '计时中' : focusReceipt ? '已完成' : null}
+          agenda={{ checked:checkedInToday, completed:completedToday, earned:state.focusAwards[today] }}
+          onLock={onLock || (() => setShowAdmin(true))}
+          openPage={id => {
+            if (id === 'notes') return openNotebook()
+            if (id === 'inbox') return openInbox()
+            if (id === 'focus') return handleJumpToFocus()
+            if (id === 'wallet') setWalletVisit(v=>({count:v.count+1,couponUid:null}))
+            if (id === 'home') requestAnimationFrame(()=>panelRef.current?.querySelector('[data-diary]')?.scrollIntoView({block:'start'}))
+            if (id === 'decor' && floor !== 'study') chooseFloor('study')
+            setActiveTab(id)
+          }}
+          settings={<>
+            <button onClick={() => transact({type:'toggleSound'})}>{state.soundEnabled?'关闭音效':'开启音效'}</button>
+            {onLock && <button onClick={toggleDeskLamp}>{deskLamp?'关闭台灯':'点亮台灯'}</button>}
+          </>}
+          scene={sceneProps => <Suspense fallback={<div className="room-fallback absolute inset-0" aria-hidden="true" />}>
             <StudyRoom3D
               goodScore={goodScore}
               isFocusMode={focusEndsAt !== null && !focusSave}
@@ -414,14 +430,14 @@ export default function App({
               recentUnlock={recentUnlock}
               cameraView={cameraView}
               houseFloor={requestGreenhouse ? floor : undefined}
-              onHouseFloor={chooseFloor}
+              {...sceneProps}
               coastStage={coastStage}
               onCoastStage={setCoastStage}
               greenhousePlant={greenhousePlant}
               onGreenhousePlanter={onPlanter}
               onGreenhouseSeat={onSeat}
               greenhouseChime={greenhouseChime}
-              onGreenhouseChime={() => chimeButtonRef.current?.click()}
+              onGreenhouseChime={() => { setActiveTab("garden"); chimeButtonRef.current?.click() }}
               studyPhase={onLock ? phase : undefined}
               deskLamp={deskLamp}
               notebookOpen={activeTab === 'notes'}
@@ -438,163 +454,22 @@ export default function App({
               onDecorStatus={setDecorStatus}
               onInteractObject={handleInteract3D}
             />
-          </Suspense>
-
-          {!upstairs && !coastStage && trialItem && decorStatus === 'ready' && <button type="button" aria-label="退出试摆" onClick={() => previewDecor(null)}
-            className="absolute left-3 top-32 z-20 flex min-h-9 items-center gap-2 rounded-full bg-[#3F302D]/90 px-3 text-xs text-[#FFF4E2]">
-            <span>试摆 · {trialItem.name}</span><span className="border-l border-white/30 pl-2">退出</span>
-          </button>}
-          {requestGreenhouse && <div className={`absolute left-3 z-20 sm:top-[5.4rem] sm:left-5 ${coastStage === 'lagoon' ? 'top-3' : 'top-14'}`}>
-            <HouseFloorNav floor={floor} onChange={chooseFloor} />
-          </div>}
-          {onLock && !upstairs && !coastStage && (
-            <button type="button" aria-pressed={deskLamp} onClick={toggleDeskLamp}
-              className="absolute right-3 top-14 z-20 flex min-h-11 sm:top-4 items-center gap-2 rounded-full bg-[#FFF3DE] px-3 text-sm font-medium text-[#49332A] focus-visible:ring-2 focus-visible:ring-[#D9A96D]">
-              <LampDesk className="size-4" aria-hidden="true" />{deskLamp ? '关闭台灯' : '点亮台灯'}
-            </button>
-          )}
-
-          {/* 左上角极简品牌抬头 */}
-          <div className={`pointer-events-none absolute top-3 left-3 sm:top-5 sm:left-5 z-20 items-center gap-3 ${coastStage === 'lagoon' ? 'hidden sm:flex' : 'flex'}`}>
-            <div
-              className={`pointer-events-auto rounded-2xl px-4 py-2.5 backdrop-blur-md border transition-colors duration-700 ${
-                isNightTheme
-                  ? 'bg-[#18161F]/70 border-white/10 text-[#F5EFE6]'
-                  : 'bg-white/75 border-[#E7E2DA] text-[#1C1917]'
-              }`}
-            >
-              <p className="hidden sm:block font-serif-display text-[10px] tracking-[0.28em] uppercase text-[#C69C6D] leading-none">
-                QUHAN ATELIER · 3D STUDY
-              </p>
-              <h1 className="font-serif-cn text-sm font-semibold tracking-wide sm:mt-1 leading-none">
-                {(floor === 'house' && requestGreenhouse) || coastStage ? '取寒小屋' : upstairs ? '月光花房' : '邪恶驱寒净化书房'}
-              </h1>
-            </div>
-          </div>
-
-          {!upstairs && !coastStage && (availableMilkTea || milkTeaProgress) && (
-            <button
-              type="button"
-              onClick={availableMilkTea ? openMilkTeaWallet : openShop}
-              className={`showcase-status absolute right-3 z-20 sm:bottom-5 ${floor === 'house'
-                ? 'bottom-3 sm:left-5 sm:right-auto' : 'bottom-14 sm:right-5'}`}
-              data-ready={Boolean(availableMilkTea) || milkTeaProgress?.missing === 0}
-            >
-              <CupSoda className="size-4" aria-hidden="true" />
-              <span>{availableMilkTea ? '查看奶茶券' : milkTeaProgress.missing ? `距奶茶券 ${milkTeaProgress.missing} 分` : isFullHold(state) ? '积分已冻 · 查看进度' : '奶茶券可兑换'}</span>
-            </button>
-          )}
-
-          {/* 3D 镜头预设切换器 */}
-          {!upstairs && !coastStage && floor !== 'house' && <div className="study-cameras absolute bottom-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-0.5 sm:bottom-5 sm:left-5 sm:gap-1.5 p-1 rounded-full backdrop-blur-md bg-[#18161F]/75 border border-white/10 text-[#E7DFD3]">
-            <span className="hidden sm:inline pl-2.5 pr-1 text-[10px] tracking-widest uppercase text-[#C69C6D] flex items-center gap-1">
-              <Eye className="w-3 h-3" />
-              视角
-            </span>
-            {[
-              { id: 'overview', label: '全景书房' },
-              { id: 'desk', label: '书桌特写' },
-              { id: 'showcase', label: '奖励展柜' },
-              { id: 'terrace', label: '窗外露台' },
-              { id: 'cat', label: '猫猫特写' },
-            ].map((cam) => (
-              <button
-                key={cam.id}
-                type="button"
-                onClick={() => setCameraPreset(cam.id)}
-                aria-pressed={cameraPreset === cam.id}
-                className={`px-2 py-1.5 sm:px-3 sm:py-1 rounded-full text-[10px] sm:text-[11px] font-medium transition cursor-pointer ${
-                  cameraPreset === cam.id ? 'bg-[#F5EFE6] text-[#18161F]' : 'text-[#C5BDCE] hover:text-white'
-                }`}
-              >
-                {cam.label}
-              </button>
-            ))}
-          </div>}
-        </div>
-
-        {/* 右侧悬浮磨砂玻璃控制台（横版主交互区） */}
-        <aside className="relative z-20 w-full lg:w-[440px] xl:w-[470px] lg:h-full flex flex-col bg-[#FAF8F5]/94 backdrop-blur-xl border-t lg:border-t-0 lg:border-l border-[#E7E2DA] shadow-[-20px_0_50px_-20px_rgba(20,16,24,0.28)]">
+          </Suspense>}>
           {onLock && <PointsSeal held={heldPoints(state)} points={state.points} />}
-          {requestGreenhouse && <div className={upstairs ? 'house-greenhouse-panel' : undefined}>
+          {activeTab === 'gifts' && !gifts.length && !visitorCup && <p>暂时没有待拆的红包或来访礼物。</p>}
+          {activeTab === 'events' && <div className="options">
+            <strong>本周寻宝</strong>
+            <button onClick={()=>{setActiveTab(null);chooseFloor('study')}}>窗边星光 · {rewards?.claimed.star===week?'已找到':'夜间去窗边'}</button>
+            <button onClick={()=>{setActiveTab(null);chooseFloor('study')}}>藏书签 · {rewards?.claimed.bookmark===week?'已找到':'去书房寻找'}</button>
+            {lampPaper && !deskLamp && <button onClick={toggleDeskLamp}>点灯读纸条</button>}
+            <button onClick={()=>{setActiveTab('garden');chooseFloor('greenhouse')}}>去花房玩小游戏</button>
+          </div>}
+          {requestGreenhouse && <div hidden={activeTab !== 'garden'}>
             <Greenhouse role="owner" request={requestGreenhouse} active={upstairs} onPlant={setGreenhousePlant}
               view={cameraView.id} onSeat={onSeat} onPlanter={onPlanter} rewards={rewards} dispatch={dispatch}
               chimeButtonRef={chimeButtonRef} onChime={setGreenhouseChime} />
           </div>}
-          {!upstairs && <>
-          {/* 右侧顶栏：积分 + 音效 + 男朋友控制台 */}
-          <header className="flex shrink-0 items-center justify-between gap-1 border-b border-[#EAE4DC] bg-white/60 px-2 py-3.5 sm:px-5">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1">
-              {[
-                { id: 'home', label: '手账', icon: Sparkles },
-                { id: 'focus', label: '专注', icon: Timer, running: focusEndsAt !== null, paused: focusPaused },
-                { id: 'shop', label: '抽卡/阁', icon: ShoppingBag },
-                { id: 'wallet', label: '卡册', icon: Ticket, badge: unusedCount },
-                ...(onLock ? [
-                  { id: 'notes', label: '笔记本', icon: BookOpen, badge: unreadNotes },
-                  { id: 'inbox', label: '收件箱', icon: Mail, dot: inboxUnread },
-                  { id: 'decor', label: '装扮', icon: Armchair },
-                ] : []),
-              ].map((tab) => {
-                const Icon = tab.icon
-                const active = activeTab === tab.id
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    aria-current={active ? 'page' : undefined}
-                    aria-label={tab.running ? '专注 · 计时中' : tab.paused ? '专注 · 已暂停' : tab.dot ? '收件箱 · 有新信' : undefined}
-                    onClick={() => {
-                      if (tab.id === 'notes') return openNotebook()
-                      if (tab.id === 'inbox') return openInbox()
-                      if (tab.id !== 'decor') setDecorPreview(null)
-                      setActiveTab(tab.id)
-                      if (tab.id === 'shop' || tab.id === 'wallet') setCameraPreset('showcase')
-                      else if (tab.id === 'focus') setCameraPreset('desk')
-                      else setCameraPreset('overview')
-                    }}
-                    className={`relative flex shrink-0 items-center gap-1 px-1.5 sm:gap-1.5 ${onLock ? 'sm:px-2' : 'sm:px-3'} py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
-                      active
-                        ? 'bg-[#1C1917] text-[#FAF8F5]'
-                        : 'text-[#78716C] hover:bg-[#F2EEE8] hover:text-[#1C1917]'
-                    }`}
-                  >
-                    <Icon className={`h-3.5 w-3.5 stroke-[1.7] ${onLock ? 'hidden' : ''}`} />
-                    <span>{tab.label}</span>
-                    {tab.running && <span className="size-1.5 rounded-full bg-[#C69C6D]" aria-hidden="true" />}
-                    {tab.dot && <span className="size-1.5 rounded-full bg-[#8FBDCA]" aria-hidden="true" />}
-                    {tab.badge > 0 && (
-                      <span className="ml-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#C69C6D] text-white text-[9px] font-semibold flex items-center justify-center">
-                        {tab.badge}
-                      </span>
-                    )}
-                  </button>
-                )
-              })}
-            </div>
-
-            <div className="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => transact({ type: 'toggleSound' })}
-                className="p-2 rounded-full bg-white border border-[#E7E2DA] text-[#78716C] hover:text-[#1C1917] cursor-pointer"
-                title={state.soundEnabled ? '关闭音效' : '开启音效'}
-              >
-                {state.soundEnabled ? <Volume2 className="w-3.5 h-3.5 stroke-[1.6]" /> : <VolumeX className="w-3.5 h-3.5 stroke-[1.6]" />}
-              </button>
-              <button
-                type="button"
-                onClick={onLock || (() => setShowAdmin(true))}
-                className="p-2 rounded-full bg-white border border-[#E7E2DA] text-[#9C7A54] hover:border-[#C69C6D] cursor-pointer"
-                title={onLock ? '锁定书房' : '男朋友专属控制台'}
-              >
-                <KeyRound className="w-3.5 h-3.5 stroke-[1.6]" />
-              </button>
-            </div>
-          </header>
-
-          {/* 可滚动内容区 */}
-          <main ref={panelRef} className="flex-1 overflow-y-auto px-3 sm:px-5 pt-4 sm:pt-5 pb-8 no-scrollbar">
+          <main ref={panelRef} className="space-y-3">
             {activeTab === 'focus' && (
               <FocusTab
                 receipt={focusReceipt}
@@ -611,8 +486,8 @@ export default function App({
                 onCancel={(id) => transact({ type: 'cancelFocus', id })}
               />
             )}
-            {gifts.length > 0 && <StudyGifts gifts={gifts} onClaim={dispatch} />}
-            {(visitorCup || (visitDetailsOpen && (visitorActive || visitorWaving))) &&
+            {['gifts','inbox'].includes(activeTab) && gifts.length > 0 && <StudyGifts gifts={gifts} onClaim={dispatch} />}
+            {['gifts','events'].includes(activeTab) && (visitorCup || (visitDetailsOpen && (visitorActive || visitorWaving))) &&
               <section className="mb-4 rounded-2xl border border-[#D5B0A0] bg-[#FFF1E2] p-4 text-[#49332A]">
                 {visitorCup ? <>
                   <button type="button" aria-expanded={visitDetailsOpen} onClick={() => setVisitDetailsOpen((open) => !open)}
@@ -627,7 +502,7 @@ export default function App({
                   </div>}
                 </> : <p className="text-sm font-semibold">{visitorWaving ? '嗨，我来啦。' : '他正在探望书房。'}</p>}
               </section>}
-            {onLock && deskLamp && lampPaper && (
+            {['events','inbox','home'].includes(activeTab) && onLock && deskLamp && lampPaper && (
               <section className="mb-4 rounded-2xl border border-[#D5B88F] bg-[#FFF3DE] p-4 text-[#49332A]">
                 <button type="button" aria-expanded={paperOpen} onClick={() => setPaperOpen((value) => !value)} className="text-sm font-semibold underline-offset-4 hover:underline">
                   {paperOpen ? '收起台灯下的纸条' : '打开台灯下的纸条'}
@@ -658,7 +533,7 @@ export default function App({
             {onLock && activeTab === 'decor' && <StudyDecor frozen={isFullHold(state)} points={availablePoints(state)} decor={state.decor}
               preview={decorPreview} onPreview={previewDecor} dispatch={dispatch} sceneStatus={decorStatus} compensation={rewards?.compensation} />}
             {activeTab === 'home' && (
-              <HomeTab
+              <div data-diary><HomeTab
                 state={state}
                 today={today}
                 goodScore={goodScore}
@@ -670,12 +545,12 @@ export default function App({
                 onToggleHomework={(item) => transact({ type: 'setHomework', id: item.id, done: !item.done })}
                 onDeleteHomework={(id) => transact({ type: 'deleteHomework', id })}
                 onJumpToFocus={handleJumpToFocus}
-              />
+              /></div>
             )}
-            {activeTab === 'shop' && rewards && <MoonPuzzle frozen={isFullHold(state)} rewards={rewards} points={availablePoints(state)}
+            {activeTab === 'moon' && rewards && <MoonPuzzle frozen={isFullHold(state)} rewards={rewards} points={availablePoints(state)}
               dispatch={dispatch} openWallet={() => setActiveTab('wallet')} />}
-            {activeTab === 'shop' && (
-              <ShopTab
+            {['shop','draw'].includes(activeTab) && (
+              <ShopTab drawOnly={activeTab === "draw"}
                 frozen={isFullHold(state)}
                 points={availablePoints(state)}
                 shopItems={state.shopItems}
@@ -689,19 +564,8 @@ export default function App({
                 coupons={state.coupons} history={state.history} onUseCoupon={handleUseCoupon} />
             )}
           </main>
-          </>}
-        </aside>
-
+        </World>
         {welcomeCoupon && <WelcomeCoupon coupon={welcomeCoupon} onClose={() => setWelcomeCoupon(null)} />}
-
-        {/* 全局克制 Toast */}
-        {toast && (
-          <div role="status" className="fixed top-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none max-w-[calc(100%-1.5rem)] w-max">
-            <div className="animate-fade-up bg-[#18161F]/92 text-[#F5EFE6] text-xs font-medium tracking-wide px-5 py-2.5 rounded-full shadow-xl border border-[#C69C6D]/40 text-center">
-              {toast}
-            </div>
-          </div>
-        )}
 
         {/* 男朋友控制台 */}
         {!onLock && showAdmin && <BoyfriendModal

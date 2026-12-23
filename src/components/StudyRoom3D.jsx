@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Armchair, ArrowLeft, Camera, Cloud, CloudDrizzle, CloudFog, Footprints, House, Waves, Sailboat, Snowflake, Sun } from 'lucide-react'
+import { Armchair, ArrowLeft, Footprints, House, Waves, Sailboat } from 'lucide-react'
 import * as THREE from 'three'
+import { addDeskPost } from '../game/deskPost'
+import { souvenir } from '../game/souvenir'
+import { prowl } from './room3d/prowl'
+const Attic = React.lazy(() => import('./Attic'))
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { batchPaint, batchSurfaces, turned, applyPaintedGlass } from './room3d/craft'
 import { studyChair, readingChair, keyboard, bindVolume } from './room3d/furniture'
@@ -29,6 +33,8 @@ import { loadRoomDecor } from './room3d/decor'
 import { createPaintedGrain, createStudyModel, studyColors } from './room3d/moonlightStudy'
 import { buildRoom } from './greenhouse/buildRoom'
 import BottleTideDialog, { BottleTideTrigger } from './BottleTideDialog'
+import { cocoa, sled } from './room3d/winterRewards'
+import { fir, garland, snowman, poinsettia } from './room3d/winter'
 import { showFloors, frameGreenhouse, frameCoast } from './room3d/houseView'
 import { createHouseStructure } from './room3d/houseStructure'
 import CoastRoutes from './room3d/CoastRoutes'
@@ -36,18 +42,19 @@ import { createRayLagoon } from './room3d/rayLagoon'
 import './room3d/rayLagoon.css'
 import { DRIFT_MS } from './room3d/sailCove'
 import HarbourSky from './room3d/HarbourSky'
+import BaySky from './room3d/BaySky'
+import { createLoftExterior } from './room3d/loftExterior'
 import { addPaperShadows, makeWindowWash } from './room3d/paperLight'
 import { createHouseExterior } from './room3d/houseExterior'
 import { FLOWERS } from '../data/greenhouse'
 import { UPPER_FLOOR_SCALE_X, UPPER_FLOOR_Y } from '../data/moonlightHouse'
-import { WEATHER, coastWeatherAt, makeCoastWeather } from './room3d/coastalWeather'
+import { WEATHER, makeCoastWeather } from './room3d/coastalWeather'
 import '../styles/moonlight-study.css'
 import './room3d/coastalWeather.css'
 import './room3d/deskEnvelope.css'
 import './room3d/tidalBreadWindow.css'
 import './room3d/tidepoolObservatory.css'
 
-const weatherIcons = { sun: Sun, cloud: Cloud, mist: CloudFog, rain: CloudDrizzle, snow: Snowflake }
 
 const ROOM_W = 8.6
 const ROOM_D = 7.2
@@ -55,7 +62,33 @@ const WALL_H = 4.3
 const HALF_W = ROOM_W / 2
 const HALF_D = ROOM_D / 2
 
-export default function StudyRoom3D({
+export default function StudyRoom3D(props) {
+  const captureRef = props.capture
+  const attic = props.houseFloor === 'attic'
+  const [visited, remember] = useState(attic)
+  if (attic && !visited) remember(true)
+  const housePhoto = useRef(null)
+  const atticPhoto = useRef(null)
+  useLayoutEffect(() => {
+    captureRef.current = () => {
+      const take = (attic ? atticPhoto : housePhoto).current
+      return Boolean(take && take() !== false)
+    }
+    return () => { captureRef.current = null }
+  }, [attic, captureRef])
+  return <>
+    <div className="absolute inset-0" style={{visibility:attic?'hidden':'visible'}} inert={attic}>
+      <HouseScene {...props} suspended={attic} houseFloor={attic?'study':props.houseFloor} photoRef={housePhoto}/>
+    </div>
+    {visited && <React.Suspense fallback={attic && <p className="room-fallback absolute inset-0">正在登上阁楼…</p>}>
+      <Attic active={attic} winter={props.winter} showWinter={props.showWinter} showBook={props.showBook} prizeReady={props.prizeReady} capture={atticPhoto} weather={props.weather} light={props.light} leave={props.onHouseFloor}/>
+    </React.Suspense>}
+  </>
+}
+
+function HouseScene({
+  suspended, photoRef, onOpenGarden, navigateSea, backdrop,
+  coastLight, weather, light, winter, showWinter,
   goodScore = 0,
   isFocusMode = false,
   homeworkLeft = 3,
@@ -144,26 +177,11 @@ export default function StudyRoom3D({
     const target = atBreadWindow ? breadStepRef.current : routesRef.current
     target?.focus({ preventScroll: true })
   }, [atBreadWindow, breadNear, breadRevealedAt, breadTaken, modelReady])
-  const [localSky, setLocalSky] = useState('auto')
-  const [sharedSky, setSharedSky] = useState(() => coastWeatherAt())
-  const weather = localSky === 'auto' ? sharedSky : localSky
-  const WeatherIcon = weatherIcons[weather]
   const isShore = houseFloor === 'house' || Boolean(coastStage)
-  const [coastLight, setCoastLight] = useState('auto')
-  const [postcard, setPostcard] = useState(false)
-  const visualPhase = isShore && coastLight !== 'auto' ? coastLight : studyPhase
+  const visualPhase = coastLight !== 'auto' ? coastLight : studyPhase
   const showDeskLetter = modelReady && inboxUnread && onOpenInbox && !visitorView && !coastStage &&
     houseFloor === 'study' && ['overview', 'desk', 'notebook'].includes(cameraView?.id ?? 'overview')
   const outdoors = isShore || (houseFloor === 'study' && cameraView?.id === 'terrace')
-  useEffect(() => {
-    const syncSky = () => setSharedSky(coastWeatherAt())
-    const timer = window.setInterval(syncSky, 30_000)
-    document.addEventListener('visibilitychange', syncSky)
-    return () => {
-      window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', syncSky)
-    }
-  }, [])
   const [sceneUnavailable, setSceneUnavailable] = useState(false)
   const [lampOn, setLampOn] = useState(true)
   const [floorLampOn, setFloorLampOn] = useState(true)
@@ -192,7 +210,7 @@ export default function StudyRoom3D({
   const closeBottleTide = useCallback(() => setBottleTideOpen(false), [])
   const changeCoastStage = useCallback((stage) => {
     setGust(null)
-    setLanded(false)
+    setLanded(stage === 'lagoon' && Boolean(lagoonRef.current?.arrived()))
     setHoveredTip(null)
     if (stage === 'observatory') {
       setHighTide(false)
@@ -203,17 +221,24 @@ export default function StudyRoom3D({
   const resting = coastStage === 'shade'
   const [routeFromSign, setRouteFromSign] = useState(false)
   const chooseRoute = (stage) => {
+    if (stage === 'bottle') {
+      onHouseFloor?.('greenhouse')
+      openBottleTide()
+      return
+    }
+    if (stage === 'bread' && visitorView) return
+    // Reset the floor and camera before setting a destination, including from the attic.
+    onHouseFloor?.('house')
     if (stage === 'bread') {
-      breadFromStudy.current = houseFloor === 'study'
-      if (breadFromStudy.current) onHouseFloor?.('house')
+      breadFromStudy.current = houseFloor === 'study' && !suspended
       openBreadWindow()
       return
     }
-    if (houseFloor === 'study' && (stage === 'bench' || stage === 'walking')) onHouseFloor?.('house')
     setRouteFromSign(stage === 'observatory')
     coastFocus.current = stage
     changeCoastStage(stage)
   }
+  React.useImperativeHandle(navigateSea, () => chooseRoute)
   const backToShore = () => {
     coastFocus.current = 'home'
     changeCoastStage(null)
@@ -241,16 +266,18 @@ export default function StudyRoom3D({
     destination.current?.focus({ preventScroll: true })
   }, [coastStage, observing, resting])
   useLayoutEffect(() => {
-    renderPaused.current = showBottleTide
+    renderPaused.current = showBottleTide || suspended
     updateLoopRef.current?.()
-  }, [showBottleTide])
+  }, [showBottleTide, suspended])
 
   const stateRef = useRef(null)
+  const seasonRef=useRef({winter,showWinter})
+  useEffect(()=>{seasonRef.current={winter,showWinter}},[winter,showWinter])
   const onInteractRef = useRef(onInteractObject)
   const houseActions = useRef(null)
   useLayoutEffect(() => {
     stateRef.current = {
-      weather, goodScore, atBreadWindow, breadRevealedAt, breadTaken,
+      light, weather, goodScore, atBreadWindow, breadRevealedAt, breadTaken,
       isFocusMode,
       homeworkLeft,
       unlockedIds,
@@ -280,12 +307,12 @@ export default function StudyRoom3D({
       greenhouseChime,
     }
     onInteractRef.current = onInteractObject
-    houseActions.current = { onHouseFloor, onGreenhouseSeat, onGreenhouseChime, onGreenhousePlanter }
+    houseActions.current = { onOpenGarden, onHouseFloor, onGreenhouseSeat, onGreenhouseChime, onGreenhousePlanter }
   }, [
-    weather, goodScore, atBreadWindow, breadRevealedAt, breadTaken, isFocusMode, homeworkLeft, unlockedIds, milkTeaProgress, hasMilkTeaCoupon, lampOn,
+    light, weather, goodScore, atBreadWindow, breadRevealedAt, breadTaken, isFocusMode, homeworkLeft, unlockedIds, milkTeaProgress, hasMilkTeaCoupon, lampOn,
     floorLampOn, candleOn, vinylSpinning, cameraView, visualPhase, studyPhase, deskLamp, notebookOpen, notebookUnread, decor,
     visitorView, visitorActive, visitorWaving, visitorCup, windowOverlay, bookmarkOverlay, bookmarkSpot, onInteractObject,
-    houseFloor, onHouseFloor, coastStage, gust, highTide, crabHidden, greenhousePlant, onGreenhousePlanter, onGreenhouseSeat, greenhouseChime, onGreenhouseChime,
+    houseFloor, onOpenGarden, onHouseFloor, coastStage, gust, highTide, crabHidden, greenhousePlant, onGreenhousePlanter, onGreenhouseSeat, greenhouseChime, onGreenhouseChime,
   ])
   const decorStatusRef = useRef(onDecorStatus)
 
@@ -321,16 +348,16 @@ export default function StudyRoom3D({
     }
     const gl = renderer.getContext()
     const debugInfo = gl.getExtension('WEBGL_debug_renderer_info')
-    const software = Boolean(stateRef.current.houseFloor) && debugInfo && /swiftshader|llvmpipe|software/i.test(gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL))
+    const software = debugInfo && /swiftshader|llvmpipe|software/i.test(gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL))
     const economical = compact || software
     renderer.setClearColor(0, 0)
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, compact ? 1.25 : 1.65))
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, software ? .72 : compact ? 1.25 : 1.55))
     renderer.setSize(width, height, false)
     Object.assign(renderer.domElement.style, { width: '100%', height: '100%', display: 'block' })
     renderer.transmissionResolutionScale = compact ? 0.5 : 0.8
-    renderer.shadowMap.enabled = true
+    renderer.shadowMap.enabled = !software
     renderer.shadowMap.type = THREE.PCFShadowMap
-    renderer.shadowMap.autoUpdate = !economical
+    renderer.shadowMap.autoUpdate = false
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     renderer.toneMappingExposure = 1.12
     container.appendChild(renderer.domElement)
@@ -370,8 +397,11 @@ export default function StudyRoom3D({
     const weatherField = exterior && makeCoastWeather({compact, width: ROOM_W, depth: ROOM_D, shore: exterior.shore})
     if (weatherField) scene.add(weatherField.group)
     const upper = connected ? buildRoom({ connected: true }) : null
+    const loft = connected ? createLoftExterior() : null
     const upperLights = []
     if (upper) {
+      loft.group.visible=false
+      scene.add(loft.group,loft.stairs,loft.entry)
       upper.group.position.y = UPPER_FLOOR_Y
       upper.group.scale.x = UPPER_FLOOR_SCALE_X
       for (const [x, y, z] of [[-3.14, 2.93, -1.54], [-1.36, 2.73, -2.39], [1.31, 2.59, -1.57]]) {
@@ -625,6 +655,48 @@ export default function StudyRoom3D({
     const westWash = windowWash.clone()
     westWash.material = windowWash.material.clone()
     const cat = createWindowCat()
+    const pine=fir(), bulbs=garland(), upperBulbs=garland(), frosty=snowman()
+    pine.position.set(1.32,.09,2.52)
+    pine.rotation.y=.38
+    pine.scale.setScalar(.86)
+    bulbs.position.set(0,3.39,-3.21)
+    upperBulbs.position.set(0,2.91,-2.62)
+    frosty.position.set(-6.75,.05,-2.12)
+    frosty.rotation.y=-.76
+    model.add(pine,bulbs)
+    const blossom=poinsettia()
+    blossom.position.set(-2.82,.43,1.85)
+    upper?.group.add(upperBulbs,blossom)
+    outdoor.terraceHit.parent.add(frosty)
+    const sleigh=sled()
+    sleigh.position.set(-5.22,.04,-2.24)
+    sleigh.rotation.y=-.42
+    sleigh.scale.setScalar(.85)
+    outdoor.terraceHit.parent.add(sleigh)
+    if (connected) {
+      const brass = new THREE.MeshStandardMaterial({color:0xeab66d,roughness:.43})
+      const plaque = new THREE.Mesh(new THREE.CylinderGeometry(.39,.39,.08,40),brass)
+      plaque.rotation.x=Math.PI/2
+      plaque.position.set(3.12,3.29,-3.48)
+      const night = new THREE.MeshBasicMaterial({color:0x263557})
+      const dial = new THREE.Mesh(new THREE.CircleGeometry(.34,40),night)
+      dial.rotation.x=-Math.PI/2
+      dial.position.y=.045
+      plaque.add(dial)
+      for(const [radius,x,y,z,paint] of [[.214,-.016,0,.005,brass],[.192,.054,.064,.012,night],[.038,.16,-.09,.018,brass]]){
+        const disc=new THREE.Mesh(new THREE.CircleGeometry(radius,32),paint)
+        disc.position.set(x,y,z)
+        dial.add(disc)
+      }
+      registerHitbox(plaque, 'attic', '月亮门牌 · 直达星空阁楼')
+      room.add(plaque)
+    }
+    const letter = new THREE.Mesh(new THREE.BoxGeometry(.2,.13,.025), new THREE.MeshBasicMaterial({color:0xffe7b3}))
+    letter.position.set(.34,.13,.13)
+    const seal = new THREE.Mesh(new THREE.SphereGeometry(.035,8,6),new THREE.MeshBasicMaterial({color:0xc94437}))
+    seal.position.z = .015
+    letter.add(seal)
+    cat.group.add(letter)
     let windowPerch
     ;[-1.35, 1.35].forEach((wz, idx) => {
       const wg = new THREE.Group()
@@ -737,6 +809,7 @@ export default function StudyRoom3D({
     drawerBank.castShadow = true
     drawerBank.receiveShadow = true
     deskGroup.add(drawerBank)
+    if (connected) registerHitbox(drawerBank,'decor','抽屉 · 房间装扮')
 
     const drawerPullGeo = new THREE.TorusGeometry(.071, .013, 6, 16, Math.PI)
     ;[0.75, 0.52, 0.29].forEach((dy) => {
@@ -780,6 +853,7 @@ export default function StudyRoom3D({
     deskPad.position.set(-0.1, 1.03, 0.12)
     deskPad.receiveShadow = true
     deskGroup.add(deskPad)
+    registerHitbox(deskPad,'focus','书桌 · 开始专注')
 
     // 精致铝合金笔记本电脑（打开状态 + 柔和发光手账屏幕）
     const laptopGroup = new THREE.Group()
@@ -999,6 +1073,8 @@ export default function StudyRoom3D({
     )
     mugHandle.position.set(1.245, 1.095, 0.26)
     deskGroup.add(mugHandle)
+    const chocolate=cocoa()
+    deskGroup.add(chocolate)
 
     const deskTea = createMilkTeaModel()
     deskTea.position.set(1.18, 1.025, 0.29)
@@ -1058,6 +1134,8 @@ export default function StudyRoom3D({
     secHand.position.z = 0.02
     clockGroup.add(clockRim, clockFace, hourHand, minHand, secHand)
     room.add(clockGroup)
+    registerHitbox(clockFace,'home','挂钟 · 今日签到')
+    const updateCalendar = addDeskPost(room, registerHitbox, connected)
 
     // 通顶胡桃木内嵌书柜（x = 1.25, z = -3.22）
     const bookcase = new THREE.Group()
@@ -1356,6 +1434,7 @@ export default function StudyRoom3D({
     cabBody.castShadow = true
     cabBody.receiveShadow = true
     cabinetGroup.add(cabBody)
+    registerHitbox(cabBody,'wallet','珍藏柜 · 打开背包')
 
     // The open side of the dollhouse sees the back of the cabinet too.
     const mouldings = new THREE.Group()
@@ -1539,7 +1618,7 @@ export default function StudyRoom3D({
     const canInteract = ({ object }) => {
       const { visitorView: visiting, visitorCup: cup, hasMilkTeaCoupon: tea } = stateRef.current
       const { actionId } = object.userData
-      if (visiting) return actionId === 'cat'
+      if (visiting) return actionId === 'cat' || actionId === 'attic'
       if (object === teaHitbox) return tea
       return actionId !== 'visit-cup' || cup
     }
@@ -1585,13 +1664,16 @@ export default function StudyRoom3D({
           && raycaster.intersectObject(exterior.observatory.crabTarget).length ? 'coast-crab' : null
       }
       if (coast) return null
+      if (loft?.stairs.visible && raycaster.intersectObject(loft.stairs,true).length) return 'attic'
+      if (loft?.entry.visible && raycaster.intersectObject(loft.entry,true).length) return 'attic'
       if (floor === 'house') {
         if (raycaster.intersectObjects([exterior.cove.shade, exterior.cove.boat]).length) return 'shade'
         if (!visitorView && raycaster.intersectObject(breadWindow.signBoard).length) return 'bread-window'
-        const hit = raycaster.intersectObjects([connector.study, connector.greenhouse, ...connector.stairs], false)[0]
+        const hit = raycaster.intersectObjects([loft.target, outdoor.terraceHit, connector.study, connector.greenhouse, ...connector.stairs], false)[0]
         return hit?.object.userData.houseTarget
       }
       if (floor === 'greenhouse') {
+        if (raycaster.intersectObject(cat.group,true).length) return 'pet'
         const signal = stateRef.current.greenhouseChime
         if (signal?.enabled && (stateRef.current.visitorView || signal.unread)
           && raycaster.intersectObject(upper.chimeHitbox).length) return 'chime'
@@ -1603,7 +1685,13 @@ export default function StudyRoom3D({
       return null
     }
 
+    const outline = new THREE.Mesh(deskPad.geometry,new THREE.MeshBasicMaterial({
+      color:0xffdf91, side:THREE.BackSide, transparent:true, opacity:.65, depthWrite:false
+    }))
+    outline.visible=false
+    scene.add(outline)
     const handlePointerMove = (e) => {
+      outline.visible=false
       if (e.pointerType === 'touch') return
       updatePointer(e)
       raycaster.setFromCamera(pointer, camera)
@@ -1615,7 +1703,7 @@ export default function StudyRoom3D({
       if (roomTarget) {
         const tips = { 'coast-walk': '沿石径走到灯塔长椅', 'coast-jetty': '沿木栈桥去看鳐鱼', planter: '共享花盆 · 切换远近', shade: '珊瑚伞 · 坐下看海', sail: '轻点小帆船 · 送一阵风', 'bread-window': '潮汐面包窗 · 走近看看', 'bread-cover': '揭开木罩', 'bread-light': '浅烤吐司', 'bread-dark': '深烤吐司', study: '去一楼书房', greenhouse: '去二楼花房', stairs: '楼梯 · 切换楼层', seat: '沙发 · 坐下看看天窗', 'bottle-tide': '窗边小海 · 走近看看', 'coast-seat': '长椅 · 坐下回望小屋', 'coast-observatory': '观察屋 · 走到木栈桥', 'coast-crab': '寄居蟹 · 轻点贝壳', chime: stateRef.current.visitorView ? '风铃 · 留下一声' : '风铃 · 听一下' }
         renderer.domElement.style.cursor = 'pointer'
-        setHoveredTip({ actionId: roomTarget, tip: tips[roomTarget] })
+        setHoveredTip({ actionId: roomTarget, tip: ({pet:'摸摸小猫',attic:'三楼 · 星空回忆阁楼',terrace:'露台 · 走到窗边'})[roomTarget] ?? tips[roomTarget] })
         return
       }
       if (stateRef.current.coastStage || stateRef.current.atBreadWindow) {
@@ -1632,6 +1720,12 @@ export default function StudyRoom3D({
       if (hit) {
         renderer.domElement.style.cursor = 'pointer'
         const { actionId, tip } = hit.object.userData
+        if (hit.object.material?.visible && hit.object.material.opacity > .1) {
+          outline.geometry=hit.object.geometry
+          hit.object.matrixWorld.decompose(outline.position,outline.quaternion,outline.scale)
+          outline.scale.multiplyScalar(1.045)
+          outline.visible=true
+        }
         const arrivalTip = hit.object === lapLid && (stateRef.current.visitorActive || stateRef.current.visitorWaving)
         setHoveredTip({ actionId, tip: arrivalTip ? '电脑亮了 · 看看谁来了' : tip })
       } else {
@@ -1641,16 +1735,27 @@ export default function StudyRoom3D({
     }
 
     const handlePointerDown = (e) => {
+      outline.visible=false
       downPos = { x: e.clientX, y: e.clientY }
     }
 
     const handlePointerUp = (e) => {
       const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y)
       if (dist > 6) return
+      outline.visible=false
+      if (!motion.matches) {
+        const mark=document.createElement('i')
+        mark.className='touch-glint'
+        mark.style.cssText='left:'+e.clientX+'px;top:'+e.clientY+'px'
+        container.append(mark)
+        mark.onanimationend=()=>mark.remove()
+      }
       updatePointer(e)
       raycaster.setFromCamera(pointer, camera)
       const roomTarget = houseHit()
       const floor = stateRef.current.houseFloor
+      if(floor==='study' && !stateRef.current.coastStage && model.visible && pine.visible &&
+        raycaster.intersectObjects(pine.children.filter(o=>o.visible)).length)return seasonRef.current.showWinter?.()
       if (roomTarget === 'coast-walk' || roomTarget === 'coast-jetty') {
         const next = roomTarget === 'coast-walk' ? 'walking' : 'lagoon'
         coastFocus.current = next
@@ -1672,7 +1777,11 @@ export default function StudyRoom3D({
       if (roomTarget === 'bread-cover') return uncoverBread()
       if (roomTarget === 'bread-light' || roomTarget === 'bread-dark') return takeBread(Number(roomTarget === 'bread-dark'))
       if (stateRef.current.atBreadWindow) return
-      if (roomTarget === 'planter') return houseActions.current.onGreenhousePlanter?.()
+      if (roomTarget === 'pet') return cat.changePose()
+      if (roomTarget === 'planter') {
+        houseActions.current.onGreenhousePlanter?.()
+        return houseActions.current.onOpenGarden?.()
+      }
       if (roomTarget === 'seat') return houseActions.current.onGreenhouseSeat?.()
       if (roomTarget === 'chime') return houseActions.current.onGreenhouseChime?.()
       if (roomTarget === 'bottle-tide') return openBottleTide()
@@ -1685,7 +1794,10 @@ export default function StudyRoom3D({
       const hit = raycaster.intersectObjects(interactables, false).find(canInteract)
       if (hit) {
         const { actionId } = hit.object.userData
+        if (actionId === 'attic') return houseActions.current.onHouseFloor('attic')
         if (actionId === 'cat') {
+          if(seasonRef.current.winter?.ready)return seasonRef.current.showWinter?.()
+          if (stateRef.current.notebookUnread && !stateRef.current.visitorView) return onInteractRef.current?.('notebook')
           cat.changePose()
           return
         }
@@ -1698,7 +1810,7 @@ export default function StudyRoom3D({
     }
 
     renderer.domElement.addEventListener('pointermove', handlePointerMove)
-    const clearPointerTip = () => setHoveredTip(null)
+    const clearPointerTip = () => { outline.visible=false; setHoveredTip(null) }
     renderer.domElement.addEventListener('pointerleave', clearPointerTip)
     renderer.domElement.addEventListener('pointerdown', handlePointerDown)
     renderer.domElement.addEventListener('pointerup', handlePointerUp)
@@ -1731,6 +1843,7 @@ export default function StudyRoom3D({
     const nightFog = new THREE.Color(0x2b2948)
     const dawnFog = new THREE.Color(0xe6cfc2)
     const nightDir = new THREE.Color(0xa6bcff)
+    const sunset = new THREE.Color(0xff975b)
     const dawnDir = new THREE.Color(0xffe1bc)
     const nightHemiSky = new THREE.Color(0xb1b9f8)
     const dawnHemiSky = new THREE.Color(0xffe9d8)
@@ -1830,8 +1943,9 @@ export default function StudyRoom3D({
     const animate = (now) => {
       animFrame = requestAnimationFrame(animate)
       const reduced = motion.matches
-      const frameInterval = reduced ? (software ? 220 : 80) : economical ? 31 : 0
-      if (lastFrame && now - lastFrame < frameInterval) return
+      const navigating = stateRef.current.houseFloor !== lastFloor || stateRef.current.cameraView !== lastView || stateRef.current.coastStage !== lastCoastStage
+      const frameInterval = reduced ? (software ? 400 : 80) : software ? 80 : economical ? 31 : 0
+      if (!navigating && lastFrame && now - lastFrame < frameInterval) return
       if (drawFence && !contextLost) {
         if (gl.clientWaitSync(drawFence, 0, 0) === gl.TIMEOUT_EXPIRED) return
         gl.deleteSync(drawFence)
@@ -1843,7 +1957,7 @@ export default function StudyRoom3D({
       // A direct cut here avoids flying through the parasol and the slab.
       const cutToSea = stateRef.current.coastStage === 'shade' || lastCoastStage === 'shade'
       const throughWall = (stateRef.current.cameraView?.id === 'terrace') !== (lastView?.id === 'terrace')
-      const cameraBlend = cutToSea || throughWall || reduced || !painted ? 1 : 1 - Math.exp(-8.5 * Math.min(sinceFrame, .28))
+      const cameraBlend = cutToSea || throughWall || reduced || software || !painted ? 1 : 1 - Math.exp(-10 * Math.min(sinceFrame, .28))
       lastFrame = now
       elapsed += delta
       const t = elapsed
@@ -1869,7 +1983,20 @@ export default function StudyRoom3D({
         greenhouseChime: chime,
       } = stateRef.current
 
-      const catPerch = phase && isLampOn ? deskGroup : windowPerch
+      const festival=seasonRef.current.winter
+      const worn=festival?.equipped
+      cat.group.userData.scarf=worn?.includes('box-6')
+      sleigh.visible=!!worn?.includes('box-5')
+      chocolate.visible=!!worn?.includes('box-3')
+      chocolate.position.set(teaAvailable ? .51 : 1.18,1.038,teaAvailable ? -.404 : .26)
+      pine.visible=bulbs.visible=upperBulbs.visible=frosty.visible=blossom.visible=!!festival?.active
+      if(pine.visible)pine.hang(festival.hung,reduced?0:t)
+      cat.group.userData.festive=pine.visible
+      cat.group.userData.delivery=!!festival?.ready
+      const mail = festival?.ready || (stateRef.current.notebookUnread && !stateRef.current.notebookOpen && !focusing)
+      letter.visible = mail && !festival?.ready
+      const garden = floor === 'greenhouse'
+      const catPerch = garden ? upper.group : focusing || mail || (phase && isLampOn) ? deskGroup : windowPerch
       const catMoved = cat.group.parent !== catPerch
       if (catMoved) {
         catPerch.add(cat.group)
@@ -1882,14 +2009,23 @@ export default function StudyRoom3D({
         }
         renderer.shadowMap.needsUpdate = true
       }
-      if (floor !== 'greenhouse' || room.visible) cat.update(focusing, t, reduced, ease)
+      const walk = prowl(t, reduced || focusing || mail || view?.id === 'cat', garden ? 2.32 : .34, garden ? .32 : 0)
+      if (garden) {
+        cat.group.position.set(3.5 - walk.offset, .47 + walk.rise, 1.53 + Math.min(.51,walk.offset))
+        cat.group.rotation.y = walk.reverse ? 0 : Math.PI + .17
+      } else {
+        cat.group.rotation.y = walk.reverse ? Math.PI : 0
+        if (catPerch === deskGroup) cat.group.position.set(DESK_CAT_REST.x + walk.offset, DESK_CAT_REST.y + walk.rise, DESK_CAT_REST.z)
+        else cat.group.position.set(-.34 + walk.offset, -1.296 + walk.rise, .12)
+      }
+      cat.update(focusing || walk.asleep, t, reduced, ease, walk.stride)
       const deskTeaChanged = deskTea.visible !== teaAvailable
       if (deskTeaChanged) renderer.shadowMap.needsUpdate = true
       deskTea.visible = teaAvailable
-      mug.visible = mugHandle.visible = !teaAvailable
+      mug.visible = mugHandle.visible = !teaAvailable && !chocolate.visible
 
       // 1. 昼夜室外与室内全局光影过渡
-      const targetDaylight = phase ? { day: 0.95, dusk: 0.34, night: 0 }[phase] : THREE.MathUtils.clamp(score / 100, 0, 1)
+      const targetDaylight = phase ? stateRef.current.light * (1 - .21 * WEATHER[stateRef.current.weather].cover) : THREE.MathUtils.clamp(score / 100, 0, 1)
       deskDim += ((phase && isLampOn ? 1 : 0) - deskDim) * ease
       const roomLight = 1 - deskDim * .36
       const quietNight = phase === 'night' && isLampOn && (!floor || floor === 'study') && view?.id !== 'terrace' && !coast
@@ -1905,6 +2041,7 @@ export default function StudyRoom3D({
       if (terraceWeather) outdoor.update(reduced ? 0 : t, daylight, connected ? WEATHER[kind].cover : 0)
       scene.fog.color.lerpColors(nightFog, dawnFog, daylight)
       dirLight.color.lerpColors(nightDir, dawnDir, daylight)
+      dirLight.color.lerp(sunset, Math.max(0, 1 - Math.abs(daylight - .36) * 2.8))
       dirLight.intensity = (.87 + daylight * .94) * ambientLight
       hemiLight.color.lerpColors(nightHemiSky, dawnHemiSky, daylight)
       hemiLight.intensity = (.62 + daylight * .44) * ambientLight
@@ -1933,7 +2070,7 @@ export default function StudyRoom3D({
           }
         }
       }
-      weatherField?.update(kind, floor === 'house' || coast ? 'shore' : terraceWeather ? 'terrace' : null,
+      weatherField?.update(kind, floor === 'house' || coast ? 'shore' : terraceWeather ? 'terrace' : floor,
         t, daylight, reduced, scene.fog, dirLight, hemiLight)
       const facingHome = floor === 'house' || Boolean(coast)
       windowWash.visible = (facingHome || isLampOn) && daylight < .7 && !terraceWeather
@@ -1945,7 +2082,7 @@ export default function StudyRoom3D({
       }
       if (lagoon && (facingHome || lastCoastStage)) {
         const arrived = lagoon.arrived()
-        lagoon.update(Math.min(sinceFrame, .25), daylight, reduced, coast)
+        lagoon.update(sinceFrame, daylight, reduced, coast, pine.visible)
         if (coast === 'lagoon' && !arrived && lagoon.arrived()) setLanded(true)
         if (coast === 'from-jetty' && lagoon.atBench()) {
           coastFocus.current = 'lagoon-entry'
@@ -2013,6 +2150,7 @@ export default function StudyRoom3D({
       // 3. 黑胶唱片旋转 & 壁钟实时走时
       if (isVinylSpinning && !reduced) recordDisc.rotation.y -= delta * 1.5
       const wallTime = new Date()
+      updateCalendar(new Date(wallTime.getTime()+28800000).toISOString().slice(0,10))
       const sec = wallTime.getSeconds() + (reduced ? 0 : wallTime.getMilliseconds() / 1000)
       const min = wallTime.getMinutes() + sec / 60
       const hr = (wallTime.getHours() % 12) + min / 60
@@ -2137,14 +2275,19 @@ export default function StudyRoom3D({
         cameraNeedsFit || (view?.id === 'cat' && catMoved)) {
         const preset = view?.id ?? 'overview'
         const terrace = preset === 'terrace' && (!floor || floor === 'study') && !coast
-        outdoor.setVisible(terrace)
+        const overview = floor === 'house' && !coast && !breadNear
+        outdoor.setVisible(terrace, overview)
+        if (loft) {
+          loft.group.visible = loft.stairs.visible = overview
+          loft.entry.visible = overview || (floor==='greenhouse' && preset==='overview')
+        }
         if (!upper) model.visible = !terrace
         controls.minDistance = preset === 'cat' ? 1.18 : preset === 'planter' ? 1.45 : 4.2
         controls.maxPolarAngle = preset === 'skylight' ? Math.PI * .73 : Math.PI / 2.08
         if (floor === 'house' || coast) lagoon?.prepare()
         if (exterior) exterior.group.visible = floor === 'house' || Boolean(coast)
         controls.enabled = !coast && !breadNear
-        controls.maxDistance = floor === 'house' ? 58 : 35
+        controls.maxDistance = floor === 'house' ? 62 : 60
         controls.enablePan = floor !== 'house'
         controls.minPolarAngle = floor === 'house' ? .62 : Math.PI / 8
         if (floor === 'house') {
@@ -2155,7 +2298,7 @@ export default function StudyRoom3D({
         renderer.shadowMap.needsUpdate = true
         const newUnlock = activeUnlock.startTime !== lastUnlockTs
         lastView = view
-        if (floor !== lastFloor) changingFloor = lastFloor !== undefined
+        if (floor !== lastFloor) { outline.visible=false; setHoveredTip(null); changingFloor = lastFloor !== undefined }
         lastFloor = floor
         if (coast === 'walking' && coast !== lastCoastStage) walkElapsed = 0
         if (coast === 'homeward' && lastCoastStage !== 'walking' && lastCoastStage !== 'homeward') walkElapsed = 1
@@ -2243,7 +2386,7 @@ export default function StudyRoom3D({
         const fixedShot = (floor === 'greenhouse' && preset !== 'overview') || terrace || preset === 'showcase'
         const fitScale = floor === 'house' ? 1
           : fixedShot ? 1
-          : preset === 'overview' ? THREE.MathUtils.clamp(1.22 / camera.aspect, .94, 1.52)
+          : preset === 'overview' ? THREE.MathUtils.clamp(1.08 / camera.aspect, 1.07, 2.65)
           : THREE.MathUtils.clamp(1.15 / camera.aspect, 1, 1.35)
         if (!coast && !breadNear && !returningFromBread) desiredCamPos.sub(desiredTarget).multiplyScalar(fitScale).add(desiredTarget)
       }
@@ -2253,7 +2396,7 @@ export default function StudyRoom3D({
       }
       if (coast === 'walking' || coast === 'homeward') {
         const back = coast === 'homeward'
-        const step = Math.min(.25, sinceFrame) / (back ? 4.9 : 6)
+        const step = sinceFrame / (back ? 4.9 : 6)
         walkElapsed = reduced ? Number(!back) : THREE.MathUtils.clamp(walkElapsed + (back ? -step : step), 0, 1)
         const start = THREE.MathUtils.smoothstep(walkElapsed, 0, .23)
         const end = THREE.MathUtils.smoothstep(walkElapsed, .59, 1)
@@ -2315,6 +2458,13 @@ export default function StudyRoom3D({
       }
     }
 
+    photoRef.current = () => {
+      if (contextLost || !painted) return false
+      if (software) drawPaintedView()
+      else renderer.render(scene, camera)
+      void souvenir(renderer.domElement, stateRef.current.light < .5)
+      return true
+    }
     const updateLoop = () => {
       const shouldRender = inViewport && !document.hidden && !contextLost && !renderPaused.current
       if (shouldRender && !animFrame) {
@@ -2362,6 +2512,7 @@ export default function StudyRoom3D({
     updateLoop()
 
     return () => {
+      photoRef.current = null
       updateLoopRef.current = null
       destroyed = true
       cat.dispose()
@@ -2384,6 +2535,7 @@ export default function StudyRoom3D({
       }
       lagoonRef.current = null
       lagoon?.dispose()
+      loft?.dispose()
       exterior?.flowerPath.dispose()
       const resources = new Set()
       scene.traverse((object) => {
@@ -2413,7 +2565,7 @@ export default function StudyRoom3D({
         container.removeChild(renderer.domElement)
       }
     }
-  }, [sail, openBottleTide, changeCoastStage, enterObservatory, onCoastStage, openBreadWindow, uncoverBread, takeBread])
+  }, [photoRef, sail, openBottleTide, changeCoastStage, enterObservatory, onCoastStage, openBreadWindow, uncoverBread, takeBread])
 
   const coastAction = {
     walking: [Footprints, '直接到长椅', 'bench'],
@@ -2427,42 +2579,23 @@ export default function StudyRoom3D({
   return (
     <div className="study-model relative w-full h-full select-none"
       data-bread={atBreadWindow ? '' : undefined} data-camera={cameraView?.id}
-      onKeyDown={postcard || atBreadWindow || resting || inLagoon ? (event) => {
+      onKeyDown={ atBreadWindow || resting || inLagoon ? (event) => {
         if (event.key === 'Escape') {
           event.stopPropagation()
-          if (postcard) setPostcard(false)
-          else if (inLagoon) leaveLagoon()
+          if (inLagoon) leaveLagoon()
           else if (resting) backToShore()
           else backFromBreadWindow()
         }
       } : undefined}
       data-floor={coastStage ? 'house' : houseFloor} data-coast={coastStage}
       data-tide={observing ? (highTide ? 'high' : 'low') : undefined}
-      data-weather={outdoors ? weather : undefined} data-postcard={isShore && postcard || undefined} data-light={visualPhase ?? (goodScore < 40 ? 'night' : 'day')}>
-      <HarbourSky />
-      {isShore && <div className="coast-weather-sky" aria-hidden="true" />}
+      data-weather={houseFloor ? weather : undefined} data-light={visualPhase ?? (goodScore < 40 ? 'night' : 'day')}>
+      {backdrop === 'paper' ? <HarbourSky /> : <BaySky light={Math.round(light*60)/60} weather={weather}/>}
+      {houseFloor && <div className="coast-weather-sky" aria-hidden="true">
+        {!outdoors && (weather === 'snow' || weather === 'rain') && <div className="window-precipitation" />}
+      </div>}
       <div ref={containerRef} className="relative w-full h-full" role="region" aria-label={houseFloor ? '互动 3D 取寒小屋' : '互动 3D 书房'}
         data-webgl={modelReady ? 'ready' : undefined} />
-      {modelReady && outdoors && <label className="coast-weather-sign" title="每四小时随小屋换天，也可以暂时试一种">
-        <WeatherIcon aria-hidden="true" />
-        <span>{WEATHER[weather].name}</span><small>{localSky === 'auto' ? '小屋天气' : '本机预览'} ▾</small>
-        <select aria-label="小屋天气" value={localSky} onChange={event => setLocalSky(event.target.value)}>
-          <option value="auto">跟随小屋 · {WEATHER[sharedSky].name}</option>
-          {Object.entries(WEATHER).map(([key, { name }]) => <option key={key} value={key}>预览 · {name}</option>)}
-        </select>
-      </label>}
-      {modelReady && isShore && <div className="coast-light-tools">
-        <select aria-label="海边光线" value={coastLight} onChange={event => setCoastLight(event.target.value)}>
-          <option value="auto">随时间</option>
-          <option value="day">白天</option>
-          <option value="dusk">黄昏</option>
-          <option value="night">夜晚</option>
-        </select>
-        <button type="button" title="隐藏界面，轻点恢复" aria-label="隐藏界面" onClick={() => setPostcard(true)}>
-          <Camera size={17} aria-hidden="true" />
-        </button>
-      </div>}
-      {isShore && postcard && <button className="coast-restore" autoFocus aria-label="恢复界面" onClick={() => setPostcard(false)} />}
       {sceneUnavailable && (
         <div data-lamp-lit={studyPhase && deskLamp ? true : undefined} className="room-fallback absolute inset-0 grid place-items-center px-6 text-center text-sm text-[#F4DCC4]">
           3D 场景暂不可用，手账、专注与兑换仍可使用。

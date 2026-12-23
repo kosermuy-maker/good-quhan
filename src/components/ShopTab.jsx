@@ -17,7 +17,7 @@ const ITEM_ICONS = {
   badge: Sparkles,
 }
 
-export default function ShopTab({ frozen, points, shopItems, onRedeem, onGachaDraw, onGachaReveal }) {
+export default function ShopTab({ drawOnly, frozen, points, shopItems, onRedeem, onGachaDraw, onGachaReveal }) {
   const [confirmItem, setConfirmItem] = useState(null)
   const [redeeming, setRedeeming] = useState(false)
   const [gachaStage, setGachaStage] = useState('idle')
@@ -59,7 +59,7 @@ export default function ShopTab({ frozen, points, shopItems, onRedeem, onGachaDr
 
   return (
     <div className="space-y-5 pb-6">
-      {milkTea && (
+      {!drawOnly && milkTea && (
         <RewardTarget
           frozen={frozen} points={points}
           item={milkTea}
@@ -70,7 +70,7 @@ export default function ShopTab({ frozen, points, shopItems, onRedeem, onGachaDr
       )}
 
       {/* 黑金高定积分抽卡祈愿机 */}
-      <HoloCard tone="obsidian" className="p-5">
+      {drawOnly && <HoloCard tone="obsidian" className="p-5">
         <div className="flex items-start justify-between">
           <div>
             <p className="text-[10px] tracking-[0.24em] uppercase text-[#D6B07B]">STARLIGHT GACHA · 积分抽卡</p>
@@ -106,10 +106,10 @@ export default function ShopTab({ frozen, points, shopItems, onRedeem, onGachaDr
           <span>{Object.entries(GACHA_RARITY_PERCENT).map(([rarity, percent]) => `${rarity} ${percent}%`).join(' · ')}</span>
 
         </div>
-      </HoloCard>
+      </HoloCard>}
 
       {/* 直接兑换：3D 立体闪卡阁 */}
-      <div className="space-y-3.5">
+      <div hidden={drawOnly} className="space-y-3.5">
         <div className="flex items-end justify-between px-1">
           <div>
             <p className="text-[9px] tracking-[0.18em] uppercase text-[#A8A29E]">DIRECT EXCHANGE</p>

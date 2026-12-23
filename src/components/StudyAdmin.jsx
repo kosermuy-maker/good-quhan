@@ -13,7 +13,7 @@ const tabs = [['controls', '积分与礼券'], ['mail', '晚安信'], ['notes', 
 
 export default function StudyAdmin({ snapshot, dispatch, onLock, timeZone, loadOlderNotes, onNotebookView, requestVisit, requestGreenhouse }) {
   const [tab, setTab] = useState('controls')
-  const [visiting, setVisiting] = useState(false)
+  const [page, setPage] = useState(null)
   const [mode, setMode] = useState('fixed')
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState('')
@@ -31,22 +31,19 @@ export default function StudyAdmin({ snapshot, dispatch, onLock, timeZone, loadO
     setBusy(false)
   }
 
-  if (visiting) return <StudyVisit requestVisit={requestVisit} requestGreenhouse={requestGreenhouse} timeZone={timeZone}
-    onBack={() => { setVisiting(false); onNotebookView(tab === 'notes') }} />
-
-  return (
-    <main className="min-h-dvh bg-[#FAF4EB] px-4 py-8 text-[#30241F]">
-      <div className="mx-auto max-w-lg space-y-4">
-        <header className="flex items-center justify-between gap-4">
-          <div>
-            <h1 className="font-serif-cn text-2xl font-semibold">书房后台</h1>
-            <p className="mt-1 text-sm" aria-live="polite">书房余额 {snapshot.state.points} 分</p>
-          </div>
-          <button type="button" className="rounded-lg border border-[#DFCEB8] px-3 py-2 text-sm" onClick={onLock}>锁定后台</button>
-        </header>
-        <button type="button" className="w-full rounded-xl bg-[#624338] px-4 py-3 text-left font-serif-cn text-base font-semibold text-[#FFF4E5]"
-          onClick={() => { onNotebookView(false); setVisiting(true) }}>去她书房看看</button>
-        <nav aria-label="后台栏目" className="grid grid-cols-4 gap-1 rounded-xl border border-[#E7D8CC] bg-[#F6EBDF] p-1">
+  function openPage(id) {
+    setPage(id)
+    const next = id === 'notes' || id === 'mail' ? id : 'controls'
+    setTab(next)
+    setFeedback('')
+    onNotebookView(next === 'notes')
+  }
+  return <StudyVisit requestVisit={requestVisit} requestGreenhouse={requestGreenhouse} timeZone={timeZone}
+    snapshot={snapshot} onLock={onLock} page={page} setPage={openPage}>
+    {['guide','mail','notes'].includes(page) && <main>
+      <div className="space-y-4">
+        <p>书房余额 {snapshot.state.points} 分</p>
+        <nav aria-label="手册栏目" className="grid grid-cols-4 gap-1 rounded-xl border border-[#E7D8CC] bg-[#F6EBDF] p-1">
           {tabs.map(([id, label]) => (
             <button key={id} type="button" aria-pressed={tab === id} onClick={() => { setTab(id); setFeedback(''); onNotebookView(id === 'notes') }}
               className={`rounded-lg px-2 py-2 text-sm ${tab === id ? 'bg-white font-semibold text-[#40332D]' : 'text-[#71645D]'}`}>
@@ -130,6 +127,6 @@ export default function StudyAdmin({ snapshot, dispatch, onLock, timeZone, loadO
           </>
         )}
       </div>
-    </main>
-  )
+    </main>}
+  </StudyVisit>
 }

@@ -31,7 +31,7 @@ npm test
 
 ## 自动部署
 
-每次推送到 `main` 分支都会触发 `.github/workflows/deploy.yml` 自动构建并发布到 GitHub Pages。
+`main` 是 2.0 唯一开发主线。合入后由 [Ohio 工作流](.github/workflows/ohio.yml) 测试和构建，AWS 拉取校验通过的代码包。旧 Pages 和 Worker 不随主线更新。详见 [运维说明](ops/aws/README.md)。
 
 ## 双账号共享书房
 
@@ -73,7 +73,7 @@ npm run dev -- --host 127.0.0.1 --base /good-quhan/
 
 `npm run dev:worker` 会启动 Miniflare 的 Workers 运行时并应用 D1 表结构，数据库保存在 `.quhan/d1`。 `npm test` 使用各自独立的临时 D1 数据库，覆盖身份隔离、跨设备首次发券、领取并发和重启后的记录。
 
-### 部署 Cloudflare API 并接入 GitHub Pages
+### 旧站归档说明（2.0 发布时不要执行）
 
 1. 在 Cloudflare 的 **Workers & Pages** 页面确认账户使用 **Workers Free**，完成 `workers.dev` 子域设置。创建独立 D1 数据库，例如 `quhan-study`。测试与正式环境各用自己的 Worker、数据库和邀请摘要。参见 [Workers 价格](https://developers.cloudflare.com/workers/platform/pricing/) 和 [D1 价格](https://developers.cloudflare.com/d1/platform/pricing/)。
 2. 在 `server/` 目录中用 `npm exec -- cf auth login` 登录 CLI，或通过受控环境提供具有 Workers Scripts 和 D1 写权限的 API token。设置以下部署环境变量，再应用数据库迁移。`QUHAN_FRONTEND_ORIGIN` 使用精确的前端 origin，不带路径或尾斜杠。
