@@ -4,6 +4,7 @@ import {timingSafeEqual,verify,createPublicKey} from 'node:crypto'
 import {readFileSync,statSync,createReadStream} from 'node:fs'
 import {resolve,extname} from 'node:path'
 import worker from '../../server/worker.js'
+import {framePolicy} from './policy.mjs'
 
 const dir=process.env.CREDENTIALS_DIRECTORY
 const secret=name=>readFileSync(dir+'/'+name)
@@ -89,6 +90,7 @@ const server=createServer({key:secret(prefix+'key'),cert:secret(prefix+'cert'),r
     if(!['HEAD','GET'].includes(req.method))return fail(405)
     let name=decodeURIComponent(url.pathname)
     if(name.endsWith('/'))name+='index.html'
+    res.setHeader('X-Frame-Options',framePolicy(name))
     const path=resolve(web,'.'+name)
     if(!path.startsWith(web+'/')||!statSync(path,{throwIfNoEntry:false})?.isFile())return fail(404)
     res.setHeader('Content-Type',types[extname(path)]||'application/octet-stream')
