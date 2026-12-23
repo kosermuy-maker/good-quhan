@@ -5,7 +5,7 @@ export async function digest(value) {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-function token() {
+export function newStudyToken() {
   return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
     .replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 }
@@ -52,7 +52,7 @@ export function studyCredentials(db, invites, entryCodes) {
       return { status: 401, error: '此浏览器凭证与入口码不匹配。' }
     }
 
-    const session = token()
+    const session = newStudyToken()
     const statements = [
       db.prepare('DELETE FROM sessions WHERE expires<=?').bind(now),
       db.prepare('INSERT INTO sessions VALUES (?, ?, ?, ?)').bind(await digest(session), binding.role, binding.invite, now + 12 * 3_600_000),
@@ -60,7 +60,7 @@ export function studyCredentials(db, invites, entryCodes) {
     if (bindingHash) {
       statements.push(db.prepare('UPDATE bindings SET failures=0, lockedUntil=0 WHERE token=?').bind(bindingHash))
     } else {
-      device = token()
+      device = newStudyToken()
       statements.push(db.prepare('INSERT INTO bindings (token, role, invite) VALUES (?, ?, ?)')
         .bind(await digest(device), binding.role, binding.invite))
     }

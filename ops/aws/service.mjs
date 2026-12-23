@@ -1,10 +1,12 @@
 import {DatabaseSync} from 'node:sqlite'
 import {createServer} from 'node:https'
-import {timingSafeEqual,verify,createPublicKey} from 'node:crypto'
+import {timingSafeEqual} from 'node:crypto'
 import {readFileSync,statSync,createReadStream} from 'node:fs'
 import {resolve,extname} from 'node:path'
 import worker from '../../server/worker.js'
 import {framePolicy} from './policy.mjs'
+import {accessRoles,validAccessPins,verifyAccessIdentity,listenerEnvironment,workerHeaders} from './access.mjs'
+import {openAccessStore} from './access-store.mjs'
 
 const dir=process.env.CREDENTIALS_DIRECTORY
 const secret=name=>readFileSync(dir+'/'+name)
@@ -38,22 +40,9 @@ function batch(statements){
   }catch(e){db.exec('ROLLBACK');throw e}
 }
 const version=resolve('.').split('/').pop()
-function accessAllowed(token){
-  try{
-    const {issuer,audience,keys}=config.access
-    if(!issuer||!audience||!token)return false
-    const [h,p,s,...extra]=token.split('.')
-    if(extra.length||!s)return false
-    const header=JSON.parse(Buffer.from(h,'base64url'))
-    if(header.alg!=='RS256'||!header.kid)return false
-    const key=keys.find(k=>k.kid===header.kid&&k.kty==='RSA')
-    if(!key||!verify('RSA-SHA256',Buffer.from(h+'.'+p),createPublicKey({key,format:'jwk'}),Buffer.from(s,'base64url')))return false
-    const claims=JSON.parse(Buffer.from(p,'base64url'))
-    const now=Date.now()/1000
-    return claims.iss===issuer&&[claims.aud].flat().includes(audience)&&Number.isFinite(claims.exp)&&
-      claims.exp>now&&(claims.nbf===undefined||claims.nbf<=now)&&Boolean(claims.email)
-  }catch{return false}
-}
+const roomOrigin=process.env.ROOM_ORIGIN
+if(roomOrigin && (!roomOrigin.startsWith('https://') || new URL(roomOrigin).origin!==roomOrigin || roomOrigin===origin || !accessRoles(config.access) || !validAccessPins(config.QUHAN_OWNER_ENTRY_CODE,config.QUHAN_ADMIN_ENTRY_CODE))) throw Error('Invalid room Access configuration')
+const accessStore=roomOrigin ? openAccessStore(process.env.STATE_DIRECTORY+'/access.sqlite') : undefined
 const web=resolve('dist')
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.glb':'model/gltf-binary','.woff2':'font/woff2','.json':'application/json','.mp3':'audio/mpeg','.ico':'image/x-icon'}
 function listen(origin,port,prefix=''){
@@ -70,8 +59,10 @@ const server=createServer({key:secret(prefix+'key'),cert:secret(prefix+'cert'),r
     if(!req.url.startsWith('/')||req.url.startsWith('//'))return fail(400)
     const url=new URL(req.url,origin)
     if(url.origin!==origin)return fail(400)
-    if(url.pathname==='/api/health')res.setHeader('X-Quhan-Version',version)
-    if(prefix && url.pathname!=='/api/health' && !accessAllowed(req.headers['cf-access-jwt-assertion']))return fail(403)
+    const isHealth=url.pathname==='/api/health' && req.method==='GET'
+    if(isHealth)res.setHeader('X-Quhan-Version',version)
+    const identity=prefix && !isHealth ? verifyAccessIdentity(req.headers['cf-access-jwt-assertion'],config.access) : undefined
+    if(prefix && !isHealth && !identity)return fail(403)
     if(url.pathname.startsWith('/api/')){
       if(!['POST','GET','OPTIONS'].includes(req.method))return fail(405)
       const parts=[]
@@ -81,8 +72,8 @@ const server=createServer({key:secret(prefix+'key'),cert:secret(prefix+'cert'),r
         if(size>(url.pathname==='/api/winter'?192:16)*1024)return fail(413)
         parts.push(part)
       }
-      const request=new Request(origin+url.pathname.slice(4)+url.search,{method:req.method,headers:req.headers,body:req.method==='POST'?Buffer.concat(parts):undefined})
-      const response=await worker.fetch(request,env)
+      const request=new Request(origin+url.pathname.slice(4)+url.search,{method:req.method,headers:workerHeaders(req.headers),body:req.method==='POST'?Buffer.concat(parts):undefined})
+      const response=await worker.fetch(request,listenerEnvironment(env,Boolean(prefix),identity,accessStore))
       res.writeHead(response.status,Object.fromEntries(response.headers))
       res.end(Buffer.from(await response.arrayBuffer()))
       return
@@ -104,9 +95,10 @@ return server
 const servers=[listen(origin,port)]
 // Only the local connector may reach this socket. It must validate the Access JWT
 // against the configured team and audience before forwarding a request.
-if(process.env.ROOM_ORIGIN)servers.push(listen(process.env.ROOM_ORIGIN,19444,'room-'))
+if(roomOrigin)servers.push(listen(roomOrigin,Number(process.env.ROOM_PORT||19444),'room-'))
 process.on('SIGTERM',async()=>{
   await Promise.all(servers.map(server=>new Promise(done=>server.close(done))))
+  accessStore?.close()
   db.close()
   process.exit(0)
 })

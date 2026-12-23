@@ -1,4 +1,5 @@
 import { studyView } from './admin-view.js'
+import { accessCredentials } from './access-credentials.js'
 import { digest, studyCredentials } from './credentials.js'
 import { studyDatabase } from './database.js'
 import { studyGreenhouse } from './greenhouse.js'
@@ -53,7 +54,11 @@ export default {
     const supportsFocusPause = url.searchParams.get('focus') === '2'
     const invites = { owner: env.QUHAN_OWNER_INVITE_SHA256, admin: env.QUHAN_ADMIN_INVITE_SHA256 }
     const entryCodes = { owner: env.QUHAN_OWNER_ENTRY_CODE, admin: env.QUHAN_ADMIN_ENTRY_CODE }
-    const credentials = studyCredentials(env.STUDY_DB, invites, entryCodes)
+    const accessMode = Boolean(env.QUHAN_ACCESS_STORE)
+    // Any listener configured for Access must fail closed, even on an incomplete internal context.
+    if (accessMode && !env.QUHAN_VERIFIED_ACCESS && route !== 'GET /health') return reply({status:403,error:'未验证的访问身份。'})
+    const credentials = accessMode && env.QUHAN_VERIFIED_ACCESS
+      ? accessCredentials(env,entryCodes,headers) : studyCredentials(env.STUDY_DB, invites, entryCodes)
     const database = studyDatabase(env.STUDY_DB, timeZone)
     const visits = studyVisits(env.STUDY_DB)
     const greenhouse = studyGreenhouse(env.STUDY_DB)
@@ -84,6 +89,11 @@ export default {
           env.STUDY_DB.prepare('SELECT 1 FROM greenhouse_wind_chime LIMIT 1'),
         ])
         return reply({ ready: true })
+      }
+      if (route === 'GET /identity') return reply(accessMode ? {mode:'access',role:env.QUHAN_VERIFIED_ACCESS.role} : {mode:'invite'})
+      if (accessMode && route === 'POST /lock') {
+        await credentials.lock(req.headers.get('authorization')?.match(/^Bearer ([\w-]{43})$/)?.[1])
+        return reply({locked:true})
       }
       if (route === 'POST /unlock') {
         const login = await credentials.unlock(await readBody(req))
