@@ -2,7 +2,7 @@ import { validLetter, winterAction } from './winter.js'
 import { season } from '../src/game/winter.js'
 import { heldPoints, availablePoints, ownVoucher } from '../src/utils/frost.js'
 import { GAME_FUND_ITEM_ID, currentShopPrices } from '../src/data/presets.js'
-import { FULL_BLOOM } from '../src/data/greenhouse.js'
+import { bloomReady } from './garden.js'
 import { WEEKLY_FINDINGS } from '../src/data/roomRewards.js'
 import { isFocusPaused } from '../src/utils/focusTimer.js'
 import { applyJournalAction, createStarterJournal } from '../src/utils/journal.js'
@@ -297,8 +297,7 @@ export function studyDatabase(db, timeZone) {
       const [room, receipt, bloom] = await db.batch([
         selectRoom(),
         db.prepare('SELECT payload, result FROM requests WHERE role=? AND id=?').bind(role, requestId),
-        ...(type === 'drawBloomMoon' ? [db.prepare(`SELECT EXISTS (SELECT 1 FROM greenhouse_plant WHERE id=1)
-          AND (SELECT COUNT(*) FROM greenhouse_care)>=? AS ready`).bind(FULL_BLOOM)] : []),
+        ...(type === 'drawBloomMoon' ? [db.prepare(`SELECT ${bloomReady} AS ready`)] : []),
       ])
       const row = room.results[0]
       const current = { ...JSON.parse(row.data), revision: row.revision }

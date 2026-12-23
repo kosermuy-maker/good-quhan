@@ -46,7 +46,8 @@ export function createWindowsillFlowerPath(walk, sandY) {
     return bed
   })
 
-  function setBloom(species) {
+  function setBloom(key, variant = 0) {
+    const species = key && key + ':' + variant
     currentSpecies = species
     for (const [key, flowers] of bloomGroups) {
       if (flowers) flowers.forEach((flower) => { flower.visible = key === species })
@@ -54,7 +55,7 @@ export function createWindowsillFlowerPath(walk, sandY) {
     if (!species || bloomGroups.has(species)) return
 
     bloomGroups.set(species, null)
-    void loadBloom(species).then((model) => {
+    void loadBloom(key, variant).then((model) => {
       if (!model) return
       if (disposed) {
         model.traverse((node) => {

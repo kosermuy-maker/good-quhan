@@ -9,6 +9,101 @@ import { GACHA_COST } from '../src/data/presets.js'
 import { studyWeek } from '../src/utils/studyClock.js'
 import { runLocalWorker } from '../server/local-runtime.js'
 
+test('legacy flower enters the album without erasing care, frozen points or the moon gift',async t=>{
+  const {database,unlock,request,action}=await start(t)
+  const owner=(await unlock('owner')).session
+  const admin=(await unlock('admin')).session
+  const db=await database()
+  await action(admin,{type:'adjustPoints',delta:90,reason:'旧花园'})
+  await action(admin,{type:'setPointsFrozen',frozen:true})
+  const study=()=>request('/study',{session:owner})
+  const before=(await study()).state
+  const api=body=>request('/greenhouse',{session:owner,body})
+  await db.prepare("INSERT INTO greenhouse_plant VALUES(1,'hyacinth',1)").run()
+  for(let i=1;i<=13;i++) await db.prepare("INSERT INTO greenhouse_care VALUES(?,'owner',?)").bind('old'+i,i).run()
+  const inventory=await api({type:'claimSeed'})
+  assert.equal(inventory.care.length,13)
+  assert.equal((await api({type:'sow',seed:inventory.oldest})).status,409)
+  const harvest={type:'harvest',id:'legacy'}
+  assert.equal((await api(harvest)).status,409)
+  await api({type:'water',id:'legacy'})
+  const results=await Promise.all([api(harvest),api(harvest)])
+  assert.equal(results.filter(r=>r.status===200).length,1)
+  const garden=await api()
+  assert.equal(garden.bloomGift,'ready')
+  assert.equal(garden.album[0].species,'hyacinth')
+  assert.equal(garden.album[0].points,1)
+  assert.equal(garden.plant,null)
+  assert.equal((await db.prepare('select count(*) as n from greenhouse_care').first()).n,14)
+  const after=(await study()).state
+  assert.equal(after.points,before.points+1)
+  assert.equal(after.heldPoints,before.heldPoints)
+  assert.deepEqual(after.shopItems,before.shopItems)
+  assert.equal((await api({type:'sow',seed:inventory.oldest})).plant.species,'mystery')
+  assert.equal((await api(harvest)).status,409)
+})
+
+test('moon garden persists through midnight, races, harvest retries and daily cap', async t=>{
+  const {unlock,request,database,restart}=await start(t)
+  const a=(await unlock('owner')).session, b=(await unlock('owner')).session
+  const visitor=(await unlock('admin')).session
+  const api=(session,body)=>request('/greenhouse',{session,body})
+  const before=(await request('/study',{session:a})).state.points
+  const db=await database()
+  const {studyGreenhouse}=await import('../server/greenhouse.js')
+  const {pickSeed}=await import('../server/garden.js')
+  const {FLOWERS,flowerStage}=await import('../src/data/greenhouse.js')
+  assert.deepEqual([0,69,70,94,95,99].map(n=>FLOWERS[pickSeed(n,0)].points),[1,1,2,2,3,3])
+  for(const type of ['claimSeed','sow','water','harvest'])
+    assert.equal((await api(visitor,{type,id:'forged'})).status,403)
+  const midnight=Math.floor((Date.now()+8*3600000)/86400000)*86400000-8*3600000
+  let time=midnight-30*86400000-1
+  const garden=studyGreenhouse(db,()=>time)
+  const run=(body,session=a)=>garden.update('owner',body,digest(session))
+  await Promise.all([a,b,a].map(token=>run({type:'claimSeed'},token)))
+  const inventory=await garden.snapshot('owner')
+  assert.equal(inventory.stock,1)
+  const {plant}=await run({type:'sow',seed:inventory.oldest})
+  assert.equal(plant.species,'mystery')
+  const id=plant.id
+  time+=2
+  const tomorrow=await run({type:'claimSeed'})
+  assert.notEqual(tomorrow.today,inventory.today)
+  assert.equal(tomorrow.stock,1)
+  assert.equal((await run({type:'sow',seed:tomorrow.oldest})).status,409)
+  assert.equal((await api(visitor,{type:'water',id})).status,403)
+  assert.equal((await api(a,{type:'harvest',id})).status,409)
+  const stages=new Set([0])
+  for(let i=1;i<=plant.goal;i++){
+    time+=86400000*(i===2?8:1)
+    await Promise.all([a,b].map(token=>run({type:'water',id},token)))
+    const next=await garden.snapshot('owner')
+    assert.equal(next.care.length,i)
+    assert.equal(next.plant.species==='mystery',i<plant.goal-1)
+    stages.add(flowerStage(i,plant.goal).level)
+  }
+  assert.equal(stages.size,5)
+  const mature=await api(visitor)
+  assert.ok(mature.plant.bloomedAt)
+  const points=FLOWERS[mature.plant.species].points
+  const harvest={type:'harvest',id,note:'第一朵',points:500}
+  assert.equal((await api(visitor,harvest)).status,403)
+  const responses=await Promise.all([a,b,b,a].map(token=>api(token,harvest)))
+  assert.equal(responses.filter(r=>r.status===200).length,1)
+  assert.equal((await request('/study',{session:a})).state.points,before+points)
+  for(const key of ['second','third']){
+    await db.prepare("INSERT INTO garden_seeds(id,species,variant,goal,planted,bloomed) VALUES(?,'moon',1,8,1,2)").bind(key).run()
+    assert.equal((await api(a,{type:'harvest',id:key})).status,200)
+  }
+  await restart()
+  const album=await api(b)
+  assert.equal(album.plant,null)
+  assert.equal(album.album.length,3)
+  assert.equal(album.earned,3)
+  assert.equal(album.album[2].note,'第一朵')
+  assert.equal((await api(b,harvest)).status,409)
+  assert.equal((await request('/study',{session:b})).state.points,before+3)
+})
 const origin = 'https://study.example.test'
 const digest = (value) => createHash('sha256').update(value).digest('hex')
 const makeInvite = () => randomBytes(32).toString('base64url')
@@ -736,9 +831,11 @@ test('greenhouse syncs once-per-role Beijing care and leaves a legacy journal in
   assert.deepEqual((await greenhouse(admin.session, { type: 'water' })).care, [])
   assert.equal((await greenhouse(admin.session, { type: 'plant', species: 'daisy' })).status, 403)
   assert.equal((await greenhouse(owner.session, { type: 'plant', species: 'other' })).status, 400)
-  const plant = await greenhouse(owner.session, { type: 'plant', species: 'hyacinth' })
+  await db.prepare("INSERT INTO greenhouse_plant VALUES(1,'hyacinth',?)").bind(Date.now()).run()
+  const plant = await greenhouse(owner.session)
   assert.equal(plant.plant.species, 'hyacinth')
-  assert.deepEqual((await greenhouse(secondOwner.session, { type: 'plant', species: 'daisy' })).plant, plant.plant)
+  assert.equal((await greenhouse(secondOwner.session, { type: 'plant', species: 'daisy' })).status,400)
+  assert.deepEqual((await greenhouse(secondOwner.session)).plant, plant.plant)
   await Promise.all([owner.session, secondOwner.session, admin.session, admin.session].map((session) =>
     greenhouse(session, { type: 'water' }),
   ))
@@ -778,7 +875,7 @@ test('one bloom gift survives a full weekly allowance and commits with the exist
   assert.equal((await greenhouse(owner.session)).bloomGift, 'pending')
   assert.equal((await action(owner.session, draw)).status, 409)
   assert.equal((await action(admin.session, draw)).status, 403)
-  await greenhouse(owner.session, { type: 'plant', species: 'daisy' })
+  await db.prepare("INSERT INTO greenhouse_plant VALUES(1,'daisy',?)").bind(Date.now()).run()
   await action(admin.session, { type: 'adjustPoints', delta: 125, reason: '花开测试' })
   const room = JSON.parse((await db.prepare('SELECT data FROM journal WHERE id=1').first()).data)
   room.state.roomRewards = { ...room.state.roomRewards, free: 2, days: 29 }
@@ -827,7 +924,7 @@ test('both devices see one preset flower mark per role without changing care or 
   const mark = (session, value, role) => greenhouse(session, { type: 'markFlower', mark: value, role })
   assert.equal((await mark(undefined, 'star')).status, 401)
   assert.equal((await mark(owner.session, 'star')).status, 409)
-  await greenhouse(owner.session, { type: 'plant', species: 'hyacinth' })
+  await (await database()).prepare("INSERT INTO greenhouse_plant VALUES(1,'hyacinth',?)").bind(Date.now()).run()
   assert.equal((await mark(admin.session, 'a message instead of a mark')).status, 400)
   const db = await database()
   const journal = () => db.prepare('SELECT revision,data FROM journal WHERE id=1').first()

@@ -80,6 +80,7 @@ export default {
           env.STUDY_DB.prepare('SELECT 1 FROM study_visits LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM study_visit_cup LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM study_visit_effects LIMIT 1'),
+          env.STUDY_DB.prepare('SELECT 1 FROM garden_seeds LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM greenhouse_plant LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM greenhouse_care LIMIT 1'),
           env.STUDY_DB.prepare('SELECT 1 FROM greenhouse_window LIMIT 1'),

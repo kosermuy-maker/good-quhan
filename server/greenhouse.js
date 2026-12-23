@@ -1,4 +1,5 @@
-import { FLOWERS, FLOWER_MARKS, FULL_BLOOM } from '../src/data/greenhouse.js'
+import { gardenQueries, gardenView, tendGarden } from './garden.js'
+import { FLOWER_MARKS, FULL_BLOOM } from '../src/data/greenhouse.js'
 import { applyGreenhouseGame, greenhouseGameQueries, greenhouseGameState } from './greenhouse-games.js'
 import { STUDY_ZONE } from '../src/utils/studyClock.js'
 import { getTodayStr } from '../src/utils/storage.js'
@@ -10,7 +11,9 @@ const activeSession = 'EXISTS (SELECT 1 FROM sessions WHERE token=? AND role=? A
 
 export function studyGreenhouse(db, clock = Date.now) {
   async function snapshot(role) {
-    const [plants, care, marks, gift, chime, ...games] = await db.batch([
+    const today = getTodayStr(new Date(clock()), STUDY_ZONE)
+    const [active, inventory, claimed, archive, plants, care, marks, gift, chime, ...games] = await db.batch([
+      ...gardenQueries(db,today),
       db.prepare('SELECT species, planted_at AS plantedAt FROM greenhouse_plant WHERE id=1'),
       db.prepare('SELECT day, role, watered_at AS wateredAt FROM greenhouse_care ORDER BY watered_at DESC, role'),
       db.prepare('SELECT role, mark FROM greenhouse_flower_marks'),
@@ -18,16 +21,15 @@ export function studyGreenhouse(db, clock = Date.now) {
       db.prepare("SELECT chime_id AS id FROM greenhouse_wind_chime WHERE room=1 AND heard_at IS NULL AND ?='owner'").bind(role ?? null),
       ...greenhouseGameQueries(db),
     ])
-    const plant = plants.results[0] ?? null
+    const garden = gardenView([active,inventory,claimed,archive], plants.results[0], care.results, today)
     return {
-      plant,
-      care: care.results,
+      ...garden,
       marks: Object.fromEntries(marks.results.map(({ role, mark }) => [role, mark])),
       ...(role === 'owner' && { bloomGift: gift.results[0]?.used ? 'used'
-        : plant && care.results.length >= FULL_BLOOM ? 'ready' : 'pending' }),
+        : garden.album.length || garden.plant?.bloomedAt ? 'ready' : 'pending' }),
       chime: chime.results[0] ?? null,
       games: greenhouseGameState(games),
-      today: getTodayStr(new Date(clock()), STUDY_ZONE),
+      today,
     }
   }
 
@@ -36,24 +38,26 @@ export function studyGreenhouse(db, clock = Date.now) {
     const session = [sessionHash, role, now]
     if (action.type === 'plant') {
       if (role !== 'owner') return { status: 403, error: '由书房主人选种。' }
-      if (typeof action.species !== 'string' || !Object.hasOwn(FLOWERS, action.species)) {
-        return { status: 400, error: '请选择一种花。' }
-      }
-      await db.prepare(`INSERT OR IGNORE INTO greenhouse_plant (id, species, planted_at)
-        SELECT 1, ?, ? WHERE ${activeSession}`).bind(action.species, now, ...session).run()
+      return { status: 400, error: '请领取神秘种子。' }
+    } else if (['claimSeed','sow','harvest'].includes(action.type) || (action.type==='water' && action.id && action.id!=='legacy')) {
+      const error = await tendGarden(db,role,action,sessionHash,now,getTodayStr(new Date(now),STUDY_ZONE))
+      if (error) return error
     } else if (action.type === 'water') {
       const day = getTodayStr(new Date(now), STUDY_ZONE)
+      if (role !== 'owner' && await db.prepare('SELECT 1 FROM garden_seeds WHERE planted IS NOT NULL AND harvested IS NULL').first())
+        return {status:403,error:'请让主人浇水。'}
       // The cap and unique role/day key apply in the same atomic statement.
       await db.prepare(`INSERT OR IGNORE INTO greenhouse_care (day, role, watered_at)
         SELECT ?, ?, ? WHERE ${activeSession}
         AND EXISTS (SELECT 1 FROM greenhouse_plant WHERE id=1)
+        AND NOT EXISTS (SELECT 1 FROM garden_seeds WHERE id='legacy')
         AND (SELECT COUNT(*) FROM greenhouse_care)<?`).bind(day, role, now, ...session, FULL_BLOOM).run()
     } else if (action.type === 'markFlower') {
       if (typeof action.mark !== 'string' || !Object.hasOwn(FLOWER_MARKS, action.mark)) {
         return { status: 400, error: '请选择月亮、星星或雨滴。' }
       }
       const write = await db.prepare(`INSERT INTO greenhouse_flower_marks (role, mark)
-        SELECT ?, ? WHERE EXISTS (SELECT 1 FROM greenhouse_plant WHERE id=1) AND ${activeSession}
+        SELECT ?, ? WHERE (EXISTS (SELECT 1 FROM greenhouse_plant WHERE id=1) OR EXISTS (SELECT 1 FROM garden_seeds WHERE planted IS NOT NULL AND harvested IS NULL)) AND ${activeSession}
         ON CONFLICT(role) DO UPDATE SET mark=excluded.mark`).bind(role, action.mark, ...session).run()
       if (!write.meta.changes) return { status: 409, error: '种下花以后就能留下花签。' }
     } else if (action.type === 'ringChime') {

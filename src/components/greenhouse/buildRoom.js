@@ -5,7 +5,8 @@ import { STUDY_STAIR } from '../../data/studyStair'
 import { createWindowTideBottle } from './windowTideBottle'
 import { leafGeometry, weaveThrow } from './fabrics'
 import { batchPaint } from '../room3d/craft'
-import { loadBloom } from './bloomModels'
+import { moonFlower } from './moonFlower'
+import { FLOWERS } from '../../data/greenhouse'
 
 const planterSoilHeight = .448
 
@@ -507,9 +508,8 @@ export function buildRoom({ connected = false } = {}) {
   }
   const plant = new T.Group()
   mainPlanter.add(plant)
-  let disposed = false
-  let activePlant
-  const blooms = new Map()
+  let activePlant, started
+  plant.position.y = planterSoilHeight
   if (connected) {
     const sofaHitbox = new T.Mesh(new T.BoxGeometry(2.68, 1.24, 1.27), new T.MeshBasicMaterial({ visible: false }))
     sofaHitbox.position.y = .66
@@ -593,82 +593,42 @@ export function buildRoom({ connected = false } = {}) {
     new T.MeshBasicMaterial({ visible: false }), .08, -.30, 0, windChime)
   chimeHitbox.castShadow = chimeHitbox.receiveShadow = false
 
-  function setPlant(species, level, wet = false) {
+  function clearPlant() {
+    for (const mesh of plant.children) {
+      mesh.geometry.dispose()
+      mesh.material.dispose()
+    }
+    plant.clear()
+  }
+
+  function setPlant(species, level, wet = false, variant = 0) {
     tag.visible = Boolean(species)
     damp.visible = Boolean(species && wet)
-    blossom.color.setHex(species === 'hyacinth' ? 0xc7aef0 : 0xfff0ce)
-    if (activePlant?.species === species && activePlant?.level === level) return
-    activePlant = { species, level }
-    plant.clear()
-    if (!species || !level) return
-    if (level === 4) {
-      const selection = activePlant
-      if (!blooms.has(species)) {
-        blooms.set(species, loadBloom(species)
-          .then((scene) => {
-            if (!scene) return null
-            scene.name = `greenhouse-bloom-${species}`
-            scene.position.y = planterSoilHeight
-            scene.traverse((node) => {
-              if (!node.isMesh) return
-              node.castShadow = true
-              node.receiveShadow = true
-            })
-            return scene
-          }).catch((error) => {
-            blooms.delete(species)
-            if (!disposed) console.warn('Could not load greenhouse flower', error)
-            return null
-          }))
-      }
-      void blooms.get(species).then((scene) => {
-        if (disposed || activePlant !== selection || !scene) return
-        plant.clear()
-        plant.add(scene)
-      })
-    }
+    blossom.color.set(FLOWERS[species]?.colors[variant] ?? '#fff0ce')
+    const selection = [species,level,variant].join(':')
+    if (selection === activePlant) return
+    activePlant = selection
+    clearPlant()
+    if (!species) return
+    const model = moonFlower(species,level,variant,true)
+    model.scale.setScalar(level >= 3 ? .77 : 1)
+    plant.add(model)
+    started = performance.now()
+  }
 
-    // Keep a bud visible while the bloom asset downloads.
-    level = Math.min(level, 3)
-    const stems = [0, 2, 4, 6][level]
-    for (let i = 0; i < stems; i++) {
-      const angle = i * 2.399
-      const spread = .075 + i * .031
-      const x = Math.cos(angle) * spread
-      const z = Math.sin(angle) * spread
-      const h = .23 + level * .125 + random(i + 25) * .28
-      const tip = [x * 1.45, .44 + h, z * 1.45]
-      const base = [x * .66, .42, z * .66]
-      bar(base, tip, .019, 'darkLeaf', plant)
-      for (const side of [-1,1]) {
-        const t = side < 0 ? .26 : .47
-        const origin = base.map((v,j) => T.MathUtils.lerp(v,tip[j],t))
-        const length = .128 + level * .021
-        const blade = leaf(...origin, length, -side * .72, side < 0 ? 'leafBright' : 'leaf', plant)
-        blade.rotation.y = (i % 3 - 1) * .63
-        // Seat the cupped blade's base on the stalk.
-        blade.position.sub(new T.Vector3(0,-length,.19 * length).applyEuler(blade.rotation))
-      }
-      if (level < 3) {
-        const shoot = leaf(...tip, .098, .12, 'mint', plant)
-        shoot.position.y += .073
-      }
-      if (level === 3) {
-        ball(...tip, .078, .106, .08, species === 'daisy' ? 'cream' : 0xa38acb, plant)
-      }
-    }
+  function grow(reduced) {
+    if (!plant.children.length) return
+    const age = reduced ? 1 : Math.min(1,(performance.now()-started)/1450)
+    const lift = 1-(1-age)**3
+    const spread = age*age*(3-2*age)
+    const petals = plant.children[0].morphTargetInfluences
+    if (petals) petals[0] = 1-spread
+    plant.scale.set(.64+.36*spread,.65+.35*lift,.64+.36*spread)
+    plant.rotation.y = -.18*(1-lift)
   }
 
   function dispose() {
-    disposed = true
-    plant.clear()
-    for (const bloom of blooms.values()) void bloom.then((scene) => {
-      scene?.traverse((node) => {
-        if (!node.isMesh) return
-        node.geometry.dispose()
-        node.material.dispose()
-      })
-    })
+    clearPlant()
     const usedGeometry = new Set(geometries.values())
     const usedMaterials = new Set(materials.values())
     group.traverse((node) => {
@@ -684,7 +644,7 @@ export function buildRoom({ connected = false } = {}) {
     label.map.dispose()
   }
 
-  return { group, sofa, planterTarget, setPlant, dispose, roundWindow, luminous, windChime, chimePivot, chimeStar, chimeHitbox, tideBottle }
+  return { group, sofa, planterTarget, setPlant, grow, dispose, roundWindow, luminous, windChime, chimePivot, chimeStar, chimeHitbox, tideBottle }
 }
 
 // Keep the grain, bevels and real light, but mix the four ink washes into

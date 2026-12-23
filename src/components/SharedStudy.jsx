@@ -57,6 +57,9 @@ function StudySession({ login, onEnd, onLock }) {
   const requestGreenhouse = useCallback(async (body) => {
     const data = await studyRequest('/greenhouse', { session, body })
     accept(data)
+    if (body?.type === 'harvest' && !data.error) {
+      accept(await studyRequest('/study?focus=2', { session }))
+    }
     return data
   }, [session, accept])
   const visitSignals = useVisitSignals(requestVisit, role === 'owner')

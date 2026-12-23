@@ -2109,10 +2109,11 @@ function HouseScene({
       }
       if (upper && plant !== lastPlant) {
         lastPlant = plant
-        upper.setPlant(plant?.species, plant?.level ?? 0, plant?.wet)
-        exterior.flowerPath.setBloom(plant?.level === 4 ? plant.species : null)
+        upper.setPlant(plant?.species, plant?.level ?? 0, plant?.wet, plant?.variant)
+        exterior.flowerPath.setBloom(plant?.level === 4 ? plant.species : null, plant?.variant)
         renderer.shadowMap.needsUpdate = true
       }
+      upper?.grow(reduced)
 
       // 2. 室内三大交互灯源平滑过渡
       const targetDeskLamp = !phase && isLampOn ? (focusing ? 4.8 : 3.5) : 0.0

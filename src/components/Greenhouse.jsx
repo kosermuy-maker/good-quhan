@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { Armchair, Bell, CloudRain, Droplet, Droplets, Gift, Leaf, Moon, Sprout, Star } from 'lucide-react'
-import { FLOWERS, FLOWER_MARKS, FULL_BLOOM, flowerStage } from '../data/greenhouse'
+import { Armchair, Bell, CloudRain, Droplet, Gift, Moon, Sprout, Star } from 'lucide-react'
+import { FLOWERS, FLOWER_MARKS, flowerStage } from '../data/greenhouse'
 import { STUDY_ZONE } from '../utils/studyClock'
 import { playWindChime } from './greenhouse/chime'
 import { startRain } from './greenhouse/rain'
 import GreenhouseGames from './greenhouse/GreenhouseGames'
 import MoonPuzzle from './MoonPuzzle'
 import './Greenhouse.css'
+import MoonGarden from './greenhouse/MoonGarden'
 
 const dayLabel = new Intl.DateTimeFormat('zh-CN', { timeZone: STUDY_ZONE, month: 'long', day: 'numeric' })
 const markIcons = { moon: Moon, star: Star, rain: Droplet }
@@ -14,7 +15,6 @@ const flowerRoles = [['owner', '书房主人'], ['admin', '来访者']]
 
 export default function Greenhouse({ role, request, active, onPlant, view, onSeat, onPlanter, rewards, dispatch, chimeButtonRef, onChime }) {
   const [room, setRoom] = useState(null)
-  const [choice, setChoice] = useState('daisy')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [loadError, setLoadError] = useState('')
@@ -89,7 +89,11 @@ export default function Greenhouse({ role, request, active, onPlant, view, onSea
     }
     setLoadError('')
     setRoom(data)
-    setNotice(action.type === 'plant' ? '种下了，等第一点新绿。' : action.type === 'water' ? '今天的水已经浇下。' : '')
+    const kept=data.album?.find(f=>f.id===action.id)
+    const first=kept && !room.album.some(f=>f.species===kept.species)
+    setNotice(action.type==='harvest' && kept ? (first?'✦ 新徽章 · ':'已入册 · ')+FLOWERS[kept.species].name+'  +'+kept.points+' 分'
+      : action.type==='sow' ? '种下了，等第一点新绿。' : action.type==='water' ?
+        data.plant?.bloomedAt ? '✦ '+FLOWERS[data.plant.species].name+' 开花了！' : '今天的水已经浇下。' : '')
     return true
   }
 
@@ -145,10 +149,9 @@ export default function Greenhouse({ role, request, active, onPlant, view, onSea
     }
   }
 
-  const flower = room?.plant && FLOWERS[room.plant.species]
   const count = room?.care.length ?? 0
-  const stage = flowerStage(count)
-  const caredToday = room?.care.some((entry) => entry.day === room.today && entry.role === role)
+  const stage = flowerStage(count,room?.plant?.goal)
+  const variant = room?.plant?.variant
   const marks = room?.marks ?? {}
   const signLit = Boolean(marks.owner && marks.admin)
   const bloomGift = rewards?.bloomGiftUsed ? 'used' : room?.bloomGift
@@ -156,8 +159,8 @@ export default function Greenhouse({ role, request, active, onPlant, view, onSea
   const species = room?.plant?.species
   const wet = Boolean(room?.care.some(entry => entry.day === room.today))
   useEffect(() => {
-    onPlant({ species, level: stage.level, wet })
-  }, [onPlant, species, stage.level, wet])
+    onPlant({ species, variant, level: stage.level, wet })
+  }, [onPlant, species, variant, stage.level, wet])
 
   if (!active) return null
   const seated = view === 'skylight'
@@ -176,6 +179,8 @@ export default function Greenhouse({ role, request, active, onPlant, view, onSea
           <CloudRain aria-hidden="true" size={16} /> {rain ? '关闭雨声' : '播放轻雨'}
         </button>
       </div>
+      {loadError ? <p role="status">{loadError}</p> : !room ? <p role="status">正在同步花盆…</p> :
+        <MoonGarden {...{room,stage,role,busy,tend,notice}}/>}
       {chimeAvailable && <section className="greenhouse-wind-chime" aria-labelledby="greenhouse-chime-title" data-unread={Boolean(chimeId)}>
         <div>
           <h3 id="greenhouse-chime-title"><Bell size={15} aria-hidden="true" /> 风铃留响</h3>
@@ -188,21 +193,7 @@ export default function Greenhouse({ role, request, active, onPlant, view, onSea
         {chimeNotice && <p className="greenhouse-muted" role="status">{chimeNotice}</p>}
       </section>}
       {room?.games && <GreenhouseGames games={room.games} role={role} busy={busy} play={tend} />}
-      <div className="greenhouse-pot-mark"><Sprout size={23} aria-hidden="true" /></div>
-      <h2 id="greenhouse-pot-title">共享花盆</h2>
-      {loadError ? <p role="status">{loadError}</p> : !room ? <p role="status">正在同步花盆…</p> : flower ? (
-        <>
-          <div className="greenhouse-growth">
-            <span>{flower.name}</span><span>{stage.name}</span>
-          </div>
-          <progress aria-label="开花进度" value={count} max={FULL_BLOOM} />
-          <p className="greenhouse-muted">{count} / {FULL_BLOOM} 次照料 · 花会慢慢长，隔几天再来也可以。</p>
-          <button className="greenhouse-primary" type="button" disabled={busy || caredToday || count >= FULL_BLOOM}
-            onClick={() => tend({ type: 'water' })}>
-            <Droplets size={16} aria-hidden="true" />
-            {count >= FULL_BLOOM ? '花开好了' : caredToday ? '今天已浇水' : '浇一点水'}
-          </button>
-          {role === 'owner' && rewards && <section className="greenhouse-bloom-gift" aria-labelledby="bloom-gift-title">
+      {room && role === 'owner' && rewards && <section className="greenhouse-bloom-gift" aria-labelledby="bloom-gift-title">
             <h3 id="bloom-gift-title"><Gift size={16} aria-hidden="true" /> 花开礼物</h3>
             <p className="greenhouse-muted" role="status">{bloomGift === 'used' ? '这次免费的月卡拼图机会已使用。'
               : bloomGift === 'ready' ? '可以免费拼一次，无需积分，也不占每周免费券。'
@@ -212,6 +203,7 @@ export default function Greenhouse({ role, request, active, onPlant, view, onSea
               <MoonPuzzle rewards={rewards} dispatch={dispatch} bloomGift={bloomGift} />
             </details>}
           </section>}
+      {room?.plant && <>
           <section className="greenhouse-flower-sign" aria-labelledby="flower-sign-title" data-lit={signLit}>
             <h3 id="flower-sign-title">月光花签</h3>
             <p className="greenhouse-muted" role="status">{signLit ? '你们的小木牌亮了。' : '各留一个印记，一起点亮小木牌。'}</p>
@@ -239,22 +231,7 @@ export default function Greenhouse({ role, request, active, onPlant, view, onSea
               <time dateTime={entry.day}>{dayLabel.format(entry.wateredAt)}</time>
             </li>)}
           </ol> : <p className="greenhouse-muted">刚种下，还没有浇水记录。</p>}
-        </>
-      ) : role === 'owner' ? (
-        <>
-          <p className="greenhouse-muted">选一朵花种下。你们每天各可以浇一次水。</p>
-          <fieldset className="greenhouse-choices" aria-label="选择花种">
-            {Object.entries(FLOWERS).map(([id, item]) => <label key={id} style={{ '--flower-color': item.color }}>
-              <input type="radio" name="flower" value={id} checked={choice === id} onChange={() => setChoice(id)} />
-              <Leaf size={16} aria-hidden="true" />
-              <span>{item.name}<small>{item.detail}</small></span>
-            </label>)}
-          </fieldset>
-          <button className="greenhouse-primary" type="button" disabled={busy}
-            onClick={() => tend({ type: 'plant', species: choice })}><Sprout size={16} aria-hidden="true" /> 种下这朵花</button>
-        </>
-      ) : <p>等书房主人选好花种，就可以一起照料了。</p>}
-      {notice && <p className="greenhouse-notice" role="status">{notice}</p>}
+      </>}
     </section>
   )
 }
