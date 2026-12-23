@@ -1,3 +1,5 @@
+import { validLetter, winterAction } from './winter.js'
+import { season } from '../src/game/winter.js'
 import { heldPoints, availablePoints, ownVoucher } from '../src/utils/frost.js'
 import { GAME_FUND_ITEM_ID, currentShopPrices } from '../src/data/presets.js'
 import { FULL_BLOOM } from '../src/data/greenhouse.js'
@@ -18,8 +20,16 @@ const optionalNote = note => note === undefined || (typeof note === 'string' && 
 
 const rules = {
   owner: {
+    winterOpen: () => true,
+    winterLight: () => true,
+    winterEquip: a=>text(a.item,24)&&typeof a.wear==='boolean',
+    winterTree: a=>Number.isInteger(a.index)&&typeof a.buy==='boolean'&&typeof a.wear==='boolean',
+    winterBox: a=>Number.isInteger(a.cost),
+    winterSnow: a=>Number.isInteger(a.index),
+    winterTrade: a=>Number.isInteger(a.index),
     enterRoom: () => true,
     checkIn: () => true,
+    claimAchievements: () => true,
     setDailyTask: (a) => text(a.id, 100) && typeof a.done === 'boolean',
     addHomework: (a) => text(a.text, 500),
     setHomework: (a) => text(a.id, 100) && typeof a.done === 'boolean',
@@ -45,6 +55,7 @@ const rules = {
     readPointsMail: (a) => text(a.id, 64),
   },
   admin: {
+    winterLetter: validLetter,
     changeHeldPoints: a => Number.isSafeInteger(a.delta) && a.delta !== 0 && optionalNote(a.note),
     adminUseVoucher: a => text(a.id, 100) && (a.game === undefined || text(a.game, 30)),
     setVoucherHold: a => text(a.id, 100) && typeof a.frozen === 'boolean' && optionalNote(a.note),
@@ -77,6 +88,11 @@ function nextRoom(current, action, { now, id, draw, timeZone }) {
     pointsMail: [{ id, sentAt: now, note: (action.note ?? '').trim(), read: false, ...details },
       ...(state.pointsMail ?? [])].slice(0, 30) }, gifts }, details: {} })
   const conflict = error => ({ error: { status: 409, error } })
+  if(action.type.startsWith('winter')){
+    const result=winterAction(state,action,{now,id,draw,timeZone})
+    if(result.error)return result
+    return {next:{state:result.state,gifts},details:result.details}
+  }
 
 
   switch (action.type) {
@@ -325,6 +341,7 @@ export function ownerRoomView(response, supportsFocusPause) {
   const { state } = response
   return { ...response, serverTime: Date.now(), state: {
     ...state,
+    winter:season(state,Date.now()),
     pointsFrozen: heldPoints(state) > 0,
     heldPoints: heldPoints(state),
     pointsMail: state.pointsMail ?? [],

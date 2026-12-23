@@ -33,6 +33,8 @@ import { loadRoomDecor } from './room3d/decor'
 import { createPaintedGrain, createStudyModel, studyColors } from './room3d/moonlightStudy'
 import { buildRoom } from './greenhouse/buildRoom'
 import BottleTideDialog, { BottleTideTrigger } from './BottleTideDialog'
+import { cocoa, sled } from './room3d/winterRewards'
+import { fir, garland, snowman, poinsettia } from './room3d/winter'
 import { showFloors, frameGreenhouse, frameCoast } from './room3d/houseView'
 import { createHouseStructure } from './room3d/houseStructure'
 import CoastRoutes from './room3d/CoastRoutes'
@@ -79,14 +81,14 @@ export default function StudyRoom3D(props) {
       <HouseScene {...props} suspended={attic} houseFloor={attic?'study':props.houseFloor} photoRef={housePhoto}/>
     </div>
     {visited && <React.Suspense fallback={attic && <p className="room-fallback absolute inset-0">正在登上阁楼…</p>}>
-      <Attic active={attic} journal={props.journal} capture={atticPhoto} weather={props.weather} light={props.light} leave={props.onHouseFloor}/>
+      <Attic active={attic} winter={props.winter} showWinter={props.showWinter} showBook={props.showBook} prizeReady={props.prizeReady} capture={atticPhoto} weather={props.weather} light={props.light} leave={props.onHouseFloor}/>
     </React.Suspense>}
   </>
 }
 
 function HouseScene({
   suspended, photoRef, onOpenGarden, navigateSea, backdrop,
-  coastLight, weather, light,
+  coastLight, weather, light, winter, showWinter,
   goodScore = 0,
   isFocusMode = false,
   homeworkLeft = 3,
@@ -269,6 +271,8 @@ function HouseScene({
   }, [showBottleTide, suspended])
 
   const stateRef = useRef(null)
+  const seasonRef=useRef({winter,showWinter})
+  useEffect(()=>{seasonRef.current={winter,showWinter}},[winter,showWinter])
   const onInteractRef = useRef(onInteractObject)
   const houseActions = useRef(null)
   useLayoutEffect(() => {
@@ -651,6 +655,24 @@ function HouseScene({
     const westWash = windowWash.clone()
     westWash.material = windowWash.material.clone()
     const cat = createWindowCat()
+    const pine=fir(), bulbs=garland(), upperBulbs=garland(), frosty=snowman()
+    pine.position.set(1.32,.09,2.52)
+    pine.rotation.y=.38
+    pine.scale.setScalar(.86)
+    bulbs.position.set(0,3.39,-3.21)
+    upperBulbs.position.set(0,2.91,-2.62)
+    frosty.position.set(-6.75,.05,-2.12)
+    frosty.rotation.y=-.76
+    model.add(pine,bulbs)
+    const blossom=poinsettia()
+    blossom.position.set(-2.82,.43,1.85)
+    upper?.group.add(upperBulbs,blossom)
+    outdoor.terraceHit.parent.add(frosty)
+    const sleigh=sled()
+    sleigh.position.set(-5.22,.04,-2.24)
+    sleigh.rotation.y=-.42
+    sleigh.scale.setScalar(.85)
+    outdoor.terraceHit.parent.add(sleigh)
     if (connected) {
       const brass = new THREE.MeshStandardMaterial({color:0xeab66d,roughness:.43})
       const plaque = new THREE.Mesh(new THREE.CylinderGeometry(.39,.39,.08,40),brass)
@@ -1051,6 +1073,8 @@ function HouseScene({
     )
     mugHandle.position.set(1.245, 1.095, 0.26)
     deskGroup.add(mugHandle)
+    const chocolate=cocoa()
+    deskGroup.add(chocolate)
 
     const deskTea = createMilkTeaModel()
     deskTea.position.set(1.18, 1.025, 0.29)
@@ -1730,6 +1754,8 @@ function HouseScene({
       raycaster.setFromCamera(pointer, camera)
       const roomTarget = houseHit()
       const floor = stateRef.current.houseFloor
+      if(floor==='study' && !stateRef.current.coastStage && model.visible && pine.visible &&
+        raycaster.intersectObjects(pine.children.filter(o=>o.visible)).length)return seasonRef.current.showWinter?.()
       if (roomTarget === 'coast-walk' || roomTarget === 'coast-jetty') {
         const next = roomTarget === 'coast-walk' ? 'walking' : 'lagoon'
         coastFocus.current = next
@@ -1770,6 +1796,7 @@ function HouseScene({
         const { actionId } = hit.object.userData
         if (actionId === 'attic') return houseActions.current.onHouseFloor('attic')
         if (actionId === 'cat') {
+          if(seasonRef.current.winter?.ready)return seasonRef.current.showWinter?.()
           if (stateRef.current.notebookUnread && !stateRef.current.visitorView) return onInteractRef.current?.('notebook')
           cat.changePose()
           return
@@ -1956,8 +1983,18 @@ function HouseScene({
         greenhouseChime: chime,
       } = stateRef.current
 
-      const mail = stateRef.current.notebookUnread && !stateRef.current.notebookOpen && !focusing
-      letter.visible = mail
+      const festival=seasonRef.current.winter
+      const worn=festival?.equipped
+      cat.group.userData.scarf=worn?.includes('box-6')
+      sleigh.visible=!!worn?.includes('box-5')
+      chocolate.visible=!!worn?.includes('box-3')
+      chocolate.position.set(teaAvailable ? .51 : 1.18,1.038,teaAvailable ? -.404 : .26)
+      pine.visible=bulbs.visible=upperBulbs.visible=frosty.visible=blossom.visible=!!festival?.active
+      if(pine.visible)pine.hang(festival.hung,reduced?0:t)
+      cat.group.userData.festive=pine.visible
+      cat.group.userData.delivery=!!festival?.ready
+      const mail = festival?.ready || (stateRef.current.notebookUnread && !stateRef.current.notebookOpen && !focusing)
+      letter.visible = mail && !festival?.ready
       const garden = floor === 'greenhouse'
       const catPerch = garden ? upper.group : focusing || mail || (phase && isLampOn) ? deskGroup : windowPerch
       const catMoved = cat.group.parent !== catPerch
@@ -1985,7 +2022,7 @@ function HouseScene({
       const deskTeaChanged = deskTea.visible !== teaAvailable
       if (deskTeaChanged) renderer.shadowMap.needsUpdate = true
       deskTea.visible = teaAvailable
-      mug.visible = mugHandle.visible = !teaAvailable
+      mug.visible = mugHandle.visible = !teaAvailable && !chocolate.visible
 
       // 1. 昼夜室外与室内全局光影过渡
       const targetDaylight = phase ? stateRef.current.light * (1 - .21 * WEATHER[stateRef.current.weather].cover) : THREE.MathUtils.clamp(score / 100, 0, 1)
@@ -2045,7 +2082,7 @@ function HouseScene({
       }
       if (lagoon && (facingHome || lastCoastStage)) {
         const arrived = lagoon.arrived()
-        lagoon.update(sinceFrame, daylight, reduced, coast)
+        lagoon.update(sinceFrame, daylight, reduced, coast, pine.visible)
         if (coast === 'lagoon' && !arrived && lagoon.arrived()) setLanded(true)
         if (coast === 'from-jetty' && lagoon.atBench()) {
           coastFocus.current = 'lagoon-entry'

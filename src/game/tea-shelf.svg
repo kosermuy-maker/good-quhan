@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 172" role="img" aria-label="阁楼的月窗、猫咪与奶茶"><defs>
+<linearGradient id="night" x2="0" y2="1"><stop stop-color="#101937"/><stop offset="1" stop-color="#7d7198"/></linearGradient>
+<radialGradient id="warm"><stop stop-color="#ffe3a4"/><stop offset="1" stop-color="#ffae3a" stop-opacity="0"/></radialGradient>
+<path id="star" d="M0-7L1.6-1.6L6 0L1.6 1.6L0 7L-1.6 1.6L-6 0L-1.6-1.6Z" fill="#ffdf98"/>
+</defs>
+<circle cx="181" cy="79" r="69" fill="#533932" stroke="#d09c63" stroke-width="4"/><circle cx="181" cy="79" r="61" fill="url(#night)" stroke="#e5bd86" stroke-width="2"/>
+<path d="M181 17V138M120 79H242" stroke="#c28e57" stroke-width="4"/><path d="M167 35a19 19 0 1 0 7 31a20 20 0 0 1-7-31" fill="#fff0b3"/>
+<use href="#star" x="213" y="53"/><use href="#star" x="151" y="101"/><use href="#star" x="48" y="55"/><use href="#star" x="290" y="24"/><use href="#star" x="91" y="23"/>
+<rect x="11" y="146" width="318" height="13" rx="5" fill="#885343" stroke="#d8a270" stroke-width="2"/>
+<g stroke="#562e34" stroke-width="2"><rect x="28" y="92" width="16" height="54" rx="3" fill="#80b0a4"/><rect x="44" y="81" width="16" height="65" rx="3" fill="#c26e52"/><rect x="60" y="101" width="15" height="45" rx="3" fill="#edbd77"/><path d="M31 101h10m6-10h10m-10 4h10m6 17h10" stroke="#ffdf98"/>
+<path d="M171 140Q199 153 213 135Q217 123 204 124" fill="none" stroke="#d79467" stroke-width="11" stroke-linecap="round"/>
+<ellipse cx="152" cy="126" rx="39" ry="22" fill="#dc9263"/><path d="M84 117L88 90L105 100Q117 97 125 100L144 90L140 120Q147 145 113 147Q78 145 84 117" fill="#f5be85"/>
+<path d="M94 121q6 5 12 0m15 0q6 5 12 0" fill="none" stroke-linecap="round"/><path d="M110 128h7l-4 4Z" fill="#914639"/><path d="M106 103l2 8m6-9v10m8-9l-2 8m34-1l-2 10m14-8l-3 10" stroke="#ba6d48" stroke-width="5" stroke-linecap="round"/></g>
+<circle cx="265" cy="106" r="63" fill="url(#warm)" opacity=".42"/>
+<path d="M268 103L285 60" stroke="#e4ae8b" stroke-width="8"/><path d="M240 86H293L287 146H246Z" fill="#da9566" stroke="#ffd899" stroke-width="3"/>
+<rect x="236" y="82" width="61" height="10" rx="4" fill="#ffe9bb"/>
+<path d="M244 97H289L288 118H245Z" fill="#fff2cf"/><path d="M267 114q-18-13 0-12q16-2 0 12" fill="#b65346"/>
+<g fill="#573536"><circle cx="255" cy="137" r="5"/><circle cx="267" cy="137" r="5"/><circle cx="279" cy="137" r="5"/><circle cx="261" cy="127" r="5"/><circle cx="273" cy="127" r="5"/></g><use href="#star" x="308" y="85"/></svg>

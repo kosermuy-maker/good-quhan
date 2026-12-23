@@ -1,8 +1,10 @@
 import { availablePoints, ownVoucher, spendError } from './frost.js'
-import { CHECK_IN_POINTS, currentShopPrices, DAILY_FORTUNES, DEFAULT_DAILY_TASKS, FOCUS_MODES, GACHA_COST, GAME_FUND_GAMES, GAME_FUND_ITEM_ID, MYSTERY_REWARDS, STARTABLE_FOCUS_MODES } from '../data/presets.js'
+import { CHECK_IN_POINTS, currentShopPrices, DAILY_FORTUNES, DEFAULT_DAILY_TASKS, FOCUS_MODES, FOCUS_TASK_MINUTES, GACHA_COST, GAME_FUND_GAMES, GAME_FUND_ITEM_ID, MYSTERY_REWARDS } from '../data/presets.js'
 import { generateCouponCode, getInitialState, getTodayStr } from './storage.js'
 import { focusDeadline, focusReward, isFocusPaused } from './focusTimer.js'
 import { DECOR_ITEMS, DECOR_SLOTS, ownsDecor } from '../data/decor.js'
+import { achievementBook } from '../game/milestones.js'
+import { DEFAULT_SHOP_ITEMS } from '../data/presets.js'
 
 const LEGACY_TASK_AWARDS = { 'homework-early': 25, 'sleep-early': 30, 'eat-well': 10, 'be-sweet': 10 }
 const FOCUS_TASK_ID = 'focus-session'
@@ -140,6 +142,20 @@ export function applyJournalAction(state, action, {
       const coupon = giftCoupon(state, 'milk-tea', entry, 'welcome')
       return result({ ...state, welcomeCouponStatus: 'issued', coupons: [coupon, ...state.coupons] }, { coupon })
     }
+    case 'claimAchievements': {
+      const book=achievementBook(state)
+      if (!book.pending) return result(state, {achievementAward:{points:0,tea:false}})
+      const claims=Object.fromEntries(book.tracks.map(track=>[track.id,track.lit]))
+      claims.tea=book.teaReady || book.teaClaimed
+      const reason='月光成就册 · '+book.stars+' 星'+(book.teaReady?' · 奶茶券 1 张':'')
+      const next={...changePoints(state,book.points,reason,entry),achievementClaims:claims}
+      if (book.teaReady) {
+        const milkTea=DEFAULT_SHOP_ITEMS.find(item=>item.id==='milk-tea')
+        const coupon=makeCoupon(state,milkTea,{...entry,id:id+'-tea'},'achievement')
+        next.coupons=[coupon,...state.coupons]
+      }
+      return result(next,{achievementAward:{points:book.points,tea:book.teaReady}})
+    }
     case 'checkIn': {
       if (state.checkins.includes(today)) return null
       const fortune = DAILY_FORTUNES[Math.floor(random() * DAILY_FORTUNES.length)]
@@ -184,11 +200,9 @@ export function applyJournalAction(state, action, {
     case 'deleteHomework':
       return result({ ...state, homeworkList: state.homeworkList.filter((item) => item.id !== action.id) })
     case 'startFocus': {
-      const mode = action.modeId === 'demo'
-        ? FOCUS_MODES.find((item) => item.id === 'demo')
-        : STARTABLE_FOCUS_MODES.find((item) => item.id === action.modeId)
+      const mode = FOCUS_MODES.find(item => item.id === action.modeId)
       if (state.focusSession) return null
-      if (!mode) return { error: '现在从 60 分钟起步，请刷新后选 60 或 90 分钟。' }
+      if (!mode) return { error: '请选择 15 到 90 分钟之间的整数时长。' }
       return result({ ...state, focusSession: { id, modeId: mode.id, reward: mode.reward, endsAt: now + mode.seconds * 1000 } })
     }
     case 'pauseFocus': {
@@ -224,8 +238,7 @@ export function applyJournalAction(state, action, {
       const tier = focusReward(mode, session)
       const reward = Math.max(0, tier - previousAward)
       const completed = state.completedDailyTasks[date] ?? []
-      // Already-started short timers retain their previous task eligibility.
-      const earnsTask = mode.minutes >= 25 && !completed.includes(FOCUS_TASK_ID)
+      const earnsTask = mode.minutes >= FOCUS_TASK_MINUTES && !completed.includes(FOCUS_TASK_ID)
       const stats = state.focusStats
       const updateToday = date >= stats.todayDate
       return result({

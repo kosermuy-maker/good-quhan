@@ -400,6 +400,7 @@ export default function App({
         inert={showEntrance}
       >
         <World tab={activeTab} setTab={setActiveTab} state={state} shared={Boolean(onLock)}
+          claimAchievements={()=>dispatch({type:'claimAchievements'})}
           floor={floor} coast={coastStage} choose={chooseFloor} look={setCameraPreset} toast={toast}
           unread={unreadNotes} mail={inboxUnread} gifts={gifts.some(g=>g.amount===null)} count={unusedCount} moon={Boolean(rewards)}
           focus={focusPaused ? '已暂停' : focusEndsAt ? '计时中' : focusReceipt ? '已完成' : null}

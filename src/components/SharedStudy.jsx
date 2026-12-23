@@ -32,9 +32,10 @@ function StudySession({ login, onEnd }) {
 
   const dispatch = useCallback(async (action, requestId = crypto.randomUUID()) => {
     const options = { session, body: { action, requestId } }
-    let data = await studyRequest('/action?focus=2', options)
+    const route=action.type==='winterLetter'?'/winter':'/action?focus=2'
+    let data = await studyRequest(route, options)
     // A lost response can be retried with the same identity without applying the action again.
-    if (data.status === 0) data = await studyRequest('/action?focus=2', options)
+    if (data.status === 0) data = await studyRequest(route, options)
     accept(data)
     return data
   }, [session, accept])
@@ -88,7 +89,8 @@ function StudySession({ login, onEnd }) {
     }
   }, [session, accept, notebookVisible])
 
-  return <Wall.Provider value={{ cards: snapshot.memories ?? [], pending: snapshot.pendingLetters ?? [], revision: snapshot.revision, dispatch }}>
+  const winterMedia=useCallback(()=>studyRequest('/winter',{session}),[session])
+  return <Wall.Provider value={{ cards: snapshot.memories ?? [], pending: snapshot.pendingLetters ?? [], revision: snapshot.revision, dispatch, winterMedia }}>
     {role === 'admin' ? <StudyAdmin snapshot={snapshot} dispatch={dispatch} onLock={lock} timeZone={login.timeZone}
       loadOlderNotes={loadOlderNotes} onNotebookView={setNotebookVisible} requestVisit={requestVisit}
       requestGreenhouse={requestGreenhouse} />

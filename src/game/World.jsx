@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { achievementBook } from './milestones.js'
+import Winter from './Winter.jsx'
+import Milestones from './Milestones.jsx'
 import { ChevronDown, ChevronLeft, X, Mail, Settings, Ticket, Star, Scan, Sun, Moon, Cloud, CloudRain, Snowflake, CloudFog, Eye, Check, Compass, Feather } from 'lucide-react'
-import { getLevelInfo, DEFAULT_DAILY_TASKS, CHECK_IN_POINTS, STARTABLE_FOCUS_MODES } from '../data/presets'
+import { getLevelInfo, DEFAULT_DAILY_TASKS, CHECK_IN_POINTS, FOCUS_TASK_MINUTES, FOCUS_PRESETS } from '../data/presets'
 import { seasonalSky, sunlight } from '../utils/studyClock'
 import { WEATHER, coastWeatherAt } from '../components/room3d/coastalWeather'
 import Emblem from './Emblem'
@@ -10,6 +13,8 @@ import './world.css'
 import './seaChart.css'
 
 const titles = {home:'今日手账',notes:'双人手账',wallet:'背包',shop:'商城',draw:'抽卡',moon:'月卡',events:'活动',gifts:'礼物',memories:'回忆',map:'地图',decor:'装扮',focus:'专注',photo:'拍照',garden:'花房',settings:'设置',profile:'个人档案',sky:'天气与光线',inbox:'收件箱',guide:'守护者手册',visit:'探望',view:'镜头',more:'小屋菜单',mail:'晚安信'}
+titles.achievements='月光成就册'
+titles.winter='冬日来信'
 const places = {attic:'星空回忆阁楼',greenhouse:'二楼花房',study:'一楼书房',house:'整栋小屋',coast:'海岸'}
 const cameras = {overview:'全景书房',desk:'书桌特写',cat:'猫猫特写',showcase:'奖励展柜',terrace:'窗外露台'}
 const skyIcons = {sun:Sun,cloud:Cloud,rain:CloudRain,snow:Snowflake,mist:CloudFog}
@@ -35,7 +40,7 @@ function Counter({value}) {
   return <span>{shown}{shown!==value && <i className="sparks">✦ ˚ ✧</i>}</span>
 }
 
-function Agenda({checked,completed,earned,open}) {
+function Agenda({checked,completed,earned=0,open}) {
   const [fold,toggle]=useState(()=>matchMedia('(max-width:980px),(max-height:600px)').matches)
   useEffect(()=>{
     const compact=matchMedia('(max-width:980px),(max-height:600px)')
@@ -44,7 +49,7 @@ function Agenda({checked,completed,earned,open}) {
     return ()=>compact.removeEventListener('change',fit)
   },[])
   const list=[['今日签到',checked,CHECK_IN_POINTS],...DEFAULT_DAILY_TASKS.slice(0,3).map((t,i)=>
-    [['晚十点前动笔','凌晨两点前睡','专注一小时'][i],completed.includes(t.id),t.automatic?(earned||STARTABLE_FOCUS_MODES[0].reward):t.points])]
+    [['晚十点前动笔','凌晨两点前睡','专注 25 分钟'][i],completed.includes(t.id),t.automatic?Math.max(0,FOCUS_PRESETS.find(m=>m.minutes===FOCUS_TASK_MINUTES).reward-earned):t.points])]
   return <section className="agenda" data-fold={fold}>
     <button onClick={()=>toggle(!fold)} aria-expanded={!fold}><Feather size={17}/>今日任务 <small>{list.filter(row=>row[1]).length}/4</small><ChevronDown size={15}/></button>
     {!fold && list.map(([name,done,n],i)=><button key={name} onClick={()=>open(i===3?'focus':'home')} data-done={done}>
@@ -101,7 +106,9 @@ function Window({tab,close,back,children}) {
 }
 
 export default function World({scene,children,tab,setTab,choose,coast,floor,look,state,admin=false,shared=true,
-  unread,mail,gifts,count,agenda,settings,toast,focus,moon,onLock,openPage}) {
+  unread,mail,gifts,count,agenda,settings,toast,focus,moon,onLock,openPage,claimAchievements}) {
+  const book=useMemo(()=>achievementBook(state),[state])
+  const prizeReady=!admin && book.pending
   const [now,time]=useState(Date.now)
   const navigateSea=useRef(null)
   const [clean,hide]=useState(false)
@@ -129,13 +136,22 @@ export default function World({scene,children,tab,setTab,choose,coast,floor,look
   })
   const [light,setLight]=useState('auto')
   const [notice,say]=useState('')
+  const lastStars=useRef(book.stars)
+  useEffect(()=>{
+    const gained=book.stars>lastStars.current
+    lastStars.current=book.stars
+    if(!gained || !prizeReady)return
+    const timer=setTimeout(()=>say('✦ 点亮第 '+book.stars+' 颗星 · 在个人档案领取奖励'),2900)
+    return ()=>clearTimeout(timer)
+  },[book.stars,prizeReady])
   const [full,setFull]=useState(Boolean(document.fullscreenElement))
   const [nickname,name]=useState(()=>{try{return localStorage.getItem('moon-name-'+admin)||''}catch{return ''}})
   const historyTabs=useRef([])
   const capture=useRef(null)
   const place=coast?'coast':floor
   const actual=seasonalSky(coastWeatherAt(now),now)
-  const weather=sky==='auto'?actual:sky
+  const winter=shared&&state.winter
+  const weather=sky==='auto'?(winter?.active?'snow':actual):sky
   const daylight=sunlight(now,light)
   const Sky=weather==='sun'&&daylight<.4?Moon:skyIcons[weather]
   const level=!admin && getLevelInfo(state.totalEarned)
@@ -203,11 +219,11 @@ export default function World({scene,children,tab,setTab,choose,coast,floor,look
   }}><Scan size={19}/>{tab&&(full?'退出全屏':'全屏')}</button>
   return <div className="moon-world" data-night={daylight<.5} data-clean={clean} data-place={place} data-coast={coast||''}>
     <div className="landscape" inert={Boolean(tab)}>
-      {scene({capture,navigateSea,backdrop,journal:state,coastLight:light,weather,light:daylight,
+      {scene({capture,navigateSea,backdrop,winter,showWinter:()=>open('winter'),showBook:()=>open('achievements'),prizeReady,coastLight:light,weather,light:daylight,
         onHouseFloor:go,onOpenGarden:()=>open('garden')})}
     </div>
     {!clean && <div className="instruments" aria-hidden={tab?true:undefined}>
-      <button className="portrait" aria-label="个人档案" onClick={()=>open('profile')}>
+      <button className="portrait" aria-label="个人档案" data-dot={prizeReady} onClick={()=>open('profile')}>
         <b><Emblem id={admin?'moon':'owner'}/></b>
         <span>{nickname||role}<small>{admin?'守护者手册':nickname?role:'Lv.'+level.current.level+' · '+level.current.title}</small>
         {level&&<progress max="100" value={level.progress}/>}</span>
@@ -220,6 +236,7 @@ export default function World({scene,children,tab,setTab,choose,coast,floor,look
         <button aria-label="设置" onClick={()=>open('settings')}><Settings size={20}/></button>
       </div>
       {agenda&&<Agenda {...agenda} open={open}/>}
+      {winter&&(winter.active||winter.ready||floor==='attic')&&<button className="winter-badge" aria-label="冬日来信" onClick={()=>open('winter')}>{winter.ready&&!admin?'🎁 小猫送信了':floor==='attic'?'🎄 冬日收藏':'🎄 冬日来信'}</button>}
       <nav className="charms" aria-label="小屋功能">{menu.map(charm)}</nav>
       <div className="pocket">{charm('more')}</div>
       <nav className="dock" aria-label="常用工具">{dock.map(charm)}</nav>
@@ -238,6 +255,14 @@ export default function World({scene,children,tab,setTab,choose,coast,floor,look
     </div>}
     {clean&&<div className="restore" data-rest={resting}><button onClick={()=>hide(false)} aria-label="恢复界面">恢复界面 · 轻触唤回</button><button onClick={()=>open('photo')}>拍照</button>{fullscreen}</div>}
     <Window tab={tab} close={close} back={back}>
+      {tab==='achievements'&&<Milestones book={book} claim={admin?null:claimAchievements} wallet={()=>open('wallet')}/>}
+      {tab==='winter'&&winter&&<Winter state={state} admin={admin} album={floor==='attic'} visit={id=>{
+        if(id==='box-11')return open(admin?'guide':'wallet')
+        const preset={'box-6':'cat','box-3':'desk','box-5':'terrace'}[id]
+        if(!preset)return go('attic')
+        close()
+        look(preset)
+      }}/>}
       {tab==='map'&&<div className="world-chart">
         <Atlas go={go} place={place}/>
         {shared && <nav aria-label="海岸与窗边小海" className="sea-chart">
@@ -250,7 +275,9 @@ export default function World({scene,children,tab,setTab,choose,coast,floor,look
       </div>}
       {tab==='more'&&<div className="menu-grid">{menu.map(charm)}{!admin&&charm('home')}</div>}
       {tab==='profile'&&<div className="options">
+        {winter&&<button onClick={()=>open('winter')}>🎄 冬日来信 · 2026</button>}
         <strong>{role} {level&&' · '+level.current.title+' · '+level.progress+'%'}</strong>
+        <button className="book-link" onClick={()=>open('achievements')}>✦ 月光成就册　{book.stars} / {book.total} 星{prizeReady?' · 可领奖':''}</button>
         {level&&<p>累计获得 {state.totalEarned} 分 · 签到 {state.checkins.length} 天</p>}
         <label>本机昵称<input value={nickname} placeholder={role} maxLength={8} onChange={e=>{
           name(e.target.value)
@@ -276,7 +303,7 @@ export default function World({scene,children,tab,setTab,choose,coast,floor,look
           <option value="auto">北京时</option><option value="day">白天</option><option value="dusk">日落</option><option value="night">月夜</option>
         </select></label>
         <label>窗外天气<select value={sky} onChange={e=>setSky(e.target.value)}>
-          <option value="auto">{WEATHER[actual].name} · 自动</option>
+          <option value="auto">{winter?.active?'圣诞飘雪':WEATHER[actual].name} · 自动</option>
           {Object.entries(WEATHER).map(([k,v])=><option key={k} value={k}>{v.name}</option>)}
         </select></label><small>模拟天气仅在本机预览，刷新后恢复自动。</small></>:<p>本地手账的晨曦随今日任务进度点亮。</p>}
         <button onClick={()=>{close();look('terrace')}}>去露台观景</button>

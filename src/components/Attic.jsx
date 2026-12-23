@@ -3,14 +3,12 @@ import { Wall } from './wallContext'
 import { Pin } from './Wall'
 import { buildAttic } from './room3d/attic'
 import { RotateCcw, Trophy } from 'lucide-react'
-import Milestones from '../game/Milestones.jsx'
 import './Attic.css'
 
 const date = new Intl.DateTimeFormat('zh-CN',{ timeZone:'Asia/Shanghai', year:'numeric',month:'long',day:'numeric' })
 const slots = Array.from({length:8},(_,i)=>i+1)
 
-export default function Attic({ active, weather, light, leave, capture, journal }) {
-  const book = useRef(null)
+export default function Attic({ active, weather, light, leave, capture, showBook, prizeReady, winter, showWinter }) {
   const { cards } = useContext(Wall)
   const [slot, select] = useState(0)
   const [seat, sit] = useState(false)
@@ -22,13 +20,12 @@ export default function Attic({ active, weather, light, leave, capture, journal 
   const animate = useRef(null)
   const reset = useRef(null)
   useEffect(() => {
-    state.current = { weather, light, cards, seat, leave, active, showBook:()=>book.current?.showModal() }
+    state.current = { weather, light, cards, seat, leave, active, showBook, winter, showWinter }
     animate.current?.(active)
     if (!active) {
       dialog.current?.close()
-      book.current?.close()
     }
-  }, [weather, light, cards, seat, leave,active])
+  }, [weather, light, cards, seat, leave,active,showBook,winter,showWinter])
   useEffect(() => {
     try {
       return buildAttic(canvas.current, state, select, () => sit(v => !v), capture, animate, reset)
@@ -49,10 +46,9 @@ export default function Attic({ active, weather, light, leave, capture, journal 
       <button onClick={() => select(-1)}>✦ 回忆墙　{cards.length}/8</button>
       {!fallback && <button onClick={() => sit(!seat)}>{seat ? '起身' : '沙发看星'}</button>}
       {!fallback && <button title="保存含墙面内容的纪念照片到本机" onClick={() => capture.current?.()}>拍照</button>}
-      <button aria-label="努力里程碑" onClick={()=>book.current.showModal()}><Trophy size={15}/>里程碑</button>
+      <button aria-label="月光成就册" data-dot={prizeReady} onClick={showBook}><Trophy size={15}/>成就</button>
       <button onClick={() => leave('study')}>下楼</button>
     </div>
-    <Milestones journal={journal} book={book}/>
     <dialog ref={dialog} onClose={() => select(0)} className="attic-book">
       <header><strong>星空回忆阁楼</strong><button onClick={() => dialog.current.close()}>关闭</button></header>
       {current ? <article>

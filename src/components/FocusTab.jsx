@@ -1,11 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { Play, Pause, Square, Hourglass, Check, ChevronDown } from 'lucide-react'
-import { FOCUS_MODES, STARTABLE_FOCUS_MODES } from '../data/presets'
+import { FOCUS_MODES, FOCUS_PRESETS, STARTABLE_FOCUS_MODES, MIN_FOCUS, MAX_FOCUS, FOCUS_TASK_MINUTES } from '../data/presets'
 import Modal from './Modal'
 import { focusDeadline, focusRemaining, focusReward, isFocusPaused } from '../utils/focusTimer'
 
 export default function FocusTab({ receipt, saveStatus, onDismiss, today, focusStats, earnedToday, session, nowForFocus, onStart, onPause, onResume, onCancel }) {
-  const [selectedId, setSelectedId] = useState(STARTABLE_FOCUS_MODES[0].id)
+  const [minutes, setMinutes] = useState(() => STARTABLE_FOCUS_MODES.find(m => m.id === session?.modeId)?.minutes ?? 25)
+  const selected = STARTABLE_FOCUS_MODES[minutes - MIN_FOCUS]
+  function choose(value) {
+    onDismiss()
+    setMinutes(Math.min(MAX_FOCUS, Math.max(MIN_FOCUS, value)))
+  }
   const cardRef = useRef(null)
   useEffect(() => {
     const card = cardRef.current
@@ -16,7 +21,7 @@ export default function FocusTab({ receipt, saveStatus, onDismiss, today, focusS
   const [now, setNow] = useState(nowForFocus)
   const [busy, setBusy] = useState(false)
   const [cancelSessionId, setCancelSessionId] = useState(null)
-  const activeMode = FOCUS_MODES.find((mode) => mode.id === (session?.modeId ?? selectedId)) ?? STARTABLE_FOCUS_MODES[0]
+  const activeMode = FOCUS_MODES.find(mode => mode.id === session?.modeId) ?? selected
   const paused = isFocusPaused(session)
   const deadline = focusDeadline(session)
   const isRunning = deadline !== null
@@ -95,15 +100,27 @@ export default function FocusTab({ receipt, saveStatus, onDismiss, today, focusS
           </div>}
         </div>
         {!session ? <>
-          <div className="mb-3 grid grid-cols-2 gap-2">
-            {STARTABLE_FOCUS_MODES.map(mode =>
-              <button key={mode.id} type="button" disabled={busy} aria-pressed={selectedId === mode.id}
-                onClick={() => { onDismiss(); setSelectedId(mode.id) }}
+          <div className="mb-2 flex items-center gap-3">
+            <button type="button" aria-label="减少一分钟" disabled={busy || minutes===MIN_FOCUS} onClick={()=>choose(minutes-1)}
+              className="size-11 shrink-0 rounded-full border border-[#D4BA95] text-xl disabled:opacity-35">−</button>
+            <input type="range" aria-label="专注时长" aria-valuetext={selected.label} min={MIN_FOCUS} max={MAX_FOCUS} step="1"
+              value={minutes} disabled={busy} onChange={e=>choose(e.target.valueAsNumber)}
+              className="h-10 min-w-0 flex-1 cursor-pointer accent-[#397268]" />
+            <button type="button" aria-label="增加一分钟" disabled={busy || minutes===MAX_FOCUS} onClick={()=>choose(minutes+1)}
+              className="size-11 shrink-0 rounded-full border border-[#D4BA95] text-xl disabled:opacity-35">+</button>
+          </div>
+          <div className="grid grid-cols-5 gap-1.5">
+            {FOCUS_PRESETS.map(mode =>
+              <button key={mode.id} type="button" disabled={busy} aria-pressed={minutes === mode.minutes} aria-label={mode.label}
+                onClick={() => choose(mode.minutes)}
                 className="min-h-11 cursor-pointer rounded-xl border border-[#EADBC7] text-sm font-medium aria-pressed:border-[#AC6B39] aria-pressed:bg-[#FBE9CD] aria-pressed:text-[#784220]">
-                {mode.label}
+                {mode.minutes}<span className="ml-0.5 text-xs">分</span>
               </button>)}
           </div>
-          <button type="button" disabled={busy} onClick={() => { setNow(nowForFocus()); void run(() => onStart(selectedId)) }}
+          <p className="my-3 text-xs text-[#796650]" aria-live="polite">
+            {selected.label} · {pendingReward ? '今日可再得 '+pendingReward+' 分' : '本次累计时长'} · {minutes<FOCUS_TASK_MINUTES?'满 25 分钟可打卡':'完成可打卡'}
+          </p>
+          <button type="button" disabled={busy} onClick={() => { setNow(nowForFocus()); void run(() => onStart(selected.id)) }}
             className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#394F4A] text-sm font-semibold text-white hover:bg-[#304640] disabled:opacity-50">
             <Play className="size-4" aria-hidden="true" />
             {finished ? `再开始 ${activeMode.label}` : '开始专注'}
@@ -130,7 +147,8 @@ export default function FocusTab({ receipt, saveStatus, onDismiss, today, focusS
         </summary>
         <div className="space-y-2 pb-4 text-xs leading-relaxed">
           <p>今日 {todayMinutes} 分钟 · 累计 {focusStats.totalSessions} 次，共 {focusStats.totalMinutes} 分钟</p>
-          <p>{STARTABLE_FOCUS_MODES.map(mode => `${mode.minutes} 分钟 ${focusReward(mode, session)} 分`).join(' · ')}</p>
+          <p>{FOCUS_PRESETS.map(mode => `${mode.minutes} 分钟 ${focusReward(mode, session)} 分`).join(' · ')}</p>
+          <p>自选时长按相邻档位折算。每天按最高档计分，重复专注只补差额，最多 25 分。每次完成都累计时长。</p>
           {!saving && !finished && <p>{activeMode.id === 'demo' ? '仅体验 · 0 积分' : pendingReward ? `完成可获 +${pendingReward} 积分` : '完成后继续累计专注时长'}</p>}
           {!session && <button type="button" disabled={busy} onClick={() => {
             setNow(nowForFocus())

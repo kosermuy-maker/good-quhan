@@ -2,6 +2,8 @@ import { mountLoft } from './loftModel'
 import { atticCamera } from './atticCamera'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { loftRewards } from './winterRewards'
+import { fir,garland } from './winter'
 import { createWindowCat } from './cat'
 import { prowl } from './prowl'
 
@@ -14,12 +16,27 @@ function texture(size, paint) {
   return tex
 }
 
-function skyTexture() {
+function skyTexture(aurora=false) {
   return texture(1024, (ctx,n) => {
     const gradient = ctx.createLinearGradient(0,0,0,n)
     ;['#0c103b','#243a88','#7567ad','#ffa881'].forEach((color,i)=>gradient.addColorStop(i/3,color))
     ctx.fillStyle = gradient
     ctx.fillRect(0,0,n,n)
+    if(aurora){
+      ctx.globalCompositeOperation='screen'
+      for(let i=0;i<2;i++)for(let x=0;x<n;x++){
+        const u=x/n,y=n*(.44+.17*i+.105*Math.sin(u*6+i)+.054*Math.cos(u*13+i))
+        const light=ctx.createLinearGradient(x,y-n*.33,x,y+35)
+        light.addColorStop(0,'#4dd3ff00')
+        light.addColorStop(.86,i?'#9870ff':'#24ffbd')
+        light.addColorStop(1,'#26dbff00')
+        ctx.globalAlpha=.7+.15*Math.sin(x*.19)
+        ctx.fillStyle=light
+        ctx.fillRect(x,0,1,n)
+      }
+      ctx.globalAlpha=1
+      ctx.globalCompositeOperation='source-over'
+    }
     for (let i=0;i<1300;i++) {
       const x=Math.random()*n, y=Math.random()*n
       const r=Math.random()**4*3+.4
@@ -74,6 +91,12 @@ export function buildAttic(canvas, state, select, toggleSeat, capture, animate, 
   }
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   const targets = []
+  const tree=fir(), fairy=garland()
+  tree.position.set(-2.48,.04,-1.78)
+  tree.scale.setScalar(.74)
+  fairy.position.set(0,2.98,-2.34)
+  tree.userData.action=()=>state.current.showWinter?.()
+  scene.add(tree,fairy)
   const materials = new Map()
   function mesh(geo,color,x,y,z,action) {
     if(!color.isMaterial && !materials.has(color)) materials.set(color,new T.MeshStandardMaterial({color,roughness:.86}))
@@ -87,6 +110,8 @@ export function buildAttic(canvas, state, select, toggleSeat, capture, animate, 
   const ball=(x,y,z,r,color)=>mesh(new T.SphereGeometry(r,16,12),color,x,y,z)
   const beam=0x63352b, gold=0xefab57, ivory=0xffe2ae, jade=0x397076
   const nightSky=skyTexture()
+  const arrange=loftRewards(scene)
+  let polar,polarWindow
   const daySky=texture(512,(c,n)=>{
     const g=c.createLinearGradient(0,0,0,n)
     g.addColorStop(0,'#60a8e7');g.addColorStop(1,'#ffebbc');c.fillStyle=g;c.fillRect(0,0,n,n)
@@ -269,6 +294,16 @@ export function buildAttic(canvas, state, select, toggleSeat, capture, animate, 
     last=ms
     const {light,weather,cards,seat}=state.current
     const t=reduced.matches?0:ms/1000
+    const w=state.current.winter
+    const equipped=w?.equipped
+    arrange(equipped)
+    cat.group.userData.scarf=equipped?.includes('box-6')
+    tree.visible=!!(w?.active||w?.owned.length||w?.opened)
+    fairy.visible=cat.group.userData.festive=!!w?.active
+    if(tree.visible){
+      tree.hang(w.hung,t)
+      if(!targets.includes(tree))targets.push(tree)
+    }
     const ids=cards.map(c=>c.slot+c.id).join(',')+'!'
     if(ids!==signature){
       signature=ids
@@ -294,6 +329,13 @@ export function buildAttic(canvas, state, select, toggleSeat, capture, animate, 
     sky.color.setScalar(cloudy ? .65 : 1)
     scene.background=light>.48?daySky:nightSky
     sky.map=light>.48?sky.userData.day:sky.userData.night
+    if(equipped?.includes('box-10')){
+      polar??=skyTexture(true)
+      polarWindow??=roundWindow(polar)
+      sky.map=polarWindow
+      sky.color.setScalar(1)
+      scene.background=polar
+    }
     if(roofGlass.map.image!==scene.background.image){
       roofGlass.map.dispose()
       roofGlass.map=scene.background.clone()
@@ -342,7 +384,7 @@ export function buildAttic(canvas, state, select, toggleSeat, capture, animate, 
     cancelAnimationFrame(frame);resize.disconnect();orbit.dispose()
     cat.dispose()
     capture.current=null
-    const resources=new Set([nightSky,daySky,sky.userData.day,sky.userData.night])
+    const resources=new Set([nightSky,daySky,sky.userData.day,sky.userData.night,polar,polarWindow])
     scene.traverse(obj=>{
       resources.add(obj.geometry)
       for(const m of [obj.material].flat()){resources.add(m);resources.add(m?.map)}

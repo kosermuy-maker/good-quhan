@@ -4,17 +4,32 @@ export const GAME_FUND_ITEM_ID = 'game-fund-6'
 export const GAME_FUND_GAMES = { swords: '刀刀', nishuihan: '逆水寒' }
 export const BEDTIME_CUTOFF = '凌晨 2 点前'
 
-// Short modes are kept here so existing saved sessions can still finish.
-export const FOCUS_MODES = [
+// Keep the original IDs for timers already saved on other devices.
+export const FOCUS_PRESETS = [
   { id: 'quick', label: '15 分钟', title: '轻度热身', minutes: 15, seconds: 15 * 60, reward: 5 },
   { id: 'standard', label: '25 分钟', title: '标准封印', minutes: 25, seconds: 25 * 60, reward: 8 },
   { id: 'deep', label: '45 分钟', title: '深度沉浸', minutes: 45, seconds: 45 * 60, reward: 16 },
   { id: 'hour', label: '60 分钟', title: '一小时专注', minutes: 60, seconds: 60 * 60, reward: 20 },
   { id: 'extended', label: '90 分钟', title: '长段专注', minutes: 90, seconds: 90 * 60, reward: 25 },
-  { id: 'demo', label: '10 秒体验', title: '快速体验', minutes: 0, seconds: 10, reward: 0 },
 ]
 
-export const STARTABLE_FOCUS_MODES = FOCUS_MODES.filter(mode => mode.minutes >= 60)
+export const MIN_FOCUS = FOCUS_PRESETS[0].minutes
+export const MAX_FOCUS = FOCUS_PRESETS.at(-1).minutes
+export const FOCUS_TASK_MINUTES = 25
+export const STARTABLE_FOCUS_MODES = Array.from({length: MAX_FOCUS - MIN_FOCUS + 1}, (_, index) => {
+  const minutes = MIN_FOCUS + index
+  const upper = FOCUS_PRESETS.findIndex(mode => mode.minutes >= minutes)
+  const high = FOCUS_PRESETS[upper]
+  if (high.minutes === minutes) return high
+  const low = FOCUS_PRESETS[upper - 1]
+  const fraction = (minutes - low.minutes) / (high.minutes - low.minutes)
+  const reward = Math.round(low.reward + fraction * (high.reward - low.reward))
+  return { id: 'minute-' + minutes, label: minutes + ' 分钟', title: minutes + ' 分钟专注', minutes, seconds: minutes * 60, reward }
+})
+export const FOCUS_MODES = [
+  ...STARTABLE_FOCUS_MODES,
+  { id: 'demo', label: '10 秒体验', title: '快速体验', minutes: 0, seconds: 10, reward: 0 },
+]
 
 export const LEVELS = [
   { level: 1, roman: 'I', title: '摸鱼大王', minPoints: 0, desc: '作业尚在排队，请先收回贪玩的心思。' },
@@ -43,8 +58,8 @@ export const DEFAULT_DAILY_TASKS = [
   },
   {
     id: 'focus-session',
-    title: '放下手机专注一小时',
-    desc: '完成一次 60 分钟或 90 分钟专注后自动打卡',
+    title: '放下手机专注 25 分钟',
+    desc: '单次专注满 25 分钟自动打卡，较短的专注也会累计时长和积分',
     automatic: true,
     category: '戒断摸鱼',
     icon: 'sparkles',
@@ -71,7 +86,7 @@ export const DEFAULT_DAILY_TASKS = [
 export const DAILY_POINTS_TARGET = CHECK_IN_POINTS
   + DEFAULT_DAILY_TASKS.find(task => task.id === 'homework-early').points
   + DEFAULT_DAILY_TASKS.find(task => task.id === 'sleep-early').points
-  + STARTABLE_FOCUS_MODES[0].reward
+  + FOCUS_PRESETS.find(mode => mode.id === 'hour').reward
 
 export const DEFAULT_SHOP_ITEMS = [
   {

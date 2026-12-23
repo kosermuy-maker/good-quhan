@@ -86,11 +86,21 @@ test('focus snapshots the offered tier, credits only the upgrade and ignores cli
   assert.equal(completeFocus(upgrade.state, 'hour', endsAt + 3_600_000).delta, 0)
 })
 
-test('new short focus sessions are unavailable, without invalidating existing sessions', () => {
-  for (const modeId of ['quick', 'standard', 'deep']) {
-    const initial = getInitialState()
-    assert.match(applyJournalAction(initial, { type: 'startFocus', modeId }).error, /60 分钟/)
-    assert.equal(initial.focusSession, null)
+test('every whole minute from 15 to 90 starts and settles, and 25 completes the daily task', () => {
+  const now=morning(3)
+  let last=0
+  for(let minutes=15; minutes<=90; minutes++){
+    const mode=FOCUS_MODES.find(m=>m.minutes===minutes)
+    const start=applyJournalAction(getInitialState(),{type:'startFocus',modeId:mode.id,reward:999,seconds:1},{now}).state
+    assert.equal(start.focusSession.endsAt,now+minutes*60000)
+    const {state,delta}=finishStartedFocus(start)
+    assert.ok(Number.isInteger(delta) && delta>=last && delta<=25)
+    assert.equal(state.focusStats.totalMinutes,minutes)
+    assert.equal(state.completedDailyTasks[getTodayStr(new Date(now))]?.includes('focus-session')??false,minutes>=25)
+    last=delta
+  }
+  for(const modeId of ['minute-14','minute-91','minute-22.5','minute-015','fake']){
+    assert.match(applyJournalAction(getInitialState(),{type:'startFocus',modeId}).error,/15 到 90/)
   }
 })
 
